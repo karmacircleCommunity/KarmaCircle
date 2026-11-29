@@ -1,56 +1,31 @@
+import { db } from "../src/config/database";
+import { env } from "../src/config/env";
+import { eventRegistrations } from "../src/modules/events/event.model";
+import * as jobService from "../src/modules/jobs/job.service";
+import { jobs } from "../src/modules/jobs/job.model";
+import { users } from "../src/modules/users/user.model";
 import { buildTestApp } from "./helpers/test-app";
 import { DAY_MS, HOUR_MS, eventApi, eventTimes, venue } from "./helpers/events";
-import { Event, EventRegistration } from "../src/modules/events/event.model";
 import {
-  EventRecipient,
-  sendEventCancellations,
-  sendEventDecline,
-  sendEventJoinConfirmation,
-  sendEventJoinOrganizerNotice,
-  sendEventRequestOrganizerNotice,
-  sendEventUpdates,
-} from "../src/config/mailer";
-
-jest.mock("../src/config/mailer", () => ({
-  sendPasswordResetEmail: jest.fn().mockResolvedValue(undefined),
-  sendOrganizationSetupReminder: jest.fn().mockResolvedValue(true),
-  sendEventJoinConfirmation: jest.fn(),
-  sendEventJoinOrganizerNotice: jest.fn(),
-  sendEventInvitation: jest.fn(),
-  sendEventCancellations: jest.fn(),
-  sendEventUpdates: jest.fn(),
-  sendEventDecline: jest.fn(),
-  sendEventRequestOrganizerNotice: jest.fn(),
-}));
+  MISSING_ID,
+  addressesOf,
+  changeEvent,
+  clearEmails,
+  emailsOf,
+} from "./helpers/records";
 
 const app = buildTestApp();
 const api = eventApi(app);
 
-const singleSends = [
-  sendEventJoinConfirmation,
-  sendEventJoinOrganizerNotice,
-  sendEventDecline,
-  sendEventRequestOrganizerNotice,
-].map((send) => jest.mocked(send));
-const batchedSends = [sendEventCancellations, sendEventUpdates].map((send) =>
-  jest.mocked(send),
-);
-const mocks = [...singleSends, ...batchedSends];
-
-beforeEach(() => {
-  for (const send of singleSends) send.mockReset().mockResolvedValue(true);
-  for (const send of batchedSends) send.mockReset().mockResolvedValue(1);
+/** What an update email says moved. */
+const changesIn = (html: string) => ({
+  time: html.includes("New time:"),
+  mode: html.includes("New format:"),
+  venue: html.includes("New venue:"),
+  meetingLink: html.includes("New meeting link"),
 });
 
-/** Every address the batched sends were given, over all calls. */
-const recipients = (
-  send: typeof sendEventCancellations | typeof sendEventUpdates,
-) =>
-  jest
-    .mocked(send)
-    .mock.calls.flatMap((call) => call[0] as EventRecipient[])
-    .map(({ email }) => email)
-    .sort();
+afterEach(() => jest.restoreAllMocks());
 
 /**
  * An approval event with one spot: one person going, one pending, one
@@ -71,7 +46,7 @@ async function seed(uid = "mail-event", overrides = {}) {
   await api.decide(host, uid, "declined@example.com", "decline");
   await api.decide(host, uid, "going@example.com", "approve");
   await api.join(cookies.waiting, uid).expect(201);
-  for (const send of mocks) send.mockClear();
+  await clearEmails();
   return { host, cookies, uid };
 }
 
@@ -81,29 +56,13 @@ describe("Cancelling an event", () => {
 
     await api.as(host, "post", `/events/${uid}/cancel`).expect(200);
 
-    expect(recipients(sendEventCancellations)).toEqual([
+    expect(await addressesOf("cancellation")).toEqual([
       "going@example.com",
       "pending@example.com",
       "waiting@example.com",
     ]);
-    expect(sendEventCancellations).toHaveBeenCalledTimes(1);
-    expect(sendEventCancellations).toHaveBeenCalledWith(
-      expect.arrayContaining([
-        { email: "going@example.com", name: "going person" },
-      ]),
-      expect.objectContaining({ uid, status: "cancelled" }),
-    );
-  });
-
-  it("includes a registration saved before statuses existed", async () => {
-    const { host, uid } = await seed();
-    await EventRegistration.collection.updateOne(
-      { attendeeEmail: "going@example.com" },
-      { $unset: { status: 1 } },
-    );
-
-    await api.as(host, "post", `/events/${uid}/cancel`).expect(200);
-    expect(recipients(sendEventCancellations)).toContain("going@example.com");
+    const [first] = await emailsOf("cancellation");
+    expect(first.subject).toBe("Beach clean-up drive was cancelled");
   });
 
   it("sends nothing more for a second cancel, even a simultaneous one", async () => {
@@ -114,41 +73,57 @@ describe("Cancelling an event", () => {
       api.as(host, "post", `/events/${uid}/cancel`),
     ]);
     expect(both.map((res) => res.status).sort()).toEqual([200, 409]);
-    expect(sendEventCancellations).toHaveBeenCalledTimes(1);
+    expect(await emailsOf("cancellation")).toHaveLength(3);
 
     await api.as(host, "post", `/events/${uid}/cancel`).expect(409);
-    expect(sendEventCancellations).toHaveBeenCalledTimes(1);
+    expect(await emailsOf("cancellation")).toHaveLength(3);
   });
 
-  it("still cancels when the emails fail", async () => {
+  it("does not cancel when the emails cannot be queued", async () => {
     const { host, uid } = await seed();
     jest
-      .mocked(sendEventCancellations)
-      .mockRejectedValueOnce(new Error("mail is down"));
+      .spyOn(jobService, "enqueueEmail")
+      .mockRejectedValueOnce(new Error("queue unavailable"));
 
     const res = await api.as(host, "post", `/events/${uid}/cancel`);
 
-    expect(res.status).toBe(200);
-    expect((await api.stored(uid)).status).toBe("cancelled");
+    expect(res.status).toBe(500);
+    expect((await api.stored(uid)).status).toBe("published");
+    expect(await emailsOf("cancellation")).toEqual([]);
   });
 
-  it("hands a long list over in one go, for the mailer to batch", async () => {
+  it("splits a long list into jobs of at most 100 messages", async () => {
     const host = await api.signupHost();
     await api.create(host, "big-event").expect(201);
-    await EventRegistration.insertMany(
-      Array.from({ length: 230 }, (_, i) => ({
+    const accounts = await db
+      .insert(users)
+      .values(
+        Array.from({ length: 230 }, (_, i) => ({
+          email: `many${i}@example.com`,
+          userName: `many${i}`,
+          password: "not-a-password-hash",
+        })),
+      )
+      .returning({ id: users.id, email: users.email });
+    await db.insert(eventRegistrations).values(
+      accounts.map((account) => ({
         eventUid: "big-event",
-        userId: new EventRegistration()._id,
-        attendeeEmail: `many${i}@example.com`,
-        attendeeName: `Many ${i}`,
-        status: "going",
+        userId: account.id,
+        attendeeEmail: account.email,
+        attendeeName: account.email,
       })),
     );
+    await clearEmails();
 
     await api.as(host, "post", "/events/big-event/cancel").expect(200);
 
-    expect(sendEventCancellations).toHaveBeenCalledTimes(1);
-    expect(recipients(sendEventCancellations)).toHaveLength(230);
+    const queued = await db.select().from(jobs);
+    expect(
+      queued
+        .map((job) => (job.payload as { messages: unknown[] }).messages.length)
+        .sort((a, b) => b - a),
+    ).toEqual([100, 100, 30]);
+    expect(await emailsOf("cancellation")).toHaveLength(230);
   });
 });
 
@@ -183,12 +158,10 @@ describe("Editing a published event", () => {
 
     await api.patch(host, uid, body).expect(200);
 
-    expect(recipients(sendEventUpdates)).toEqual(["going@example.com"]);
-    expect(sendEventUpdates).toHaveBeenCalledWith(
-      [{ email: "going@example.com", name: "going person" }],
-      expect.objectContaining({ uid }),
-      { ...none, ...changed },
-    );
+    expect(await addressesOf("update")).toEqual(["going@example.com"]);
+    const [message] = await emailsOf("update");
+    expect(message.html).toContain("Hi going person,");
+    expect(changesIn(message.html)).toEqual({ ...none, ...changed });
   });
 
   it.each(["address", "city", "state", "country"])(
@@ -201,11 +174,9 @@ describe("Editing a published event", () => {
 
       await api.patch(host, uid, { [field]: "Somewhere else" }).expect(200);
 
-      expect(sendEventUpdates).toHaveBeenCalledWith(
-        [{ email: "going@example.com", name: "going person" }],
-        expect.anything(),
-        { ...none, venue: true },
-      );
+      expect(await addressesOf("update")).toEqual(["going@example.com"]);
+      const [message] = await emailsOf("update");
+      expect(changesIn(message.html)).toEqual({ ...none, venue: true });
     },
   );
 
@@ -216,10 +187,8 @@ describe("Editing a published event", () => {
     });
 
     await api.patch(host, uid, { mode: "Online" }).expect(200);
-    expect(jest.mocked(sendEventUpdates).mock.calls[0][2]).toEqual({
-      ...none,
-      mode: true,
-    });
+    const [message] = await emailsOf("update");
+    expect(changesIn(message.html)).toEqual({ ...none, mode: true });
   });
 
   it("says nothing when nothing an attendee plans around changed", async () => {
@@ -245,7 +214,7 @@ describe("Editing a published event", () => {
     ]) {
       await api.patch(host, uid, body).expect(200);
     }
-    expect(sendEventUpdates).not.toHaveBeenCalled();
+    expect(await emailsOf("update")).toEqual([]);
   });
 
   it("ignores a difference of seconds", async () => {
@@ -262,7 +231,7 @@ describe("Editing a published event", () => {
         startTime: new Date(start.getTime() + 5_000).toISOString(),
       })
       .expect(200);
-    expect(sendEventUpdates).not.toHaveBeenCalled();
+    expect(await emailsOf("update")).toEqual([]);
   });
 
   it("says nothing about a draft, or an edit that was refused", async () => {
@@ -277,28 +246,16 @@ describe("Editing a published event", () => {
       .patch(host, "refused-edit", { ...later(), platformLink: "" })
       .expect(400);
 
-    expect(sendEventUpdates).not.toHaveBeenCalled();
-  });
-
-  it("still saves when the email fails", async () => {
-    const { host, uid } = await seed();
-    jest.mocked(sendEventUpdates).mockRejectedValue(new Error("mail is down"));
-
-    const res = await api.patch(host, uid, {
-      platformLink: "https://meet.example.com/new",
-    });
-
-    expect(res.status).toBe(200);
-    expect(res.body.event.platformLink).toBe("https://meet.example.com/new");
+    expect(await emailsOf("update")).toEqual([]);
   });
 });
 
 describe("Declining a person", () => {
   it.each([
-    ["pending", false],
-    ["waiting", false],
-    ["going", true],
-  ])("emails the %s person once", async (who, wasGoing) => {
+    ["pending", "not-approved"],
+    ["waiting", "not-approved"],
+    ["going", "removed"],
+  ] as const)("emails the %s person once", async (who, kind) => {
     const { host, uid } = await seed();
     const email = `${who}@example.com`;
 
@@ -306,41 +263,22 @@ describe("Declining a person", () => {
     const again = await api.decide(host, uid, email, "decline");
 
     expect(again.status).toBe(200);
-    expect(sendEventDecline).toHaveBeenCalledTimes(1);
-    expect(sendEventDecline).toHaveBeenCalledWith(
-      email,
-      `${who} person`,
-      expect.objectContaining({ uid }),
-      wasGoing,
-    );
+    expect(await addressesOf("removed", "not-approved")).toEqual([email]);
+    expect(await addressesOf(kind)).toEqual([email]);
   });
 
   it("says nothing when the person was already declined", async () => {
     const { host, uid } = await seed();
     await api.decide(host, uid, "declined@example.com", "decline");
-    expect(sendEventDecline).not.toHaveBeenCalled();
+    expect(await emailsOf("removed", "not-approved")).toEqual([]);
   });
 
   it("says nothing when the decline is refused", async () => {
     const { host, uid } = await seed();
     await api
-      .as(
-        host,
-        "post",
-        `/events/${uid}/attendees/0123456789abcdef01234567/decline`,
-      )
+      .as(host, "post", `/events/${uid}/attendees/${MISSING_ID}/decline`)
       .expect(404);
-    expect(sendEventDecline).not.toHaveBeenCalled();
-  });
-
-  it("still declines when the email fails", async () => {
-    const { host, uid } = await seed();
-    jest.mocked(sendEventDecline).mockRejectedValue(new Error("mail is down"));
-
-    const res = await api.decide(host, uid, "pending@example.com", "decline");
-
-    expect(res.status).toBe(200);
-    expect(res.body.attendee.status).toBe("declined");
+    expect(await emailsOf("removed", "not-approved")).toEqual([]);
   });
 });
 
@@ -356,19 +294,18 @@ describe("A new request", () => {
 
   it("emails the organizer about a pending request, once", async () => {
     const { first } = await open("ask", { access: "approval" });
+    await clearEmails();
 
     await api.join(first, "ask", { note: "Please" }).expect(201);
     await api.join(first, "ask").expect(200);
 
-    expect(sendEventRequestOrganizerNotice).toHaveBeenCalledTimes(1);
-    expect(sendEventRequestOrganizerNotice).toHaveBeenCalledWith(
-      "host@example.com",
-      expect.objectContaining({ uid: "ask" }),
-      "First Person",
-      "pending",
-    );
-    expect(sendEventJoinOrganizerNotice).not.toHaveBeenCalled();
-    expect(sendEventJoinConfirmation).not.toHaveBeenCalled();
+    const notices = await emailsOf("request");
+    expect(notices).toHaveLength(1);
+    expect(notices[0]).toMatchObject({
+      to: "host@example.com",
+      subject: "First Person asked to join Beach clean-up drive",
+    });
+    expect(await emailsOf("organizer-joined", "confirmation")).toEqual([]);
   });
 
   it.each(["open", "approval"])(
@@ -377,21 +314,20 @@ describe("A new request", () => {
       const { first, second } = await open("full", { access, capacity: 1 });
       if (access === "approval") {
         // Fill the one spot, so the next person is waitlisted.
-        await Event.updateOne({ uid: "full" }, { registrationCount: 1 });
+        await changeEvent("full", { registrationCount: 1 });
       } else {
         await api.join(first, "full").expect(201);
-        expect(sendEventRequestOrganizerNotice).not.toHaveBeenCalled();
+        expect(await emailsOf("request", "waitlist")).toEqual([]);
       }
 
       await api.join(second, "full").expect(201);
 
-      expect(sendEventRequestOrganizerNotice).toHaveBeenCalledTimes(1);
-      expect(sendEventRequestOrganizerNotice).toHaveBeenCalledWith(
-        "host@example.com",
-        expect.anything(),
-        "Second Person",
-        "waitlisted",
-      );
+      const notices = await emailsOf("waitlist");
+      expect(notices).toHaveLength(1);
+      expect(notices[0]).toMatchObject({
+        to: "host@example.com",
+        subject: "Second Person joined the waitlist for Beach clean-up drive",
+      });
     },
   );
 
@@ -399,66 +335,45 @@ describe("A new request", () => {
     const { first } = await open("straight", {});
     await api.join(first, "straight").expect(201);
 
-    expect(sendEventRequestOrganizerNotice).not.toHaveBeenCalled();
-    expect(sendEventJoinOrganizerNotice).toHaveBeenCalledTimes(1);
-  });
-
-  it("still saves the request when the notice fails", async () => {
-    const { first } = await open("ask", { access: "approval" });
-    jest
-      .mocked(sendEventRequestOrganizerNotice)
-      .mockRejectedValue(new Error("mail is down"));
-
-    const res = await api.join(first, "ask");
-
-    expect(res.status).toBe(201);
-    expect(res.body.status).toBe("pending");
+    expect(await emailsOf("request", "waitlist")).toEqual([]);
+    expect(await emailsOf("organizer-joined")).toHaveLength(1);
   });
 });
 
 describe("What a join says about its confirmation email", () => {
+  const originalNodeEnv = env.NODE_ENV;
+  afterEach(() => {
+    env.NODE_ENV = originalNodeEnv;
+  });
+
   async function openEvent() {
     const host = await api.signupHost();
     await api.create(host, "confirm").expect(201);
     return api.signup("joiner@example.com", "Joiner Person");
   }
 
-  it("reports an email that went out", async () => {
+  it("reports it as sent when it is queued in production", async () => {
     const joiner = await openEvent();
+    env.NODE_ENV = "production";
 
     const res = await api.join(joiner, "confirm").expect(201);
 
     expect(res.body).toMatchObject({ emailSent: true, emailFailed: false });
   });
 
-  it("reports a failed send, and keeps the registration", async () => {
+  it("queues it outside production without calling it sent or failed", async () => {
     const joiner = await openEvent();
-    jest
-      .mocked(sendEventJoinConfirmation)
-      .mockRejectedValue(new Error("mail is down"));
-
-    const res = await api.join(joiner, "confirm").expect(201);
-
-    expect(res.body).toMatchObject({
-      joined: true,
-      emailSent: false,
-      emailFailed: true,
-    });
-  });
-
-  it("does not call a send that was skipped a failure", async () => {
-    // What the mailer answers outside production.
-    const joiner = await openEvent();
-    jest.mocked(sendEventJoinConfirmation).mockResolvedValue(false);
 
     const res = await api.join(joiner, "confirm").expect(201);
 
     expect(res.body).toMatchObject({ emailSent: false, emailFailed: false });
+    expect(await addressesOf("confirmation")).toEqual(["joiner@example.com"]);
   });
 
-  it("does not call a second join a failure", async () => {
+  it("reports nothing sent for a second join", async () => {
     const joiner = await openEvent();
     await api.join(joiner, "confirm").expect(201);
+    env.NODE_ENV = "production";
 
     const res = await api.join(joiner, "confirm").expect(200);
 

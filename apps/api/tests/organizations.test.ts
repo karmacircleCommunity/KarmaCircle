@@ -1,10 +1,15 @@
 import request from "supertest";
 import { buildTestApp } from "./helpers/test-app";
+import { db } from "../src/config/database";
 import {
-  Organization,
-  OrganizationAnalyticsEvent,
+  organizationAnalyticsEvents,
+  organizations,
 } from "../src/modules/organizations/organization.model";
-import { ORDER_STATUS, Order } from "../src/modules/payments/order.model";
+import {
+  ORDER_STATUS,
+  paymentOrders,
+} from "../src/modules/payments/order.model";
+import { ensureAccount } from "./helpers/records";
 
 const app = buildTestApp();
 
@@ -40,7 +45,7 @@ describe("Organizations", () => {
         sponsorship: { enabled: true },
       });
 
-      await Order.create([
+      await db.insert(paymentOrders).values([
         {
           organizationHandle: userName,
           amountPaise: 2300,
@@ -59,7 +64,7 @@ describe("Organizations", () => {
           isDemo: true,
         },
       ]);
-      await OrganizationAnalyticsEvent.create([
+      await db.insert(organizationAnalyticsEvents).values([
         { organizationHandle: userName, eventType: "profile_view", occurredAt: new Date() },
         { organizationHandle: userName, eventType: "profile_view", occurredAt: new Date(), isDemo: true },
       ]);
@@ -180,19 +185,19 @@ describe("Organizations", () => {
   describe("paging the directory", () => {
     it("never repeats or skips one when records tie on the sort fields", async () => {
       const createdAt = new Date("2026-01-01T00:00:00Z");
-      const inserted = await Organization.collection.insertMany(
-        ["a", "b", "c", "d", "e"].map((handle) => ({
-          handle: `tie-${handle}`,
-          name: `Tie ${handle}`,
-          ownerEmail: `tie-${handle}@example.com`,
+      for (const [index, letter] of ["a", "b", "c", "d", "e"].entries()) {
+        const handle = `tie-${letter}`;
+        const ownerEmail = `${handle}@example.com`;
+        await ensureAccount(ownerEmail, { userType: "organization" });
+        await db.insert(organizations).values({
+          id: `00000000-0000-4000-8000-00000000000${index + 1}`,
+          handle,
+          name: `Tie ${letter}`,
+          ownerEmail,
           status: "live",
-          domains: [],
-          verified: false,
-          sponsorship: { enabled: false },
           createdAt,
-          updatedAt: createdAt,
-        })),
-      );
+        });
+      }
 
       const seen: string[] = [];
       for (const page of [1, 2, 3]) {
@@ -205,8 +210,7 @@ describe("Organizations", () => {
         );
       }
 
-      // Newest id first, which is the order they went in, reversed.
-      expect(Object.keys(inserted.insertedIds)).toHaveLength(5);
+      // Highest id first.
       expect(seen).toEqual(["tie-e", "tie-d", "tie-c", "tie-b", "tie-a"]);
     });
   });

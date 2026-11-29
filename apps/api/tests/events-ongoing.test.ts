@@ -2,31 +2,23 @@ import request from "supertest";
 import { buildTestApp } from "./helpers/test-app";
 import { DAY_MS, HOUR_MS, eventApi } from "./helpers/events";
 import {
-  Event,
-  EventInvite,
-  EventRegistration,
-} from "../src/modules/events/event.model";
-import { User } from "../src/modules/users/user.model";
+  insertInvite,
+  insertRegistration,
+  insertEvent as seedEvent,
+} from "./helpers/records";
 
 const app = buildTestApp();
 const api = eventApi(app);
 
-/** Written through the model: the create route refuses a past start. */
+/** Written to the table: the create route refuses a past start. */
 async function seed(uid: string, startsInMs: number, endsInMs: number) {
   const startTime = new Date(Date.now() + startsInMs);
   const endTime = new Date(Date.now() + endsInMs);
-  await Event.create({
+  await seedEvent({
     uid,
-    name: `Event ${uid}`,
-    description: "A fixture for the upcoming and past split",
-    hostUsername: "seed-host",
-    hostName: "Seed Host",
-    organizerHandle: "seed-host",
-    mode: "Online",
     startTime,
     endTime,
-    startDate: startTime,
-    endDate: endTime,
+    organizerHandle: "seed-host",
   });
 }
 
@@ -60,7 +52,6 @@ describe("An event that is running", () => {
 
   it("splits My Events the same way", async () => {
     const cookie = await api.signup("goer@example.com", "Goer");
-    const user = (await User.findOne({ email: "goer@example.com" }))!;
     for (const uid of [
       "ended-long-ago",
       "just-ended",
@@ -68,10 +59,9 @@ describe("An event that is running", () => {
       "running",
       "ahead",
     ]) {
-      await EventRegistration.create({
+      await insertRegistration({
         eventUid: uid,
-        userId: user._id,
-        attendeeEmail: user.email,
+        attendeeEmail: "goer@example.com",
         attendeeName: "Goer",
       });
     }
@@ -89,11 +79,9 @@ describe("An event that is running", () => {
     expect(joined.status).toBe(409);
     expect(joined.body.message).toBe("This event has already started.");
 
-    const user = (await User.findOne({ email: "late@example.com" }))!;
-    await EventRegistration.create({
+    await insertRegistration({
       eventUid: "running",
-      userId: user._id,
-      attendeeEmail: user.email,
+      attendeeEmail: "late@example.com",
       attendeeName: "Late Person",
     });
     const left = await api.as(cookie, "delete", "/events/running/registration");
@@ -103,7 +91,7 @@ describe("An event that is running", () => {
   it("is no longer on the invitations list, which closes at the start", async () => {
     const cookie = await api.signup("guest@example.com", "Guest");
     for (const uid of ["running", "ahead"]) {
-      await EventInvite.create({
+      await insertInvite({
         eventUid: uid,
         email: "guest@example.com",
         invitedBy: "host@example.com",
@@ -112,27 +100,5 @@ describe("An event that is running", () => {
 
     const res = await api.as(cookie, "get", "/events/invitations");
     expect(uidsOf(res)).toEqual(["ahead"]);
-  });
-
-  it("lists an invitation to an event saved before it had a status", async () => {
-    const cookie = await api.signup("guest@example.com", "Guest");
-    await Event.collection.updateOne(
-      { uid: "ahead" },
-      { $unset: { status: 1 } },
-    );
-    await EventInvite.create({
-      eventUid: "ahead",
-      email: "guest@example.com",
-      invitedBy: "host@example.com",
-    });
-
-    const res = await api.as(cookie, "get", "/events/invitations");
-    expect(uidsOf(res)).toEqual(["ahead"]);
-    expect(res.body.pagination).toEqual({
-      page: 1,
-      limit: 20,
-      total: 1,
-      totalPages: 1,
-    });
   });
 });

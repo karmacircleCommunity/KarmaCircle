@@ -3,11 +3,10 @@ import { E2E_API_URL } from "./env";
 /**
  * Runs once, before the whole Playwright suite, after playwright.config.ts's
  * `webServer` entries have already brought the e2e API and web servers up.
- * Wipes every collection in the e2e API's in-memory MongoDB via the
+ * Empties every table in the e2e API's own database via the
  * test-only /__test__/reset route (apps/api/src/app.ts, gated to
  * NODE_ENV==="test") so the suite always starts from an empty database,
- * the same guarantee Jest's own beforeAll/afterEach gets for a fresh
- * mongodb-memory-server per test file.
+ * as Jest does before each test.
  *
  * Individual spec files don't reset between each other — Playwright runs
  * spec files in parallel by default, so a mid-suite reset would race other

@@ -11,8 +11,10 @@
  * calls `POST /__test__/events/:uid/backdate` to move it into the past, the
  * same state a real event reaches when its start time goes by.
  */
+import { eq } from "drizzle-orm";
 import express, { Router } from "express";
-import { Event } from "../../src/modules/events/event.model";
+import { db } from "../../src/config/database";
+import { events } from "../../src/modules/events/event.model";
 
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
@@ -39,19 +41,13 @@ export function createE2eTestRouter() {
     const endOfDay = new Date(endTime);
     endOfDay.setUTCHours(0, 0, 0, 0);
 
-    const result = await Event.updateOne(
-      { uid: req.params.uid },
-      {
-        $set: {
-          startTime,
-          endTime,
-          startDate: startOfDay,
-          endDate: endOfDay,
-        },
-      },
-    );
+    const updated = await db
+      .update(events)
+      .set({ startTime, endTime, startDate: startOfDay, endDate: endOfDay })
+      .where(eq(events.uid, req.params.uid))
+      .returning({ uid: events.uid });
 
-    if (result.matchedCount === 0) {
+    if (updated.length === 0) {
       res.status(404).json({ message: "Event not found" });
       return;
     }
@@ -66,22 +62,21 @@ export function createE2eTestRouter() {
    * the event does not exist.
    */
   router.post("/__test__/events/:uid/fundraiser", async (req, res) => {
-    const result = await Event.updateOne(
-      { uid: req.params.uid },
-      {
-        $set: {
-          fundraiser: {
-            purpose: "Tools, gloves and bags for the clean-up crew.",
-            goal: 50000,
-            raised: 12000,
-            currency: "INR",
-            supporters: 18,
-          },
+    const updated = await db
+      .update(events)
+      .set({
+        fundraiser: {
+          purpose: "Tools, gloves and bags for the clean-up crew.",
+          goal: 50000,
+          raised: 12000,
+          currency: "INR",
+          supporters: 18,
         },
-      },
-    );
+      })
+      .where(eq(events.uid, req.params.uid))
+      .returning({ uid: events.uid });
 
-    if (result.matchedCount === 0) {
+    if (updated.length === 0) {
       res.status(404).json({ message: "Event not found" });
       return;
     }

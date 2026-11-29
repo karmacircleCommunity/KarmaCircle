@@ -1,16 +1,6 @@
 import request from "supertest";
 import { buildTestApp } from "./helpers/test-app";
-import { Event, EventRegistration } from "../src/modules/events/event.model";
-
-jest.mock("../src/config/mailer", () => ({
-  sendPasswordResetEmail: jest.fn().mockResolvedValue(undefined),
-  sendEventJoinConfirmation: jest.fn().mockResolvedValue(true),
-  sendEventJoinOrganizerNotice: jest.fn().mockResolvedValue(true),
-  sendEventCancellations: jest.fn().mockResolvedValue(1),
-  sendEventUpdates: jest.fn().mockResolvedValue(1),
-  sendEventDecline: jest.fn().mockResolvedValue(true),
-  sendEventRequestOrganizerNotice: jest.fn().mockResolvedValue(true),
-}));
+import { changeEvent, countEvents, countRegistrations, storedEvent } from "./helpers/records";
 
 const app = buildTestApp();
 
@@ -104,7 +94,7 @@ describe("Editing and cancelling events", () => {
       );
       expect(res.body.event.uid).toBe("edit-basics");
 
-      const stored = await Event.findOne({ uid: "edit-basics" });
+      const stored = await storedEvent("edit-basics");
       expect(stored?.name).toBe("Beach clean-up drive, new date");
       expect(stored?.hostUsername).toBeTruthy();
     });
@@ -114,7 +104,7 @@ describe("Editing and cancelling events", () => {
       await createEvent(cookie, "edit-cover");
 
       await patch(cookie, "edit-cover", { name: "A renamed event for you" });
-      expect((await Event.findOne({ uid: "edit-cover" }))?.coverImage).toBe(
+      expect((await storedEvent("edit-cover")).coverImage).toBe(
         "https://example.com/cover.png",
       );
 
@@ -144,7 +134,7 @@ describe("Editing and cancelling events", () => {
 
       const res = await patch(cookie, "edit-uid", { uid: "another-address" });
       expect(res.status).toBe(400);
-      expect(await Event.exists({ uid: "another-address" })).toBeNull();
+      expect(await countEvents("another-address")).toBe(0);
     });
 
     it("rejects an unknown key such as isGovernmentSponsored with 400", async () => {
@@ -155,7 +145,7 @@ describe("Editing and cancelling events", () => {
         isGovernmentSponsored: true,
       });
       expect(res.status).toBe(400);
-      expect((await Event.findOne({ uid: "edit-govt" }))?.isGovernmentSponsored)
+      expect((await storedEvent("edit-govt")).isGovernmentSponsored)
         .toBe(false);
     });
 
@@ -232,14 +222,11 @@ describe("Editing and cancelling events", () => {
       const cookie = await signupOrganization();
       await createEvent(cookie, "edit-running");
       const startedAt = new Date(Date.now() - HOUR_MS);
-      await Event.updateOne(
-        { uid: "edit-running" },
-        {
+      await changeEvent("edit-running", {
           startTime: startedAt,
           startDate: startedAt,
           endTime: new Date(Date.now() + HOUR_MS),
-        },
-      );
+        });
 
       const res = await patch(cookie, "edit-running", {
         name: "Fixed the typo in this title",
@@ -273,7 +260,7 @@ describe("Editing and cancelling events", () => {
       });
       expect(res.status).toBe(200);
 
-      const stored = (await Event.findOne({ uid: "edit-to-offline" }))!;
+      const stored = await storedEvent("edit-to-offline");
       expect(stored.mode).toBe("Offline");
       expect(stored.city).toBe("Pune");
       expect(stored.platform).toBeUndefined();
@@ -299,7 +286,7 @@ describe("Editing and cancelling events", () => {
       });
       expect(res.status).toBe(200);
 
-      const stored = (await Event.findOne({ uid: "edit-to-online" }))!;
+      const stored = await storedEvent("edit-to-online");
       expect(stored.mode).toBe("Online");
       expect(stored.address).toBeUndefined();
       expect(stored.city).toBeUndefined();
@@ -330,7 +317,7 @@ describe("Editing and cancelling events", () => {
         name: "Beach clean-up drive, new venue",
       });
       expect(res.status).toBe(200);
-      expect(await EventRegistration.countDocuments({})).toBe(1);
+      expect(await countRegistrations()).toBe(1);
     });
 
     it("requires sign-in", async () => {
@@ -370,7 +357,7 @@ describe("Editing and cancelling events", () => {
         name: "Rival renames the event",
       });
       expect(res.status).toBe(403);
-      expect((await Event.findOne({ uid: "edit-not-yours" }))?.name).toBe(
+      expect((await storedEvent("edit-not-yours")).name).toBe(
         "Beach clean-up drive",
       );
     });
@@ -391,15 +378,12 @@ describe("Editing and cancelling events", () => {
       const cookie = await signupOrganization();
       await createEvent(cookie, "edit-ended");
       const longAgo = new Date(Date.now() - 2 * DAY_MS);
-      await Event.updateOne(
-        { uid: "edit-ended" },
-        {
+      await changeEvent("edit-ended", {
           startTime: longAgo,
           startDate: longAgo,
           endTime: new Date(longAgo.getTime() + HOUR_MS),
           endDate: longAgo,
-        },
-      );
+        });
 
       const res = await patch(cookie, "edit-ended", {
         name: "Renaming a finished event",
@@ -408,20 +392,6 @@ describe("Editing and cancelling events", () => {
       expect(res.body.message).toBe(
         "An event that has already ended cannot be edited.",
       );
-    });
-
-    it("lets the host edit an event saved before organizerHandle existed", async () => {
-      const cookie = await signupOrganization();
-      const saved = await createEvent(cookie, "edit-legacy");
-      await Event.updateOne(
-        { uid: saved.uid },
-        { $unset: { organizerHandle: 1 } },
-      );
-
-      const res = await patch(cookie, "edit-legacy", {
-        name: "Legacy event, edited fine",
-      });
-      expect(res.status).toBe(200);
     });
   });
 
@@ -464,7 +434,7 @@ describe("Editing and cancelling events", () => {
 
       await cancel(hostCookie, "cancel-registered").expect(200);
 
-      expect(await EventRegistration.countDocuments({})).toBe(1);
+      expect(await countRegistrations()).toBe(1);
       const mine = await request(app)
         .get("/events/mine")
         .set("Cookie", attendee);
@@ -486,7 +456,7 @@ describe("Editing and cancelling events", () => {
 
       expect(res.status).toBe(409);
       expect(res.body.message).toBe("This event was cancelled.");
-      expect(await EventRegistration.countDocuments({})).toBe(0);
+      expect(await countRegistrations()).toBe(0);
     });
 
     it("answers 409 to a second cancel", async () => {
@@ -503,19 +473,16 @@ describe("Editing and cancelling events", () => {
       const cookie = await signupOrganization();
       await createEvent(cookie, "cancel-ended");
       const longAgo = new Date(Date.now() - 2 * DAY_MS);
-      await Event.updateOne(
-        { uid: "cancel-ended" },
-        {
+      await changeEvent("cancel-ended", {
           startTime: longAgo,
           startDate: longAgo,
           endTime: new Date(longAgo.getTime() + HOUR_MS),
           endDate: longAgo,
-        },
-      );
+        });
 
       const res = await cancel(cookie, "cancel-ended");
       expect(res.status).toBe(409);
-      expect((await Event.findOne({ uid: "cancel-ended" }))?.status).toBe(
+      expect((await storedEvent("cancel-ended")).status).toBe(
         "published",
       );
     });
@@ -550,26 +517,9 @@ describe("Editing and cancelling events", () => {
 
       const res = await cancel(rival, "cancel-not-yours");
       expect(res.status).toBe(403);
-      expect((await Event.findOne({ uid: "cancel-not-yours" }))?.status).toBe(
+      expect((await storedEvent("cancel-not-yours")).status).toBe(
         "published",
       );
-    });
-
-    it("reads an event with no stored status as published", async () => {
-      const cookie = await signupOrganization();
-      await createEvent(cookie, "cancel-legacy");
-      await Event.collection.updateOne(
-        { uid: "cancel-legacy" },
-        { $unset: { status: "" } },
-      );
-
-      const single = await request(app)
-        .get("/events")
-        .query({ uid: "cancel-legacy" });
-      // The raw document has no status; the model default fills it on read.
-      expect(single.body.status).toBe("published");
-
-      await cancel(cookie, "cancel-legacy").expect(200);
     });
   });
 });

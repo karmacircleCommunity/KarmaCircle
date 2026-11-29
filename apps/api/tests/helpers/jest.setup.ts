@@ -1,21 +1,10 @@
-import mongoose from "mongoose";
-import { MongoMemoryServer } from "mongodb-memory-server";
+import { closeDatabase } from "../../src/config/database";
+import { resetDatabase } from "../../src/db/reset";
 
-let mongoServer: MongoMemoryServer;
+// Every test starts from empty tables, including the first one in a file. The
+// files share one database, so jest.config.js runs them one at a time.
+beforeAll(resetDatabase);
 
-beforeAll(async () => {
-  mongoServer = await MongoMemoryServer.create();
-  await mongoose.connect(mongoServer.getUri());
-});
+afterEach(resetDatabase);
 
-afterEach(async () => {
-  const collections = mongoose.connection.collections;
-  for (const collection of Object.values(collections)) {
-    await collection.deleteMany({});
-  }
-});
-
-afterAll(async () => {
-  await mongoose.disconnect();
-  await mongoServer.stop();
-});
+afterAll(closeDatabase);

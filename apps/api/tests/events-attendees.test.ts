@@ -1,21 +1,6 @@
 import request from "supertest";
 import { buildTestApp } from "./helpers/test-app";
-import {
-  sendEventJoinConfirmation,
-  sendEventJoinOrganizerNotice,
-} from "../src/config/mailer";
-import { Event, EventRegistration } from "../src/modules/events/event.model";
-import { User } from "../src/modules/users/user.model";
-
-jest.mock("../src/config/mailer", () => ({
-  sendPasswordResetEmail: jest.fn().mockResolvedValue(undefined),
-  sendEventJoinConfirmation: jest.fn().mockResolvedValue(true),
-  sendEventJoinOrganizerNotice: jest.fn().mockResolvedValue(true),
-  sendEventCancellations: jest.fn().mockResolvedValue(1),
-  sendEventUpdates: jest.fn().mockResolvedValue(1),
-  sendEventDecline: jest.fn().mockResolvedValue(true),
-  sendEventRequestOrganizerNotice: jest.fn().mockResolvedValue(true),
-}));
+import { MISSING_ID, clearEmails, emailsOf, findRegistration, insertRegistration } from "./helpers/records";
 
 const app = buildTestApp();
 
@@ -90,11 +75,8 @@ const checkIn = (
   if (cookie) req.set("Cookie", cookie);
   return req.send(body as object);
 };
-const idOf = async (email: string) => {
-  const user = await User.findOne({ email });
-  const registration = await EventRegistration.findOne({ userId: user!._id });
-  return String(registration!._id);
-};
+const idOf = async (email: string) =>
+  (await findRegistration({ email }))!.id;
 
 describe("Organizer attendee list and check-in (PG-6)", () => {
   describe("GET /events/:uid/attendees", () => {
@@ -121,7 +103,7 @@ describe("Organizer attendee list and check-in (PG-6)", () => {
         checkedIn: false,
         checkedInAt: null,
       });
-      expect(res.body.data[0].id).toMatch(/^[a-f\d]{24}$/);
+      expect(res.body.data[0].id).toMatch(/^[0-9a-f-]{36}$/);
       expect(res.body.data[0].joinedAt).toBeTruthy();
       expect(res.body.summary).toEqual({
         registered: 2,
@@ -279,9 +261,7 @@ describe("Organizer attendee list and check-in (PG-6)", () => {
         checkedIn: false,
         checkedInAt: null,
       });
-      expect(
-        (await EventRegistration.findById(id))?.checkedInAt,
-      ).toBeUndefined();
+      expect((await findRegistration({ id }))?.checkedInAt).toBeNull();
     });
 
     it("rejects a bad id, a bad body and an unknown key", async () => {
@@ -317,15 +297,13 @@ describe("Organizer attendee list and check-in (PG-6)", () => {
 
       const res = await checkIn(host, "ci-two", id, { checkedIn: true });
       expect(res.status).toBe(404);
-      expect(
-        (await EventRegistration.findById(id))?.checkedInAt,
-      ).toBeUndefined();
+      expect((await findRegistration({ id }))?.checkedInAt).toBeNull();
     });
 
     it("returns 404 for a registration id that does not exist", async () => {
       const host = await signupHost();
       await createEvent(host, "ci-missing");
-      const res = await checkIn(host, "ci-missing", "a".repeat(24), {
+      const res = await checkIn(host, "ci-missing", MISSING_ID, {
         checkedIn: true,
       });
       expect(res.status).toBe(404);
@@ -362,9 +340,7 @@ describe("Organizer attendee list and check-in (PG-6)", () => {
       expect(
         (await checkIn(rival, "ci-guard", id, { checkedIn: true })).status,
       ).toBe(403);
-      expect(
-        (await EventRegistration.findById(id))?.checkedInAt,
-      ).toBeUndefined();
+      expect((await findRegistration({ id }))?.checkedInAt).toBeNull();
     });
 
     it("lets an attendee who was checked in still leave before the event starts", async () => {
@@ -417,28 +393,13 @@ describe("Organizer attendee list and check-in (PG-6)", () => {
     it("neutralizes cells a spreadsheet would run as a formula and escapes quotes", async () => {
       const host = await signupHost();
       await createEvent(host, "csv-safe");
-      const user = await User.create({
-        email: "evil@example.com",
-        password: "x",
-        name: "x",
-        userName: "evil-user",
-      });
-      await EventRegistration.create({
+      await insertRegistration({
         eventUid: "csv-safe",
-        userId: user._id,
         attendeeEmail: "evil@example.com",
         attendeeName: '=HYPERLINK("http://evil.example","Click")',
       });
-      await EventRegistration.create({
+      await insertRegistration({
         eventUid: "csv-safe",
-        userId: (
-          await User.create({
-            email: "q@example.com",
-            password: "x",
-            name: "x",
-            userName: "q-user",
-          })
-        )._id,
         attendeeEmail: "q@example.com",
         attendeeName: 'Quote "Q" Person',
       });
@@ -479,24 +440,20 @@ describe("Organizer attendee list and check-in (PG-6)", () => {
   });
 
   describe("telling the organizer when someone joins", () => {
-    beforeEach(() => {
-      jest.clearAllMocks();
-    });
-
     it("sends the organization owner a notice for each new registration", async () => {
       const host = await signupHost();
       await createEvent(host, "notice-basic");
 
       await joinAs("ann@example.com", "Ann Attendee", "notice-basic");
 
-      expect(sendEventJoinOrganizerNotice).toHaveBeenCalledTimes(1);
-      expect(sendEventJoinOrganizerNotice).toHaveBeenCalledWith(
-        "host@example.com",
-        expect.objectContaining({
-          uid: "notice-basic",
-          name: "Beach clean-up drive",
-        }),
-        "Ann Attendee",
+      const notices = await emailsOf("organizer-joined");
+      expect(notices).toHaveLength(1);
+      expect(notices[0]).toMatchObject({
+        to: "host@example.com",
+        subject: "Ann Attendee joined Beach clean-up drive",
+      });
+      expect(notices[0].html).toContain(
+        "/organization/events/notice-basic/attendees",
       );
     });
 
@@ -511,7 +468,7 @@ describe("Organizer attendee list and check-in (PG-6)", () => {
         "Ann Attendee",
         "notice-repeat",
       );
-      jest.clearAllMocks();
+      await clearEmails();
 
       await request(app)
         .post("/events/notice-repeat/join")
@@ -523,41 +480,7 @@ describe("Organizer attendee list and check-in (PG-6)", () => {
         .set("Cookie", bob)
         .expect(409);
 
-      expect(sendEventJoinOrganizerNotice).not.toHaveBeenCalled();
-    });
-
-    it("still registers the attendee when the notice fails", async () => {
-      const host = await signupHost();
-      await createEvent(host, "notice-fail");
-      (sendEventJoinOrganizerNotice as jest.Mock).mockRejectedValueOnce(
-        new Error("mail provider down"),
-      );
-      const ann = await signup("ann@example.com", "Ann Attendee");
-
-      const res = await request(app)
-        .post("/events/notice-fail/join")
-        .set("Cookie", ann);
-
-      expect(res.status).toBe(201);
-      expect(await EventRegistration.countDocuments({})).toBe(1);
-      expect(sendEventJoinConfirmation).toHaveBeenCalledTimes(1);
-    });
-
-    it("finds the organizer by host username for an event with no organizerHandle", async () => {
-      const host = await signupHost();
-      await createEvent(host, "notice-legacy");
-      await Event.updateOne(
-        { uid: "notice-legacy" },
-        { $unset: { organizerHandle: 1 } },
-      );
-
-      await joinAs("ann@example.com", "Ann Attendee", "notice-legacy");
-
-      expect(sendEventJoinOrganizerNotice).toHaveBeenCalledWith(
-        "host@example.com",
-        expect.anything(),
-        "Ann Attendee",
-      );
+      expect(await emailsOf("organizer-joined")).toEqual([]);
     });
   });
 });

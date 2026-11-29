@@ -6,9 +6,8 @@ import { E2E_API_PORT, E2E_API_URL, E2E_WEB_PORT, E2E_WEB_URL } from "./e2e/env"
  * apps/web dev server, which itself makes real HTTP requests to a real,
  * running apps/api instance — not a mocked API. See docs/specs/testing.md
  * for the full picture (the two webServer entries below, how isolation
- * from a developer's actual local dev servers is guaranteed, why
- * mongodb-memory-server rather than a real MongoDB, and how this replaced
- * Cypress).
+ * from a developer's actual local dev servers is guaranteed, why the
+ * API gets its own PostgreSQL database, and how this replaced Cypress).
  *
  * Chromium, Firefox, and WebKit all run by default — one of the concrete
  * reasons this suite is Playwright rather than Cypress: Cypress's
@@ -43,7 +42,8 @@ export default defineConfig({
    * Both servers are started (and, locally, reused across runs) by
    * Playwright itself — `pnpm test` from a clean checkout needs nothing
    * running beforehand. Dedicated ports (e2e/env.ts) keep this from ever
-   * touching a developer's real `pnpm dev` session or its real MongoDB.
+   * touching a developer's real `pnpm dev` session or its database.
+   * A local PostgreSQL server must be running.
    *
    * Each command runs via `npx <bin>` with an explicit `cwd` rather than
    * `pnpm --filter`/`pnpm exec`, because pnpm itself isn't guaranteed to
