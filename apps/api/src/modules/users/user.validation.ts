@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { paginationQuerySchema } from "../../utils/pagination";
 
-// Nested address shape, matching IUser.address on the Mongoose schema
+// Nested address shape, matching IUser.address
 // (and, not coincidentally, exactly what the frontend's ProfileUpdate.tsx/
 // useProfileCompletion.ts forms already send) — see api-contract.md's
 // former "body shape doesn't match the User.address schema" entry.

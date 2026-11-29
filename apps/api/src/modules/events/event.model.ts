@@ -1,4 +1,18 @@
-import mongoose, { Document, Schema } from "mongoose";
+import { sql } from "drizzle-orm";
+import {
+  boolean,
+  check,
+  index,
+  integer,
+  jsonb,
+  pgTable,
+  text,
+  timestamp,
+  unique,
+  uuid,
+} from "drizzle-orm/pg-core";
+import { organizations } from "../organizations/organization.model";
+import { users } from "../users/user.model";
 import {
   EVENT_ACCESS_LEVELS,
   EVENT_TYPES,
@@ -12,13 +26,13 @@ import {
  * Where an event happens. `Hybrid` (PG-10) has both a venue and a live stream,
  * so it needs the in-person fields and the online ones.
  */
-export type EventMode = "Online" | "Offline" | "Hybrid";
+export const EVENT_MODES = ["Online", "Offline", "Hybrid"] as const;
+export type EventMode = (typeof EVENT_MODES)[number];
 
 /**
  * Where an event is in its life. A `draft` (PG-15) is saved but visible only
  * to its own organization; `published` is public; `cancelled` (PG-2) stays
- * public with a badge. Postponed events are still to do. A document with no
- * stored status was saved before this field existed and reads as `published`.
+ * public with a badge. Postponed events are still to do.
  */
 export const EVENT_STATUSES = ["draft", "published", "cancelled"] as const;
 export type EventStatus = (typeof EVENT_STATUSES)[number];
@@ -56,24 +70,267 @@ export interface IEventFundraiser {
   supporters: number;
 }
 
-export interface IEvent extends Document {
+/** A column list as SQL text, for a check constraint. */
+const oneOf = (values: readonly string[]) =>
+  sql.raw(values.map((value) => `'${value}'`).join(", "));
+
+const moment = (name: string) => timestamp(name, { withTimezone: true });
+
+const textList = (name: string) =>
+  text(name)
+    .array()
+    .notNull()
+    .default(sql`'{}'::text[]`);
+
+const createdAt = () => moment("created_at").notNull().defaultNow();
+const updatedAt = () =>
+  moment("updated_at")
+    .notNull()
+    .defaultNow()
+    .$onUpdate(() => new Date());
+
+export const events = pgTable(
+  "events",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    /** The public page address. Chosen once and never changed. */
+    uid: text("uid").notNull().unique(),
+    name: text("name").notNull(),
+    /** Always there on a published or cancelled event; a draft may lack it. */
+    description: text("description"),
+    /** A snapshot of the host's username and name at creation. */
+    hostUsername: text("host_username").notNull(),
+    hostName: text("host_name").notNull(),
+    /**
+     * The organization that owns the event, set by the server from the signed-in
+     * host, never by the client. Every event is an organization's drive.
+     */
+    organizerHandle: text("organizer_handle")
+      .notNull()
+      .references(() => organizations.handle, {
+        onDelete: "cascade",
+        onUpdate: "cascade",
+      }),
+    coverImage: text("cover_image"),
+    mode: text("mode", { enum: EVENT_MODES }).notNull(),
+    address: text("address"),
+    city: text("city"),
+    state: text("state"),
+    country: text("country"),
+    mapIframe: text("map_iframe"),
+    platform: text("platform"),
+    /**
+     * The meeting link is private: only `event.presenter.ts` puts it in a
+     * response, for the hosting organization and the people going.
+     */
+    platformLink: text("platform_link"),
+    startTime: moment("start_time").notNull(),
+    endTime: moment("end_time").notNull(),
+    startDate: moment("start_date").notNull(),
+    endDate: moment("end_date").notNull(),
+    /**
+     * A trust badge, not a real government API integration, with the same
+     * treatment as an organization's `verified`: server or seed set only.
+     * Letting the creator declare government backing would be trivial to fake.
+     */
+    isGovernmentSponsored: boolean("is_government_sponsored")
+      .notNull()
+      .default(false),
+    /** Who can join (PG-4), set by the organizer. */
+    access: text("access", { enum: EVENT_ACCESS_LEVELS })
+      .notNull()
+      .default("open"),
+    /**
+     * Whether a full event takes a waitlist (PG-14). When off, a full event
+     * refuses the next person.
+     */
+    waitlistEnabled: boolean("waitlist_enabled").notNull().default(true),
+    /**
+     * The IANA timezone the event is held in, such as `Asia/Kolkata` (PG-11).
+     * The start and end are real instants either way; this says which clock the
+     * organizer meant, so every viewer sees the event's own time (and their own
+     * beside it). Without it an event is shown in the viewer's own timezone.
+     */
+    timezone: text("timezone"),
+    /** What kind of event this is (PG-9). Limited by the request schema. */
+    eventType: text("event_type", { enum: EVENT_TYPES }),
+    /** Free-text tags, lower-case, at most 8 (PG-9). */
+    tags: textList("tags"),
+    /**
+     * Most people who can join. Absent means no limit (PG-5). A soft limit
+     * (PG-14): invited people and the organizer's own approvals can go past it.
+     */
+    capacity: integer("capacity"),
+    /**
+     * How many registrations are `going`. Changed only inside a transaction
+     * that holds this row's lock, so the last spot cannot be taken twice.
+     * Pending, waitlisted and declined people are not counted.
+     */
+    registrationCount: integer("registration_count").notNull().default(0),
+    status: text("status", { enum: EVENT_STATUSES })
+      .notNull()
+      .default("published"),
+    /** Set when `status` becomes `cancelled`; never cleared (no reinstate). */
+    cancelledAt: moment("cancelled_at"),
+    /** Long-form description, one paragraph per entry. */
+    about: textList("about"),
+    /** The run sheet. Absent or empty: the page skips that section. */
+    agenda: jsonb("agenda").$type<IEventAgendaItem[]>(),
+    /** What an attendee should turn up with, or be ready for. */
+    bringAlong: textList("bring_along"),
+    /** In person: directions, alongside the address. */
+    gettingThere: text("getting_there"),
+    /** Online: how and when the join link reaches an attendee. */
+    linkDelivery: text("link_delivery"),
+    /** Online: anything they need working before they join. */
+    joinRequirements: text("join_requirements"),
+    cost: jsonb("cost").$type<IEventCost>(),
+    fundraiser: jsonb("fundraiser").$type<IEventFundraiser>(),
+    /** Languages the session is actually run in. */
+    languages: textList("languages"),
+    /** Set only where there is a real restriction. */
+    minimumAge: integer("minimum_age"),
+    contactEmail: text("contact_email"),
+    isDemo: boolean("is_demo").notNull().default(false),
+    /**
+     * Moves on with every change to the status or an editable field, so a save
+     * based on an older read is refused. Joining and leaving leave it alone on
+     * purpose: people joining must never make the organizer's save fail.
+     */
+    version: integer("version").notNull().default(0),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (table) => [
+    // The directory splits on `end_time` (an event stays upcoming until it
+    // ends) and sorts by `start_time`; events that start together keep the order
+    // they were created in, with `id` settling the rest. A host's own list
+    // matches either host column.
+    index("events_start_time_idx").on(
+      table.startTime,
+      table.createdAt,
+      table.id,
+    ),
+    index("events_end_time_idx").on(table.endTime),
+    index("events_host_username_idx").on(
+      table.hostUsername,
+      table.startTime.desc(),
+      table.createdAt.desc(),
+      table.id.desc(),
+    ),
+    index("events_organizer_handle_idx").on(
+      table.organizerHandle,
+      table.startTime.desc(),
+      table.createdAt.desc(),
+      table.id.desc(),
+    ),
+    check("events_mode_check", sql`${table.mode} in (${oneOf(EVENT_MODES)})`),
+    check(
+      "events_status_check",
+      sql`${table.status} in (${oneOf(EVENT_STATUSES)})`,
+    ),
+    check(
+      "events_access_check",
+      sql`${table.access} in (${oneOf(EVENT_ACCESS_LEVELS)})`,
+    ),
+    check(
+      "events_description_check",
+      sql`${table.status} = 'draft' or ${table.description} is not null`,
+    ),
+    check("events_capacity_check", sql`${table.capacity} >= 1`),
+    check(
+      "events_registration_count_check",
+      sql`${table.registrationCount} >= 0`,
+    ),
+  ],
+);
+
+export const eventRegistrations = pgTable(
+  "event_registrations",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    eventUid: text("event_uid")
+      .notNull()
+      .references(() => events.uid, {
+        onDelete: "cascade",
+        onUpdate: "cascade",
+      }),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    /** A snapshot of the person's email and name when they registered. */
+    attendeeEmail: text("attendee_email").notNull(),
+    attendeeName: text("attendee_name").notNull(),
+    status: text("status", { enum: REGISTRATION_STATUSES })
+      .notNull()
+      .default("going"),
+    /** What the person wrote when asking to join an approval event (PG-4). */
+    note: text("note"),
+    /** When the organizer last approved or declined the person (PG-14). */
+    decidedAt: moment("decided_at"),
+    /** Set by the organizer when the attendee turns up (PG-6). */
+    checkedInAt: moment("checked_in_at"),
+    isDemo: boolean("is_demo").notNull().default(false),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (table) => [
+    // One registration per person per event.
+    unique("event_registrations_event_user_unique").on(
+      table.eventUid,
+      table.userId,
+    ),
+    index("event_registrations_user_id_idx").on(table.userId),
+    index("event_registrations_event_status_idx").on(
+      table.eventUid,
+      table.status,
+      table.createdAt,
+      table.id,
+    ),
+    check(
+      "event_registrations_status_check",
+      sql`${table.status} in (${oneOf(REGISTRATION_STATUSES)})`,
+    ),
+  ],
+);
+
+/** An email the organizer invited to an event (PG-4). */
+export const eventInvites = pgTable(
+  "event_invites",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    eventUid: text("event_uid")
+      .notNull()
+      .references(() => events.uid, {
+        onDelete: "cascade",
+        onUpdate: "cascade",
+      }),
+    /** Lower-cased. The invited person must sign in with this exact email. */
+    email: text("email").notNull(),
+    /** Email of the organization account that sent the invite. */
+    invitedBy: text("invited_by").notNull(),
+    /** Set when the person registers through the invite. */
+    usedAt: moment("used_at"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (table) => [
+    unique("event_invites_event_email_unique").on(table.eventUid, table.email),
+    // "Which events am I invited to": looked up by the invited email alone.
+    index("event_invites_email_idx").on(table.email),
+  ],
+);
+
+export interface IEvent {
+  id: string;
   name: string;
   uid: string;
   /** Always there on a published or cancelled event; a draft may lack it. */
   description?: string;
   hostUsername: string;
   hostName: string;
-  /**
-   * The real link to the `organizations` collection, set automatically at
-   * creation time from the authenticated host's own organization record
-   * (never client-supplied) — `hostUsername`/`hostName` above are the
-   * pre-existing free-text snapshot and stay unchanged for backward
-   * compatibility. `event.service.ts#createEvent` rejects a non-organization
-   * host outright (September 2026 - every event is an NGO-run drive), so
-   * this is never unset for a newly created event; still optional on the
-   * schema only for defensive typing against pre-existing/malformed data.
-   */
-  organizerHandle?: string;
+  /** The organization that owns the event. */
+  organizerHandle: string;
   coverImage?: string;
   mode: EventMode;
   address?: string;
@@ -82,51 +339,24 @@ export interface IEvent extends Document {
   country?: string;
   mapIframe?: string;
   platform?: string;
-  /**
-   * The meeting link is private: `toJSON` strips it, and only
-   * `event.presenter.ts` adds it back, for the hosting organization and the
-   * people going. A `lean()` result skips `toJSON`, so never send one to a
-   * client as it is.
-   */
+  /** Private: see `event.presenter.ts`. */
   platformLink?: string;
   startTime: Date;
   endTime: Date;
   startDate: Date;
   endDate: Date;
-  /**
-   * A trust badge, not a real government API integration — same treatment
-   * as `Organization.verified`: server/seed-set only, never accepted from
-   * `createEventSchema`. Letting the event's own creator self-declare
-   * government backing would be trivially fake-able, exactly the reason
-   * `Organization.verified` isn't client-writable either.
-   */
   isGovernmentSponsored: boolean;
-  /**
-   * Who can join (PG-4). Organizer-settable, unlike `isGovernmentSponsored`:
-   * it is a statement about their own event. Absent on events saved before it
-   * existed; read it through `effectiveAccess`, never directly.
-   */
-  access?: EventAccess;
-  /**
-   * The retired yes/no flag `access` replaced. Never written any more, and
-   * only read to give an old event an access level (`inviteOnly: true` was an
-   * approval-style event). Stripped from the JSON the API returns.
-   */
-  inviteOnly?: boolean;
-  /**
-   * Whether a full event takes a waitlist (PG-14). When off, a full event just
-   * refuses the next person, as before. Defaults to on.
-   */
+  access: EventAccess;
   waitlistEnabled: boolean;
   /**
    * The IANA timezone the event is held in, such as `Asia/Kolkata` (PG-11).
    * The start and end are real instants either way; this says which clock the
    * organizer meant, so every viewer sees the event's own time (and their own
-   * beside it). Absent on events saved before it existed, which are shown in the
-   * viewer's own timezone as they always were.
+   * beside it). Without it an event is
+   * shown in the viewer's own timezone.
    */
   timezone?: string;
-  /** What kind of event this is (PG-9). Absent on events saved before it existed. */
+  /** What kind of event this is (PG-9). */
   eventType?: EventType;
   /** Free-text tags, lower-case, at most 8 (PG-9). */
   tags: string[];
@@ -135,15 +365,7 @@ export interface IEvent extends Document {
    * (PG-14): invited people and the organizer's own approvals can go past it.
    */
   capacity?: number;
-  /**
-   * How many people are going, kept in step with the `going` rows of
-   * `EventRegistration` by `joinEvent`, `leaveEvent` and the organizer's
-   * approvals with atomic `$inc`s, so the last spot cannot be taken twice by
-   * two open joins. Pending, waitlisted and declined people are not counted.
-   * Only meaningful (and only shown) when `capacity` is set; `updateEvent`
-   * recounts it whenever it sets a capacity, which also covers events saved
-   * before the field existed.
-   */
+  /** How many registrations are `going`. */
   registrationCount: number;
   /** `cancelled` events stay visible with a badge and refuse new joins. */
   status: EventStatus;
@@ -151,12 +373,12 @@ export interface IEvent extends Document {
   cancelledAt?: Date;
   /** Long-form description, one paragraph per entry, for the detail page's
    *  "About this event" section. */
-  about?: string[];
+  about: string[];
   /** The timeline/run sheet. Absent or empty — the detail page simply skips
    *  that section, per this codebase's "nothing invented" rule. */
   agenda?: IEventAgendaItem[];
   /** What an attendee should turn up with, or be ready for. */
-  bringAlong?: string[];
+  bringAlong: string[];
   /** Offline events — directions, alongside the existing `address`/`city`. */
   gettingThere?: string;
   /** Online events — how/when the join link reaches an attendee. */
@@ -166,304 +388,28 @@ export interface IEvent extends Document {
   cost?: IEventCost;
   fundraiser?: IEventFundraiser;
   /** Languages the session is actually run in. */
-  languages?: string[];
+  languages: string[];
   /** Set only where there is a real restriction. */
   minimumAge?: number;
   contactEmail?: string;
   isDemo: boolean;
+  /** See the column of the same name. */
+  version: number;
   createdAt: Date;
   updatedAt: Date;
 }
 
-/**
- * The access level an event really has: its `access`, or for an event saved
- * before that field existed, `approval` when it was flagged `inviteOnly` and
- * `open` otherwise.
- */
-export function effectiveAccess(
-  event: Pick<IEvent, "access" | "inviteOnly">,
-): EventAccess {
-  return event.access ?? (event.inviteOnly ? "approval" : "open");
-}
-
-export interface IEventRegistration extends Document {
+export interface IEventRegistration {
+  id: string;
   eventUid: string;
-  userId: mongoose.Types.ObjectId;
+  userId: string;
   attendeeEmail: string;
   attendeeName: string;
-  /** Absent on rows saved before it existed, which are `going` (PG-14). */
-  status?: RegistrationStatus;
-  /** What the person wrote when asking to join an approval event (PG-4). */
+  status: RegistrationStatus;
   note?: string;
-  /** When the organizer last approved or declined the person (PG-14). */
   decidedAt?: Date;
-  /** Set by the organizer when the attendee turns up (PG-6). */
   checkedInAt?: Date;
   isDemo: boolean;
   createdAt: Date;
   updatedAt: Date;
 }
-
-/** An email the organizer invited to an event (PG-4). */
-export interface IEventInvite extends Document {
-  eventUid: string;
-  /** Lower-cased. The invited person must sign in with this exact email. */
-  email: string;
-  /** Email of the organization account that sent the invite. */
-  invitedBy: string;
-  /** Set when the person registers through the invite. */
-  usedAt?: Date;
-  createdAt: Date;
-  updatedAt: Date;
-}
-
-const agendaItemSchema = new Schema<IEventAgendaItem>(
-  {
-    time: { type: String, required: true, trim: true },
-    title: { type: String, required: true, trim: true },
-    detail: { type: String, trim: true },
-  },
-  { _id: false },
-);
-
-const costSchema = new Schema<IEventCost>(
-  {
-    amount: { type: Number, required: true, min: 0 },
-    currency: { type: String, required: true, trim: true },
-    note: { type: String, trim: true },
-  },
-  { _id: false },
-);
-
-const fundraiserSchema = new Schema<IEventFundraiser>(
-  {
-    purpose: { type: String, required: true, trim: true },
-    goal: { type: Number, required: true, min: 0 },
-    raised: { type: Number, required: true, min: 0, default: 0 },
-    currency: { type: String, required: true, trim: true },
-    supporters: { type: Number, required: true, min: 0, default: 0 },
-  },
-  { _id: false },
-);
-
-const eventSchema = new Schema<IEvent>(
-  {
-    name: {
-      type: String,
-      required: true,
-      trim: true,
-    },
-    uid: {
-      type: String,
-      required: true,
-      unique: true,
-    },
-    description: {
-      type: String,
-      required: function (this: IEvent) {
-        return this.status !== "draft";
-      },
-      trim: true,
-    },
-    hostUsername: {
-      type: String,
-      required: true,
-    },
-    hostName: {
-      type: String,
-      required: true,
-      trim: true,
-    },
-    organizerHandle: {
-      type: String,
-    },
-    coverImage: {
-      type: String,
-      trim: true,
-    },
-    mode: {
-      type: String,
-      required: true,
-      enum: ["Online", "Offline", "Hybrid"],
-    },
-    address: {
-      type: String,
-      trim: true,
-    },
-    city: {
-      type: String,
-      trim: true,
-    },
-    state: {
-      type: String,
-      trim: true,
-    },
-    country: {
-      type: String,
-      trim: true,
-    },
-    mapIframe: {
-      type: String,
-      trim: true,
-    },
-    platform: {
-      type: String,
-      trim: true,
-    },
-    platformLink: {
-      type: String,
-      trim: true,
-    },
-    startTime: {
-      type: Date,
-      required: true,
-    },
-    endTime: {
-      type: Date,
-      required: true,
-    },
-    startDate: {
-      type: Date,
-      required: true,
-    },
-    endDate: {
-      type: Date,
-      required: true,
-    },
-    isGovernmentSponsored: {
-      type: Boolean,
-      default: false,
-    },
-    access: {
-      type: String,
-      enum: EVENT_ACCESS_LEVELS,
-    },
-    inviteOnly: {
-      type: Boolean,
-    },
-    waitlistEnabled: {
-      type: Boolean,
-      default: true,
-    },
-    timezone: {
-      type: String,
-      trim: true,
-    },
-    eventType: {
-      type: String,
-      enum: EVENT_TYPES,
-    },
-    tags: [{ type: String, trim: true, lowercase: true }],
-    capacity: {
-      type: Number,
-      min: 1,
-    },
-    registrationCount: {
-      type: Number,
-      min: 0,
-      default: 0,
-    },
-    status: {
-      type: String,
-      enum: EVENT_STATUSES,
-      default: "published",
-    },
-    cancelledAt: {
-      type: Date,
-    },
-    about: [{ type: String, trim: true }],
-    agenda: { type: [agendaItemSchema], default: undefined },
-    bringAlong: [{ type: String, trim: true }],
-    gettingThere: { type: String, trim: true },
-    linkDelivery: { type: String, trim: true },
-    joinRequirements: { type: String, trim: true },
-    cost: { type: costSchema, default: undefined },
-    fundraiser: { type: fundraiserSchema, default: undefined },
-    languages: [{ type: String, trim: true }],
-    minimumAge: { type: Number, min: 0 },
-    contactEmail: { type: String, trim: true },
-    isDemo: { type: Boolean, default: false },
-  },
-  {
-    timestamps: true,
-    // Every `save()` of a loaded event checks that nobody saved it in between,
-    // and fails otherwise, so the rules a change was judged by still hold when
-    // it lands (a draft cannot be emptied while it is being published). A direct
-    // update that changes the status or an editable field must `$inc` `__v`
-    // itself. The `registrationCount` updates leave it alone on purpose: people
-    // joining must never make the organizer's save fail.
-    optimisticConcurrency: true,
-    toJSON: {
-      // The API speaks `access`; the retired `inviteOnly` flag is folded into
-      // it for old documents and never sent. `platformLink` is removed here so
-      // that serializing an event can never leak it by accident: responses go
-      // through `event.presenter.ts`, which restores it for those allowed.
-      transform: (_doc, ret) => {
-        ret.access = effectiveAccess(
-          ret as Pick<IEvent, "access" | "inviteOnly">,
-        );
-        delete ret.inviteOnly;
-        delete ret.platformLink;
-        return ret;
-      },
-    },
-  },
-);
-
-// Indexes for the list queries in `findAll` (DB-3). The directory splits on
-// `endTime` (an event stays upcoming until it ends) and sorts by `startTime`,
-// with `_id` breaking ties. The `endTime` index keeps the upcoming list and its
-// count to the events that have not ended, however long the history grows; the
-// past list, which is most of the collection, reads the sort index. A host's own
-// list matches `hostUsername` or `organizerHandle` (each branch of the `$or` uses its
-// own index) and sorts newest first, or soonest first for a period; carrying
-// `_id` in the key lets either direction come straight off the index. `uid` is
-// unique on its own.
-eventSchema.index({ startTime: 1, _id: 1 });
-eventSchema.index({ endTime: 1 });
-eventSchema.index({ hostUsername: 1, startTime: -1, _id: -1 });
-eventSchema.index({ organizerHandle: 1, startTime: -1, _id: -1 });
-
-export const Event = mongoose.model<IEvent>("Event", eventSchema);
-
-const eventRegistrationSchema = new Schema<IEventRegistration>(
-  {
-    eventUid: { type: String, required: true },
-    userId: { type: Schema.Types.ObjectId, required: true, index: true },
-    attendeeEmail: { type: String, required: true },
-    attendeeName: { type: String, required: true },
-    status: { type: String, enum: REGISTRATION_STATUSES },
-    note: { type: String, trim: true },
-    decidedAt: { type: Date },
-    checkedInAt: { type: Date },
-    isDemo: { type: Boolean, default: false },
-  },
-  { timestamps: true },
-);
-
-eventRegistrationSchema.index({ eventUid: 1, userId: 1 }, { unique: true });
-eventRegistrationSchema.index({ eventUid: 1, status: 1, createdAt: 1 });
-
-export const EventRegistration = mongoose.model<IEventRegistration>(
-  "EventRegistration",
-  eventRegistrationSchema,
-);
-
-const eventInviteSchema = new Schema<IEventInvite>(
-  {
-    eventUid: { type: String, required: true },
-    email: { type: String, required: true, trim: true, lowercase: true },
-    invitedBy: { type: String, required: true },
-    usedAt: { type: Date },
-  },
-  { timestamps: true },
-);
-
-eventInviteSchema.index({ eventUid: 1, email: 1 }, { unique: true });
-// "Which events am I invited to": looked up by the invited email alone.
-eventInviteSchema.index({ email: 1 });
-
-export const EventInvite = mongoose.model<IEventInvite>(
-  "EventInvite",
-  eventInviteSchema,
-);

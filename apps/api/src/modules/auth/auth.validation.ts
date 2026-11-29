@@ -1,9 +1,40 @@
 import { z } from "zod";
 
+/** Profile text as signup accepts it: a number or boolean is saved as text. */
+const profileText = z.preprocess(
+  (value) =>
+    typeof value === "number" || typeof value === "boolean"
+      ? String(value)
+      : value === null
+        ? undefined
+        : value,
+  z.string().optional(),
+);
+
+const profileAddress = z.preprocess(
+  (value) => (value === null ? undefined : value),
+  z
+    .object({
+      line1: profileText,
+      line2: profileText,
+      city: profileText,
+      state: profileText,
+      country: profileText,
+      pincode: profileText,
+    })
+    .optional(),
+);
+
 export const signupSchema = z
   .object({
     email: z.string().email(),
     password: z.string().min(1, "Password is required"),
+    name: profileText,
+    phone: profileText,
+    description: profileText,
+    profilePicture: profileText,
+    bannerPicture: profileText,
+    address: profileAddress,
   })
   .passthrough();
 

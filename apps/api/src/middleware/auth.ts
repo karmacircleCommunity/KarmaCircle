@@ -2,7 +2,7 @@ import { NextFunction, Request, Response } from "express";
 import jwt from "jsonwebtoken";
 import { env } from "../config/env";
 import { STATUS_CODE, STATUS_MESSAGE } from "../constants/http-status";
-import { User } from "../modules/users/user.model";
+import { findTokenVersion } from "../modules/users/user.service";
 
 interface TokenPayload {
   User: { id: string };
@@ -45,10 +45,8 @@ export async function requireAuth(
     // naturally expired. This is the one DB read on every authenticated
     // request — the deliberate trade-off for being able to actually kill
     // a session instead of waiting out its JWT expiry.
-    const user = await User.findOne({ email: decoded.User.id }).select(
-      "tokenVersion",
-    );
-    if (!user || user.tokenVersion !== decoded.tokenVersion) {
+    const tokenVersion = await findTokenVersion(decoded.User.id);
+    if (tokenVersion === null || tokenVersion !== decoded.tokenVersion) {
       unauthorized();
       return;
     }
@@ -76,10 +74,8 @@ export async function optionalAuth(
   if (token) {
     try {
       const decoded = jwt.verify(token, env.JWT_SECRET) as TokenPayload;
-      const user = await User.findOne({ email: decoded.User.id }).select(
-        "tokenVersion",
-      );
-      if (user && user.tokenVersion === decoded.tokenVersion) {
+      const tokenVersion = await findTokenVersion(decoded.User.id);
+      if (tokenVersion !== null && tokenVersion === decoded.tokenVersion) {
         (req as Request & { auth?: { email: string } }).auth = {
           email: decoded.User.id,
         };

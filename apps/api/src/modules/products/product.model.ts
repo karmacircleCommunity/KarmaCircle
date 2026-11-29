@@ -1,51 +1,30 @@
-import mongoose, { Document, Schema } from "mongoose";
+import {
+  doublePrecision,
+  index,
+  pgTable,
+  text,
+  timestamp,
+  uuid,
+} from "drizzle-orm/pg-core";
 
-export interface IProduct extends Document {
-  id?: string;
-  productType: string;
-  productName: string;
-  productPrice: number;
-  productDescription: string;
-  productImage: string;
-  productQty: number;
-  productSlug: string;
-  createdAt: Date;
-  updatedAt: Date;
-}
-
-const productSchema = new Schema<IProduct>(
+export const products = pgTable(
+  "products",
   {
-    productType: {
-      type: String,
-      required: true,
-    },
-    productName: {
-      type: String,
-      required: true,
-    },
-    productPrice: {
-      type: Number,
-      required: true,
-    },
-    productDescription: {
-      type: String,
-      required: true,
-    },
-    productImage: {
-      type: String,
-      required: true,
-    },
-    productQty: {
-      type: Number,
-      required: true,
-    },
-    productSlug: {
-      type: String,
-      required: true,
-      unique: true,
-    },
+    id: uuid("id").primaryKey().defaultRandom(),
+    productType: text("product_type").notNull(),
+    productName: text("product_name").notNull(),
+    productPrice: doublePrecision("product_price").notNull(),
+    productDescription: text("product_description").notNull(),
+    productImage: text("product_image").notNull(),
+    productQty: doublePrecision("product_qty").notNull(),
+    productSlug: text("product_slug").notNull().unique(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$onUpdate(() => new Date()),
   },
-  { timestamps: true },
+  (table) => [index("products_created_at_idx").on(table.createdAt, table.id)],
 );
-
-export const Product = mongoose.model<IProduct>("Products", productSchema);

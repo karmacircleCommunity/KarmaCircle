@@ -3,10 +3,18 @@ import { env } from "./env";
 import { STATUS_CODE } from "../constants/http-status";
 import { AppError } from "../middleware/error-handler";
 import { logger } from "./logger";
+import type { EmailMessage } from "../modules/jobs/job.service";
 import type { IEvent } from "../modules/events/event.model";
 import type { EventChanges } from "../modules/events/event.service";
 
 const DEFAULT_FROM = "KarmaCircle <onboarding@resend.dev>";
+
+/**
+ * Every email the API writes. Only the password reset is sent from here, inside
+ * the request, because the person is waiting for it and its link should not sit
+ * in a table. Everything else is rendered here and queued for the worker
+ * (modules/jobs/job.service.ts), which sends it.
+ */
 
 // Constructed lazily, not at module load — same reasoning as
 // payment.service.ts's getRazorpayClient: RESEND_API_KEY is optional in
@@ -91,21 +99,15 @@ export async function sendPasswordResetEmail(
  * Tells a brand-new organization its profile is still a draft (November 2026).
  * Organizations can host events straight away, so this is the nudge instead of
  * a gate: finish the details so the public page works and people can find it.
- * Best effort and production only, like the event emails.
  */
-export async function sendOrganizationSetupReminder(
+export function renderOrganizationSetupReminder(
   to: string,
   organizationName: string,
-): Promise<boolean> {
-  if (env.NODE_ENV !== "production") return false;
-
-  const setupUrl = `${env.ORIGIN_URL.replace(/\/$/, "")}/organization/setup`;
+): EmailMessage {
+  const setupUrl = webUrl("/organization/setup");
   const safeName = escapeHtml(organizationName || "there");
 
-  const client = getResendClient();
-
-  const { error } = await client.emails.send({
-    from: env.RESEND_FROM_EMAIL || DEFAULT_FROM,
+  return {
     to,
     subject: "Finish your KarmaCircle organization details",
     html: `
@@ -118,17 +120,7 @@ export async function sendOrganizationSetupReminder(
         <p>KarmaCircle</p>
       </div>
     `,
-  });
-
-  if (error) {
-    logger.error({ error }, "Failed to send organization setup reminder");
-    throw new AppError(
-      STATUS_CODE.INTERNAL_SERVER_ERROR,
-      "Failed to send the setup reminder.",
-    );
-  }
-
-  return true;
+  };
 }
 
 /** Whether the runtime knows `zone`, so a bad stored value never breaks an email. */
@@ -176,22 +168,17 @@ function formatEventMoment(event: IEvent, moment: Date): string {
   return zone ? date : `${date} UTC`;
 }
 
-export async function sendEventJoinConfirmation(
+export function renderEventJoinConfirmation(
   to: string,
   attendeeName: string,
   event: IEvent,
-): Promise<boolean> {
-  if (env.NODE_ENV !== "production") return false;
-
+): EmailMessage {
   const eventUrl = eventPageUrl(event.uid);
   const date = formatEventMoment(event, event.startTime);
   const safeName = escapeHtml(attendeeName || "there");
   const safeEventName = escapeHtml(event.name);
 
-  const client = getResendClient();
-
-  const { error } = await client.emails.send({
-    from: env.RESEND_FROM_EMAIL || DEFAULT_FROM,
+  return {
     to,
     subject: `You're going to ${event.name}`,
     html: `
@@ -204,47 +191,28 @@ export async function sendEventJoinConfirmation(
         <p>See you there,<br />KarmaCircle</p>
       </div>
     `,
-  });
-
-  if (error) {
-    logger.error(
-      { error, eventUid: event.uid },
-      "Failed to send event join confirmation",
-    );
-    throw new AppError(
-      STATUS_CODE.INTERNAL_SERVER_ERROR,
-      "Failed to send event confirmation email.",
-    );
-  }
-
-  return true;
+  };
 }
 
 /**
- * Tells an event's organizer that someone joined (PG-6). Best effort and
- * production only, like the attendee's confirmation. Carries the attendee's
+ * Tells an event's organizer that someone joined (PG-6). Carries the attendee's
  * name and the running total, never their email (the organizer sees that on
  * the attendee list).
  */
-export async function sendEventJoinOrganizerNotice(
+export function renderEventJoinOrganizerNotice(
   to: string,
   event: IEvent,
   attendeeName: string,
-): Promise<boolean> {
-  if (env.NODE_ENV !== "production") return false;
-
+): EmailMessage {
   const listUrl = attendeesPageUrl(event.uid);
   const safeEventName = escapeHtml(event.name);
   const safeAttendee = escapeHtml(attendeeName || "Someone");
-  const total = event.registrationCount ?? 0;
+  const total = event.registrationCount;
   const spots = event.capacity
     ? ` (${total} of ${event.capacity} places taken)`
     : ` (${total} registered)`;
 
-  const client = getResendClient();
-
-  const { error } = await client.emails.send({
-    from: env.RESEND_FROM_EMAIL || DEFAULT_FROM,
+  return {
     to,
     subject: `${attendeeName || "Someone"} joined ${event.name}`,
     html: `
@@ -255,44 +223,25 @@ export async function sendEventJoinOrganizerNotice(
         <p>KarmaCircle</p>
       </div>
     `,
-  });
-
-  if (error) {
-    logger.error(
-      { error, eventUid: event.uid },
-      "Failed to send organizer join notice",
-    );
-    throw new AppError(
-      STATUS_CODE.INTERNAL_SERVER_ERROR,
-      "Failed to send the organizer notice.",
-    );
-  }
-
-  return true;
+  };
 }
 
 /**
- * Emails an invitation to an event (PG-4), with a link to its page. Best effort
- * and production only, like the other event emails. The invitee must sign in
- * with this exact address to use the invite, which the email says.
+ * Invites someone to an event (PG-4), with a link to its page. The invitee must
+ * sign in with this exact address to use the invite, which the email says.
  */
-export async function sendEventInvitation(
+export function renderEventInvitation(
   to: string,
   event: IEvent,
   organizerName: string,
-): Promise<boolean> {
-  if (env.NODE_ENV !== "production") return false;
-
+): EmailMessage {
   const eventUrl = eventPageUrl(event.uid);
   const date = formatEventMoment(event, event.startTime);
   const safeEventName = escapeHtml(event.name);
   const safeOrganizer = escapeHtml(organizerName || "An organizer");
   const safeTo = escapeHtml(to);
 
-  const client = getResendClient();
-
-  const { error } = await client.emails.send({
-    from: env.RESEND_FROM_EMAIL || DEFAULT_FROM,
+  return {
     to,
     subject: `You're invited to ${event.name}`,
     html: `
@@ -305,20 +254,7 @@ export async function sendEventInvitation(
         <p>KarmaCircle</p>
       </div>
     `,
-  });
-
-  if (error) {
-    logger.error(
-      { error, eventUid: event.uid },
-      "Failed to send event invitation",
-    );
-    throw new AppError(
-      STATUS_CODE.INTERNAL_SERVER_ERROR,
-      "Failed to send the event invitation.",
-    );
-  }
-
-  return true;
+  };
 }
 
 /** An email about a change to an event or a registration. */
@@ -331,10 +267,9 @@ interface EventNotice {
   button: { label: string; url: string };
 }
 
-/** A notice as Resend takes it: a heading, the paragraphs and one button. */
-function eventNoticeMessage(notice: EventNotice) {
+/** A notice as an email: a heading, the paragraphs and one button. */
+function eventNoticeMessage(notice: EventNotice): EmailMessage {
   return {
-    from: env.RESEND_FROM_EMAIL || DEFAULT_FROM,
     to: notice.to,
     subject: notice.subject,
     html: `
@@ -348,86 +283,6 @@ function eventNoticeMessage(notice: EventNotice) {
   };
 }
 
-/** Sends a notice that goes to one person, throwing if Resend refuses it. */
-async function deliverEventNotice(
-  notice: EventNotice,
-  eventUid: string,
-  failure: string,
-): Promise<boolean> {
-  const client = getResendClient();
-
-  const { error } = await client.emails.send(eventNoticeMessage(notice));
-
-  if (error) {
-    logger.error({ error, eventUid }, failure);
-    throw new AppError(STATUS_CODE.INTERNAL_SERVER_ERROR, failure);
-  }
-
-  return true;
-}
-
-/** Most messages Resend accepts in one batch request. */
-export const EMAIL_BATCH_SIZE = 100;
-
-/** The wait before each new try of a batch that Resend rate-limited. */
-export const RATE_LIMIT_RETRY_DELAYS_MS: readonly number[] = [500, 1000, 2000];
-
-const wait = (ms: number) =>
-  new Promise<void>((resolve) => setTimeout(resolve, ms));
-
-/**
- * One batch request, tried again after a pause for as long as Resend answers
- * that we are sending too fast (nothing was accepted, so nothing is sent twice)
- * and there are delays left. Resolves with the error that remains, or `null`.
- * The SDK reports a refused request as `error` instead of throwing.
- */
-async function sendBatch(
-  client: Resend,
-  messages: ReturnType<typeof eventNoticeMessage>[],
-) {
-  for (let attempt = 0; ; attempt += 1) {
-    const { error } = await client.batch.send(messages);
-    const delay = RATE_LIMIT_RETRY_DELAYS_MS[attempt];
-    if (error?.name !== "rate_limit_exceeded" || delay === undefined) {
-      return error;
-    }
-    await wait(delay);
-  }
-}
-
-/**
- * Sends the same news to many people: one message each, so nobody sees another
- * address, in batch requests of up to `EMAIL_BATCH_SIZE` made one after the
- * other to stay within Resend's request rate. A batch that fails is logged and
- * the rest still go out. Resolves with how many messages Resend accepted.
- */
-async function deliverEventNoticeBatches(
-  notices: EventNotice[],
-  eventUid: string,
-  failure: string,
-): Promise<number> {
-  if (notices.length === 0) return 0;
-
-  const client = getResendClient();
-  let accepted = 0;
-
-  for (let start = 0; start < notices.length; start += EMAIL_BATCH_SIZE) {
-    const batch = notices
-      .slice(start, start + EMAIL_BATCH_SIZE)
-      .map(eventNoticeMessage);
-    const error = await sendBatch(client, batch).catch(
-      (thrown: unknown) => thrown,
-    );
-    if (error) {
-      logger.error({ error, eventUid, recipients: batch.length }, failure);
-    } else {
-      accepted += batch.length;
-    }
-  }
-
-  return accepted;
-}
-
 /** Someone a notice about an event goes to. */
 export interface EventRecipient {
   email: string;
@@ -436,18 +291,16 @@ export interface EventRecipient {
 
 /**
  * Tells the people going, waiting for an answer or waitlisted that the event is
- * off. Best effort and production only.
+ * off. One message each, so nobody sees another address.
  */
-export async function sendEventCancellations(
+export function renderEventCancellations(
   recipients: EventRecipient[],
   event: IEvent,
-): Promise<number> {
-  if (env.NODE_ENV !== "production") return 0;
-
+): EmailMessage[] {
   const date = formatEventMoment(event, event.startTime);
 
-  return deliverEventNoticeBatches(
-    recipients.map(({ email, name }) => ({
+  return recipients.map(({ email, name }) =>
+    eventNoticeMessage({
       to: email,
       subject: `${event.name} was cancelled`,
       heading: "Event cancelled",
@@ -456,9 +309,7 @@ export async function sendEventCancellations(
         <p><strong>${escapeHtml(event.hostName || "The organizer")}</strong> cancelled <strong>${escapeHtml(event.name)}</strong>.</p>
         <p>It was planned for ${escapeHtml(date)}.</p>`,
       button: { label: "View the event", url: eventPageUrl(event.uid) },
-    })),
-    event.uid,
-    "Failed to send cancellation emails.",
+    }),
   );
 }
 
@@ -471,16 +322,13 @@ const MODE_DESCRIPTIONS: Record<IEvent["mode"], string> = {
 /**
  * Tells the people going what changed about the time, the format, the venue or
  * the meeting link. The link itself is never written in the email, which can be
- * forwarded; the event page shows it to the people going. Best effort and
- * production only.
+ * forwarded; the event page shows it to the people going.
  */
-export async function sendEventUpdates(
+export function renderEventUpdates(
   recipients: EventRecipient[],
   event: IEvent,
   changes: EventChanges,
-): Promise<number> {
-  if (env.NODE_ENV !== "production") return 0;
-
+): EmailMessage[] {
   const lines: string[] = [];
   if (changes.time) {
     lines.push(
@@ -501,8 +349,8 @@ export async function sendEventUpdates(
   }
   const list = lines.map((line) => `<li>${escapeHtml(line)}</li>`).join("");
 
-  return deliverEventNoticeBatches(
-    recipients.map(({ email, name }) => ({
+  return recipients.map(({ email, name }) =>
+    eventNoticeMessage({
       to: email,
       subject: `${event.name} has changed`,
       heading: "Event details changed",
@@ -511,75 +359,61 @@ export async function sendEventUpdates(
         <p><strong>${escapeHtml(event.name)}</strong>, which you are going to, was updated.</p>
         <ul>${list}</ul>`,
       button: { label: "View event details", url: eventPageUrl(event.uid) },
-    })),
-    event.uid,
-    "Failed to send event update emails.",
+    }),
   );
 }
 
 /**
  * Tells a person the organizer did not approve their request, or, when they
- * `wasGoing`, took their place away. Best effort and production only.
+ * `wasGoing`, took their place away.
  */
-export async function sendEventDecline(
+export function renderEventDecline(
   to: string,
   attendeeName: string,
   event: IEvent,
   wasGoing: boolean,
-): Promise<boolean> {
-  if (env.NODE_ENV !== "production") return false;
-
+): EmailMessage {
   const safeEventName = `<strong>${escapeHtml(event.name)}</strong>`;
 
-  return deliverEventNotice(
-    {
-      to,
-      subject: wasGoing
-        ? `Your place at ${event.name} was removed`
-        : `Your request to join ${event.name} was not approved`,
-      heading: wasGoing ? "Your place was removed" : "Request not approved",
-      body: `
-        <p>Hi ${escapeHtml(attendeeName || "there")},</p>
-        <p>${
-          wasGoing
-            ? `The organizer removed your place at ${safeEventName}.`
-            : `The organizer did not approve your request to join ${safeEventName}.`
-        }</p>`,
-      button: { label: "View the event", url: eventPageUrl(event.uid) },
-    },
-    event.uid,
-    "Failed to send the decline email.",
-  );
+  return eventNoticeMessage({
+    to,
+    subject: wasGoing
+      ? `Your place at ${event.name} was removed`
+      : `Your request to join ${event.name} was not approved`,
+    heading: wasGoing ? "Your place was removed" : "Request not approved",
+    body: `
+      <p>Hi ${escapeHtml(attendeeName || "there")},</p>
+      <p>${
+        wasGoing
+          ? `The organizer removed your place at ${safeEventName}.`
+          : `The organizer did not approve your request to join ${safeEventName}.`
+      }</p>`,
+    button: { label: "View the event", url: eventPageUrl(event.uid) },
+  });
 }
 
 /**
  * Tells the organizer that someone asked to join or went on the waitlist, so a
  * decision is waiting on the attendee page. Carries the person's name, never
- * their email. Best effort and production only.
+ * their email.
  */
-export async function sendEventRequestOrganizerNotice(
+export function renderEventRequestOrganizerNotice(
   to: string,
   event: IEvent,
   attendeeName: string,
   status: "pending" | "waitlisted",
-): Promise<boolean> {
-  if (env.NODE_ENV !== "production") return false;
-
+): EmailMessage {
   const name = attendeeName || "Someone";
   const action =
     status === "waitlisted" ? "joined the waitlist for" : "asked to join";
 
-  return deliverEventNotice(
-    {
-      to,
-      subject: `${name} ${action} ${event.name}`,
-      heading:
-        status === "waitlisted" ? "New on the waitlist" : "New request to join",
-      body: `
-        <p><strong>${escapeHtml(name)}</strong> ${action} <strong>${escapeHtml(event.name)}</strong>.</p>`,
-      button: { label: "Review the list", url: attendeesPageUrl(event.uid) },
-    },
-    event.uid,
-    "Failed to send the organizer request notice.",
-  );
+  return eventNoticeMessage({
+    to,
+    subject: `${name} ${action} ${event.name}`,
+    heading:
+      status === "waitlisted" ? "New on the waitlist" : "New request to join",
+    body: `
+      <p><strong>${escapeHtml(name)}</strong> ${action} <strong>${escapeHtml(event.name)}</strong>.</p>`,
+    button: { label: "Review the list", url: attendeesPageUrl(event.uid) },
+  });
 }

@@ -1,8 +1,8 @@
 import { NextFunction, Request, Response } from "express";
-import mongoose from "mongoose";
 import { ZodError } from "zod";
 import { STATUS_CODE, STATUS_MESSAGE } from "../constants/http-status";
 import { logger } from "../config/logger";
+import { PG_ERROR, postgresErrorCode, toLoggableError } from "../db/errors";
 
 export class AppError extends Error {
   readonly statusCode: number;
@@ -35,22 +35,22 @@ export function errorHandler(err: unknown, _req: Request, res: Response, _next: 
     });
   }
 
-  if (err instanceof mongoose.Error.ValidationError) {
-    return res.status(STATUS_CODE.BAD_REQUEST).json({
-      message: "Validation failed",
-      errors: Object.values(err.errors).map((e) => e.message),
-    });
-  }
-
-  if (
-    err &&
-    typeof err === "object" &&
-    "code" in err &&
-    (err as { code: unknown }).code === 11000
-  ) {
+  if (postgresErrorCode(err) === PG_ERROR.UniqueViolation) {
     return res
       .status(STATUS_CODE.CONFLICT)
       .json({ message: "A record with these details already exists" });
+  }
+
+  // Text PostgreSQL cannot store (a NUL character) is the caller's mistake.
+  const pgCode = postgresErrorCode(err);
+  if (
+    pgCode === PG_ERROR.InvalidByteSequence ||
+    pgCode === PG_ERROR.UntranslatableCharacter
+  ) {
+    return res.status(STATUS_CODE.BAD_REQUEST).json({
+      message: "Validation failed",
+      errors: ["Text contains a character that cannot be saved"],
+    });
   }
 
   // Errors raised by the body parsers (a payload over the limit, malformed JSON)
@@ -74,7 +74,7 @@ export function errorHandler(err: unknown, _req: Request, res: Response, _next: 
     }
   }
 
-  logger.error({ err }, "Unhandled error");
+  logger.error({ err: toLoggableError(err) }, "Unhandled error");
   return res
     .status(STATUS_CODE.INTERNAL_SERVER_ERROR)
     .json({ message: STATUS_MESSAGE.INTERNAL_SERVER_ERROR });

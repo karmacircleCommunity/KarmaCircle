@@ -1,41 +1,57 @@
+import { asc, eq } from "drizzle-orm";
+import { db } from "../../config/database";
 import { STATUS_CODE, STATUS_MESSAGE } from "../../constants/http-status";
 import { AppError } from "../../middleware/error-handler";
-import { User } from "../users/user.model";
-import { IProduct, Product } from "./product.model";
+import { addCartItem } from "../users/user.service";
+import { products } from "./product.model";
 import { AddProductInput } from "./product.validation";
 
-export async function addProduct(data: AddProductInput): Promise<IProduct> {
-  const existingSlug = await Product.findOne({ productSlug: data.productSlug });
-  if (existingSlug) {
+/** A product as a client receives it. `__v` is kept for older clients. */
+function toResponse({ id, ...product }: typeof products.$inferSelect) {
+  return { _id: id, ...product, __v: 0 };
+}
+
+export async function addProduct(data: AddProductInput) {
+  // The unique constraint on the slug decides, so two requests cannot both win.
+  const [row] = await db
+    .insert(products)
+    .values(data)
+    .onConflictDoNothing({ target: products.productSlug })
+    .returning();
+  if (!row) {
     throw new AppError(
       STATUS_CODE.CONFLICT,
       STATUS_MESSAGE.PRODUCT_SLUG_ALREADY_EXISTS,
     );
   }
-
-  const product = new Product(data);
-  return product.save();
+  return toResponse(row);
 }
 
 export async function findAll(pagination: { skip: number; limit: number }) {
-  const [data, total] = await Promise.all([
-    Product.find().skip(pagination.skip).limit(pagination.limit),
-    Product.countDocuments(),
+  const [rows, total] = await Promise.all([
+    db
+      .select()
+      .from(products)
+      .orderBy(asc(products.createdAt), asc(products.id))
+      .offset(pagination.skip)
+      .limit(pagination.limit),
+    db.$count(products),
   ]);
-  return { data, total };
+  return { data: rows.map(toResponse), total };
 }
 
 export async function findBySlug(productSlug: string) {
-  return Product.findOne({ productSlug });
+  const [row] = await db
+    .select()
+    .from(products)
+    .where(eq(products.productSlug, productSlug))
+    .limit(1);
+  return row ? toResponse(row) : null;
 }
 
 export async function addToCart(
   email: string,
   productId: string,
 ): Promise<boolean> {
-  const response = await User.updateOne(
-    { email },
-    { $push: { cart: { id: productId } } },
-  );
-  return response.modifiedCount === 1;
+  return addCartItem(email, productId);
 }

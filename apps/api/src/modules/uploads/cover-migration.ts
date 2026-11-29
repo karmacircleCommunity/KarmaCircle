@@ -1,4 +1,6 @@
-import { Event } from "../events/event.model";
+import { and, asc, eq, gt, like, sql } from "drizzle-orm";
+import { db } from "../../config/database";
+import { events } from "../events/event.model";
 import { sniffImageType } from "./upload.service";
 import type { CoverImageContentType } from "./upload.validation";
 
@@ -52,13 +54,23 @@ export async function migrateEventCovers(
     bytesFreed: 0,
   };
 
-  // Only the fields needed, and one event at a time: a data URL can be megabytes.
-  const cursor = Event.find({ coverImage: /^data:/ })
-    .select({ uid: 1, coverImage: 1 })
-    .lean()
-    .cursor();
+  // Only the fields needed, and one event at a time: a data URL can be
+  // megabytes.
+  async function nextCover(after: string) {
+    const [row] = await db
+      .select({ uid: events.uid, coverImage: events.coverImage })
+      .from(events)
+      .where(and(like(events.coverImage, "data:%"), gt(events.uid, after)))
+      .orderBy(asc(events.uid))
+      .limit(1);
+    return row;
+  }
 
-  for await (const event of cursor) {
+  for (
+    let event = await nextCover("");
+    event;
+    event = await nextCover(event.uid)
+  ) {
     result.found += 1;
     const value = event.coverImage ?? "";
     const cover = parseCoverDataUrl(value);
@@ -80,13 +92,14 @@ export async function migrateEventCovers(
 
     const url = await upload(cover, event.uid);
     // Guarded on the old value, so an organizer who changed the cover while
-    // this ran keeps theirs; and `__v` moves on, so an edit already in flight
-    // cannot save the old cover back.
-    const updated = await Event.updateOne(
-      { uid: event.uid, coverImage: value },
-      { $set: { coverImage: url }, $inc: { __v: 1 } },
-    );
-    if (updated.modifiedCount === 1) {
+    // this ran keeps theirs; and the version moves on, so an edit already in
+    // flight cannot save the old cover back.
+    const updated = await db
+      .update(events)
+      .set({ coverImage: url, version: sql`${events.version} + 1` })
+      .where(and(eq(events.uid, event.uid), eq(events.coverImage, value)))
+      .returning({ uid: events.uid });
+    if (updated.length === 1) {
       result.migrated += 1;
       result.bytesFreed += value.length;
       log(`moved  ${event.uid} -> ${url}`);

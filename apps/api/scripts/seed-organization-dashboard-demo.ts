@@ -2,25 +2,36 @@
  * Fill the current development organization dashboard with clearly marked
  * sample activity for local UI review.
  *
- * This script only writes to the `karmacircle_dev` database and requires an
- * explicit flag. Demo contribution records never represent a Razorpay
- * transaction and are labeled as sample data in the owner dashboard.
+ * This script only writes to a local database named `karmacircle_dev` and
+ * requires an explicit flag. Demo contribution records never represent a
+ * Razorpay transaction and are labeled as sample data in the owner dashboard.
  *
  * Run from `apps/api`: `pnpm exec tsx scripts/seed-organization-dashboard-demo.ts --confirm-demo-data`.
  */
 import "dotenv/config";
 import bcrypt from "bcryptjs";
-import mongoose from "mongoose";
-import { Event, EventRegistration } from "../src/modules/events/event.model";
+import { count, eq, sql } from "drizzle-orm";
+import { closeDatabase, db, pool } from "../src/config/database";
+import { env } from "../src/config/env";
 import {
-  Organization,
-  OrganizationAnalyticsEvent,
-  OrganizationFollow,
+  eventRegistrations,
+  events,
+} from "../src/modules/events/event.model";
+import {
+  organizationAnalyticsEvents,
+  organizationFollows,
+  organizationViewDaily,
+  organizations,
 } from "../src/modules/organizations/organization.model";
-import { ORDER_STATUS, Order } from "../src/modules/payments/order.model";
-import { Individual } from "../src/modules/users/user.model";
+import { findByHandle } from "../src/modules/organizations/organization.service";
+import {
+  ORDER_STATUS,
+  paymentOrders,
+} from "../src/modules/payments/order.model";
+import { users } from "../src/modules/users/user.model";
+import { assertLocalDatabase } from "./local-database-guard";
 
-const MONGO_URI = process.env.MONGO_URI;
+const EXPECTED_DATABASE = "karmacircle_dev";
 const DEMO_PASSWORD = "Demo@1234";
 const ORGANIZATION_HANDLE = process.env.DEMO_ORGANIZATION_HANDLE || "ishowspeed";
 const DEMO_MEMBERS = [
@@ -40,39 +51,38 @@ async function seedDashboardDemo() {
   if (!process.argv.includes("--confirm-demo-data")) {
     throw new Error("Pass --confirm-demo-data to write sample records to the development database.");
   }
-  if (!MONGO_URI) throw new Error("MONGO_URI is missing from apps/api/.env.");
+  assertLocalDatabase(env.DATABASE_URL);
 
-  await mongoose.connect(MONGO_URI);
-  if (mongoose.connection.name !== "karmacircle_dev") {
-    throw new Error(`Refusing to seed database '${mongoose.connection.name}'. Expected karmacircle_dev.`);
+  const current = await pool.query<{ name: string }>("select current_database() as name");
+  const { name } = current.rows[0];
+  if (name !== EXPECTED_DATABASE) {
+    throw new Error(`Refusing to seed database '${name}'. Expected ${EXPECTED_DATABASE}.`);
   }
 
-  const organization = await Organization.findOne({ handle: ORGANIZATION_HANDLE });
+  const organization = await findByHandle(ORGANIZATION_HANDLE);
   if (!organization || organization.status !== "live") {
     throw new Error(`No published organization found for handle '${ORGANIZATION_HANDLE}'.`);
   }
 
   const demoPasswordHash = await bcrypt.hash(DEMO_PASSWORD, 10);
   const members = await Promise.all(
-    DEMO_MEMBERS.map((member) =>
-      Individual.findOneAndUpdate(
-        { email: member.email },
-        {
-          $set: {
-            userType: "individual",
-            userName: member.userName,
-            name: member.name,
-            email: member.email,
-            description: "KarmaCircle dashboard demo member.",
-            config: { hasCompletedProfile: true },
-            password: demoPasswordHash,
-            cart: [],
-            tokenVersion: 0,
-          },
-        },
-        { upsert: true, new: true, setDefaultsOnInsert: true },
-      ),
-    ),
+    DEMO_MEMBERS.map(async (member) => {
+      const values: typeof users.$inferInsert = {
+        ...member,
+        userType: "individual",
+        description: "KarmaCircle dashboard demo member.",
+        hasCompletedProfile: true,
+        password: demoPasswordHash,
+        cart: [],
+        tokenVersion: 0,
+      };
+      const [row] = await db
+        .insert(users)
+        .values(values)
+        .onConflictDoUpdate({ target: users.email, set: values })
+        .returning({ id: users.id, name: users.name, email: users.email });
+      return row;
+    }),
   );
 
   const now = new Date();
@@ -94,133 +104,136 @@ async function seedDashboardDemo() {
   for (const [eventIndex, eventRow] of eventRows.entries()) {
     const startTime = at(eventRow.day, eventIndex % 2 === 0 ? 9 : 10, 0);
     const endTime = new Date(startTime.getTime() + 3 * 60 * 60 * 1000);
-    await Event.findOneAndUpdate(
-      { uid: eventRow.uid },
-      {
-        $set: {
-          name: eventRow.name,
-          uid: eventRow.uid,
-          description: `Join ${organization.name} and local volunteers to repair homes and prepare riverbank neighborhoods for the next monsoon.`,
-          hostUsername: organization.handle,
-          hostName: organization.name,
-          organizerHandle: organization.handle,
-          coverImage: "",
-          mode: "Offline",
-          address: `${eventRow.city} community center`,
-          city: eventRow.city,
-          state: "Maharashtra",
-          country: "India",
-          startTime,
-          endTime,
-          startDate: startTime,
-          endDate: endTime,
-          isGovernmentSponsored: false,
-          access: "open",
-          about: ["A community-led day of practical repairs, safety preparation, and volunteer coordination."],
-          agenda: [
-            { time: "9:00 am", title: "Check in and safety briefing" },
-            { time: "9:30 am", title: "Neighborhood repair teams" },
-            { time: "11:30 am", title: "Progress review and next steps" },
-          ],
-          languages: ["English", "Hindi", "Marathi"],
-          contactEmail: organization.contactEmail,
-          isDemo: true,
-        },
-      },
-      { upsert: true, new: true, setDefaultsOnInsert: true },
-    );
+    const values: typeof events.$inferInsert = {
+      name: eventRow.name,
+      uid: eventRow.uid,
+      description: `Join ${organization.name} and local volunteers to repair homes and prepare riverbank neighborhoods for the next monsoon.`,
+      hostUsername: organization.handle,
+      hostName: organization.name,
+      organizerHandle: organization.handle,
+      mode: "Offline",
+      address: `${eventRow.city} community center`,
+      city: eventRow.city,
+      state: "Maharashtra",
+      country: "India",
+      startTime,
+      endTime,
+      startDate: startTime,
+      endDate: endTime,
+      access: "open",
+      registrationCount: eventRow.registrations,
+      about: ["A community-led day of practical repairs, safety preparation, and volunteer coordination."],
+      agenda: [
+        { time: "9:00 am", title: "Check in and safety briefing" },
+        { time: "9:30 am", title: "Neighborhood repair teams" },
+        { time: "11:30 am", title: "Progress review and next steps" },
+      ],
+      languages: ["English", "Hindi", "Marathi"],
+      contactEmail: organization.contactEmail,
+      isDemo: true,
+    };
+    await db
+      .insert(events)
+      .values(values)
+      .onConflictDoUpdate({ target: events.uid, set: values });
 
     for (let attendeeIndex = 0; attendeeIndex < eventRow.registrations; attendeeIndex += 1) {
       const attendee = members[(eventIndex + attendeeIndex) % members.length];
       const member = members.find((candidate) => candidate.email === attendee.email);
       if (!member) continue;
-      await EventRegistration.findOneAndUpdate(
-        { eventUid: eventRow.uid, userId: member._id },
-        {
-          $set: {
-            eventUid: eventRow.uid,
-            userId: member._id,
-            attendeeEmail: member.email,
-            attendeeName: member.name,
-            isDemo: true,
-          },
-        },
-        { upsert: true, setDefaultsOnInsert: true },
-      );
+      const registration: typeof eventRegistrations.$inferInsert = {
+        eventUid: eventRow.uid,
+        userId: member.id,
+        attendeeEmail: member.email,
+        attendeeName: member.name ?? "",
+        isDemo: true,
+      };
+      await db
+        .insert(eventRegistrations)
+        .values(registration)
+        .onConflictDoUpdate({
+          target: [eventRegistrations.eventUid, eventRegistrations.userId],
+          set: registration,
+        });
     }
   }
 
   for (const [index, member] of DEMO_MEMBERS.entries()) {
-    await OrganizationFollow.findOneAndUpdate(
-      { organizationHandle: organization.handle, followerEmail: member.email },
-      {
-        $set: { isDemo: true },
-        $setOnInsert: { organizationHandle: organization.handle, followerEmail: member.email },
-      },
-      { upsert: true, setDefaultsOnInsert: true },
-    );
+    await db
+      .insert(organizationFollows)
+      .values({ organizationHandle: organization.handle, followerEmail: member.email, isDemo: true })
+      .onConflictDoUpdate({
+        target: [organizationFollows.organizationHandle, organizationFollows.followerEmail],
+        set: { isDemo: true },
+      });
 
     const supportedAt = at(-index * 3 - 1, 13 + (index % 5));
     const razorpayOrderId = `demo_${organization.handle}_support_${index + 1}`;
-    await Order.findOneAndUpdate(
-      { razorpayOrderId },
-      {
-        $set: {
-          organizationHandle: organization.handle,
-          amountPaise: [25000, 50000, 75000, 100000, 150000][index],
-          currency: "INR",
-          razorpayOrderId,
-          status: ORDER_STATUS.Paid,
-          supporterName: member.name,
-          supporterEmail: member.email,
-          isDemo: true,
-          createdAt: supportedAt,
-        },
-      },
-      { upsert: true, setDefaultsOnInsert: true },
-    );
+    const order: typeof paymentOrders.$inferInsert = {
+      organizationHandle: organization.handle,
+      amountPaise: [25000, 50000, 75000, 100000, 150000][index],
+      currency: "INR",
+      razorpayOrderId,
+      status: ORDER_STATUS.Paid,
+      supporterName: member.name,
+      supporterEmail: member.email,
+      isDemo: true,
+      createdAt: supportedAt,
+    };
+    await db
+      .insert(paymentOrders)
+      .values(order)
+      .onConflictDoUpdate({
+        target: paymentOrders.razorpayOrderId,
+        set: order,
+      });
   }
 
-  const viewOps = [];
+  const views: Array<typeof organizationAnalyticsEvents.$inferInsert> = [];
   for (let dayOffset = -89; dayOffset <= 0; dayOffset += 1) {
     const dailyViews = (Math.abs(dayOffset * 7 + organization.handle.length * 3) % 18) + (dayOffset % 4 === 0 ? 4 : 0);
     for (let viewIndex = 0; viewIndex < dailyViews; viewIndex += 1) {
       const occurredAt = at(dayOffset, 8 + (viewIndex % 12), (viewIndex * 7) % 60);
       const demoKey = `${organization.handle}:${occurredAt.toISOString().slice(0, 10)}:${viewIndex}`;
-      viewOps.push({
-        updateOne: {
-          filter: { demoKey },
-          update: {
-            $set: {
-              organizationHandle: organization.handle,
-              eventType: "profile_view",
-              isDemo: true,
-              demoKey,
-              occurredAt,
-            },
-          },
-          upsert: true,
-        },
+      views.push({
+        organizationHandle: organization.handle,
+        eventType: "profile_view",
+        isDemo: true,
+        demoKey,
+        occurredAt,
       });
     }
   }
-  if (viewOps.length) await OrganizationAnalyticsEvent.bulkWrite(viewOps);
+  if (views.length) {
+    await db
+      .insert(organizationAnalyticsEvents)
+      .values(views)
+      .onConflictDoUpdate({
+        target: organizationAnalyticsEvents.demoKey,
+        set: { occurredAt: sql`excluded.occurred_at` },
+      });
+  }
 
-  const followers = await OrganizationFollow.countDocuments({ organizationHandle: organization.handle });
-  await Organization.updateOne(
-    { _id: organization._id },
-    {
-      $set: {
-        followers,
-        logo: logoFor(organization.name),
-        cover: coverFor(),
-        contactEmail: "community@karmacircle.example",
-        contactPhone: "+91 98765 43210",
-        sponsorship: { enabled: true },
-        status: "live",
-      },
-    },
-  );
+  // The seeded views reach further back than the worker recounts, so drop the
+  // daily totals (derived data) and let it rebuild them.
+  await db.delete(organizationViewDaily);
+
+  const [{ followers }] = await db
+    .select({ followers: count() })
+    .from(organizationFollows)
+    .where(eq(organizationFollows.organizationHandle, organization.handle));
+  await db
+    .update(organizations)
+    .set({
+      followers,
+      logo: logoFor(organization.name),
+      cover: coverFor(),
+      contactEmail: "community@karmacircle.example",
+      contactPhone: "+91 98765 43210",
+      sponsorshipEnabled: true,
+      status: "live",
+    })
+    .where(eq(organizations.id, organization.id));
 
   console.log(`Seeded demo dashboard for /organization/${organization.handle}.`);
   console.log("Demo sign-in: maya.volunteer@example.com / Demo@1234");
@@ -233,5 +246,5 @@ seedDashboardDemo()
     process.exitCode = 1;
   })
   .finally(async () => {
-    await mongoose.disconnect();
+    await closeDatabase();
   });

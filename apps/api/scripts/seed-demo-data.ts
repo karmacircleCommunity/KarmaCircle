@@ -1,25 +1,17 @@
 /**
  * One-off demo data seeder.
  *
- * Populates the karmacircle_dev database with a handful of documents in
- * each of the app's real collections — using the actual Mongoose models,
- * not throwaway ad-hoc "tables" — so the shape matches what the app itself
- * would write.
+ * Populates the local database with demo records: individuals, organizations,
+ * events, products and reports.
  *
- * Idempotent: every write below is an upsert keyed on a stable field
- * (email/userName/handle/uid), so re-running this after a schema change
- * updates the existing demo records instead of throwing a duplicate-key
- * error on the second run.
+ * Idempotent: every write below is keyed on a stable field (email, handle, uid
+ * or slug), so re-running this updates the existing demo records instead of
+ * failing on a duplicate.
  *
- * Organizations, specifically, go through **two** collections, matching
- * exactly what a real signup does (see auth.service.ts and
- * organizations/organization.service.ts#createForOwner): a `users` login
- * document (the `Organization` discriminator) *and* a document in the
- * separate `organizations` collection, created directly as `status: "live"`
- * with every field a real profile can carry filled in, rather than a draft
- * that would 404 on `/organizations`. The previous version of this script
- * only wrote the `users` half, which is why `/organizations` never showed
- * any of this seed data.
+ * Organizations go into **two** tables, matching exactly what a real signup
+ * does (see auth.service.ts): a `users` login *and* an `organizations` row,
+ * created directly as `status: "live"` with every field a real profile can
+ * carry filled in, rather than a draft that would 404 on `/organizations`.
  *
  * Placeholder images are generated, not hand-picked, from stable public
  * placeholder services already used elsewhere in this codebase
@@ -30,23 +22,30 @@
  *     the same photo across reseeds
  *   - leadership photos: pravatar.cc, seeded the same way
  *
- * Usage: npx tsx scripts/seed-demo-data.ts
- * Refresh only demo events: npx tsx scripts/seed-demo-data.ts --events-only
+ * Usage (from apps/api, after `npm run db:migrate`): npm run db:seed
+ * Refresh only demo events: npm run db:seed -- --events-only
  * Event dates are relative to each run; rerun when the demo calendar ages.
- * (reads MONGO_URI from apps/api/.env, same as the server does.)
+ * Reads DATABASE_URL from apps/api/.env, same as the server does. A database on
+ * another computer needs --allow-remote.
  */
 import "dotenv/config";
-import mongoose from "mongoose";
 import bcrypt from "bcryptjs";
-import { Individual, Organization as OrganizationLogin } from "../src/modules/users/user.model";
-import { Organization as OrganizationRecord } from "../src/modules/organizations/organization.model";
-import { Event } from "../src/modules/events/event.model";
+import { eq } from "drizzle-orm";
+import { closeDatabase, db } from "../src/config/database";
+import { env } from "../src/config/env";
+import { organizations } from "../src/modules/organizations/organization.model";
+import type {
+  OrganizationDomain,
+  OrganizationTag,
+} from "../src/modules/organizations/organization.taxonomy";
+import { users } from "../src/modules/users/user.model";
+import { events } from "../src/modules/events/event.model";
 import type { EventType } from "../src/modules/events/event.constants";
-import { Product } from "../src/modules/products/product.model";
-import { ReportProblem } from "../src/modules/reports/report.model";
+import { products as productsTable } from "../src/modules/products/product.model";
+import { problemReports } from "../src/modules/reports/report.model";
+import { assertLocalDatabase } from "./local-database-guard";
 
 const SALT_ROUNDS = 10;
-const MONGO_URI = process.env.MONGO_URI;
 const eventsOnly = process.argv.includes("--events-only");
 
 const logoUrl = (seed: string) =>
@@ -70,8 +69,8 @@ interface DemoOrg {
   email: string;
   phone: string;
   description: string;
-  tag: string;
-  domains: string[];
+  tag: OrganizationTag;
+  domains: OrganizationDomain[];
   city: string;
   state: string;
   address: string;
@@ -217,109 +216,102 @@ const DEMO_ORGS: DemoOrg[] = [
   },
 ];
 
-async function seed() {
-  if (!MONGO_URI) {
-    throw new Error("MONGO_URI is not set (check apps/api/.env)");
+async function upsertUser(user: typeof users.$inferInsert) {
+  await db
+    .insert(users)
+    .values(user)
+    .onConflictDoUpdate({ target: users.email, set: user });
+}
+
+async function seedAccounts() {
+  const demoPassword = await bcrypt.hash("Demo@1234", SALT_ROUNDS);
+  const demoLogin = {
+    hasCompletedProfile: true,
+    password: demoPassword,
+    cart: [],
+    tokenVersion: 0,
+  };
+
+  // --- Users: individuals ---
+  await upsertUser({
+    ...demoLogin,
+    userType: "individual",
+    userName: "aditi_rao",
+    name: "Aditi Rao",
+    email: "aditi.rao@example.com",
+    phone: "+91 98765 43210",
+    description: "Volunteer coordinator, loves beach cleanups.",
+    address: { city: "Mumbai", state: "Maharashtra", country: "India" },
+  });
+  await upsertUser({
+    ...demoLogin,
+    userType: "individual",
+    userName: "rohan_mehta",
+    name: "Rohan Mehta",
+    email: "rohan.mehta@example.com",
+    phone: "+91 91234 56789",
+    description: "First-time volunteer, into education drives.",
+    address: { city: "Pune", state: "Maharashtra", country: "India" },
+  });
+
+  console.log("Upserted 2 individuals");
+
+  // --- Organizations: the login half + the organizations-table half ---
+  for (const org of DEMO_ORGS) {
+    await upsertUser({
+      ...demoLogin,
+      userType: "organization",
+      userName: org.handle,
+      name: org.name,
+      email: org.email,
+      phone: org.phone,
+      description: org.description.split("\n\n")[0],
+      address: { city: org.city, state: org.state, country: "India" },
+    });
+
+    const record: typeof organizations.$inferInsert = {
+      handle: org.handle,
+      name: org.name,
+      ownerEmail: org.email,
+      tag: org.tag,
+      domains: org.domains,
+      description: org.description,
+      teamSize: org.teamSize,
+      city: org.city,
+      state: org.state,
+      address: org.address,
+      website: org.website || undefined,
+      contactEmail: org.email,
+      contactPhone: org.phone,
+      logo: logoUrl(org.handle),
+      cover: coverUrl(org.handle),
+      gallery: [galleryUrl(org.handle, 1), galleryUrl(org.handle, 2)],
+      socialLinks: org.socialLinks,
+      leadership: org.leadership.map((leader) => ({
+        ...leader,
+        photo: avatarUrl(`${org.handle}-${leader.name}`),
+      })),
+      sponsorshipEnabled: org.sponsorshipEnabled,
+      fundsRaised: org.fundsRaised || undefined,
+      fundsGoal: org.fundsGoal || undefined,
+      followers: Math.round(org.teamSize * (3 + Math.random() * 4)),
+      status: "live",
+      verified: org.verified,
+    };
+    await db
+      .insert(organizations)
+      .values(record)
+      .onConflictDoUpdate({ target: organizations.handle, set: record });
   }
 
-  await mongoose.connect(MONGO_URI);
-  console.log(`Connected to ${mongoose.connection.name}`);
+  console.log(`Upserted ${DEMO_ORGS.length} organizations (login + record)`);
+}
+
+async function seed() {
+  assertLocalDatabase(env.DATABASE_URL);
 
   if (!eventsOnly) {
-    const demoPassword = await bcrypt.hash("Demo@1234", SALT_ROUNDS);
-
-    // --- Users: individuals ---
-    await Individual.findOneAndUpdate(
-      { email: "aditi.rao@example.com" },
-      {
-        userType: "individual",
-        userName: "aditi_rao",
-        name: "Aditi Rao",
-        email: "aditi.rao@example.com",
-        phone: "+91 98765 43210",
-        description: "Volunteer coordinator, loves beach cleanups.",
-        address: { city: "Mumbai", state: "Maharashtra", country: "India" },
-        config: { hasCompletedProfile: true },
-        password: demoPassword,
-        cart: [],
-        tokenVersion: 0,
-      },
-      { upsert: true, setDefaultsOnInsert: true },
-    );
-    await Individual.findOneAndUpdate(
-      { email: "rohan.mehta@example.com" },
-      {
-        userType: "individual",
-        userName: "rohan_mehta",
-        name: "Rohan Mehta",
-        email: "rohan.mehta@example.com",
-        phone: "+91 91234 56789",
-        description: "First-time volunteer, into education drives.",
-        address: { city: "Pune", state: "Maharashtra", country: "India" },
-        config: { hasCompletedProfile: true },
-        password: demoPassword,
-        cart: [],
-        tokenVersion: 0,
-      },
-      { upsert: true, setDefaultsOnInsert: true },
-    );
-
-    console.log("Upserted 2 individuals");
-
-    // --- Organizations: the login half + the real organizations-collection half ---
-    for (const org of DEMO_ORGS) {
-      await OrganizationLogin.findOneAndUpdate(
-        { email: org.email },
-        {
-          userType: "organization",
-          userName: org.handle,
-          name: org.name,
-          email: org.email,
-          phone: org.phone,
-          description: org.description.split("\n\n")[0],
-          address: { city: org.city, state: org.state, country: "India" },
-          config: { hasCompletedProfile: true },
-          password: demoPassword,
-          cart: [],
-          tokenVersion: 0,
-        },
-        { upsert: true, setDefaultsOnInsert: true },
-      );
-
-      await OrganizationRecord.findOneAndUpdate(
-        { handle: org.handle },
-        {
-          handle: org.handle,
-          name: org.name,
-          ownerEmail: org.email,
-          tag: org.tag,
-          domains: org.domains,
-          description: org.description,
-          teamSize: org.teamSize,
-          location: { city: org.city, state: org.state, address: org.address },
-          website: org.website || undefined,
-          contactEmail: org.email,
-          contactPhone: org.phone,
-          logo: logoUrl(org.handle),
-          cover: coverUrl(org.handle),
-          gallery: [galleryUrl(org.handle, 1), galleryUrl(org.handle, 2)],
-          socialLinks: org.socialLinks,
-          leadership: org.leadership.map((leader) => ({
-            ...leader,
-            photo: avatarUrl(`${org.handle}-${leader.name}`),
-          })),
-          sponsorship: { enabled: org.sponsorshipEnabled },
-          fundsRaised: org.fundsRaised || undefined,
-          fundsGoal: org.fundsGoal || undefined,
-          followers: Math.round(org.teamSize * (3 + Math.random() * 4)),
-          status: "live",
-          verified: org.verified,
-        },
-        { upsert: true, setDefaultsOnInsert: true },
-      );
-    }
-
-    console.log(`Upserted ${DEMO_ORGS.length} organizations (login + record)`);
+    await seedAccounts();
   }
 
   // --- Events ---
@@ -978,46 +970,50 @@ async function seed() {
   };
 
   for (const event of demoEvents) {
-    await Event.findOneAndUpdate(
-      { uid: event.uid },
-      {
-        name: event.name,
-        uid: event.uid,
-        description: event.description,
-        hostUsername: event.host.handle,
-        hostName: event.host.name,
-        organizerHandle: event.host.handle,
-        coverImage: coverUrl(`${event.uid}-cover`),
-        mode: event.mode,
-        address: event.address,
-        city: event.city,
-        state: event.state,
-        country: event.country,
-        platform: event.platform,
-        platformLink: event.platformLink,
-        startTime: atHour(event.startsIn, event.startHour, event.startMinute),
-        endTime: atHour(event.endsIn, event.endHour, event.endMinute),
-        startDate: atHour(event.startsIn, event.startHour, event.startMinute),
-        endDate: atHour(event.endsIn, event.endHour, event.endMinute),
-        isGovernmentSponsored: event.isGovernmentSponsored ?? false,
-        access: event.access ?? "open",
-        eventType: demoEventTypes[event.uid] ?? "other",
-        about: event.about,
-        agenda: event.agenda,
-        bringAlong: event.bringAlong,
-        gettingThere: event.gettingThere,
-        linkDelivery: event.linkDelivery,
-        joinRequirements: event.joinRequirements,
-        languages: event.languages,
-        minimumAge: event.minimumAge,
-        contactEmail: event.contactEmail,
-        fundraiser: event.fundraiser,
-      },
-      { upsert: true, setDefaultsOnInsert: true },
-    );
+    const startTime = atHour(event.startsIn, event.startHour, event.startMinute);
+    const endTime = atHour(event.endsIn, event.endHour, event.endMinute);
+    const values: typeof events.$inferInsert = {
+      name: event.name,
+      uid: event.uid,
+      description: event.description,
+      hostUsername: event.host.handle,
+      hostName: event.host.name,
+      organizerHandle: event.host.handle,
+      coverImage: coverUrl(`${event.uid}-cover`),
+      mode: event.mode,
+      address: event.address,
+      city: event.city,
+      state: event.state,
+      country: event.country,
+      platform: event.platform,
+      platformLink: event.platformLink,
+      startTime,
+      endTime,
+      startDate: startTime,
+      endDate: endTime,
+      isGovernmentSponsored: event.isGovernmentSponsored ?? false,
+      access: event.access ?? "open",
+      eventType: demoEventTypes[event.uid] ?? "other",
+      about: event.about,
+      agenda: event.agenda,
+      bringAlong: event.bringAlong,
+      gettingThere: event.gettingThere,
+      linkDelivery: event.linkDelivery,
+      joinRequirements: event.joinRequirements,
+      languages: event.languages,
+      minimumAge: event.minimumAge,
+      contactEmail: event.contactEmail,
+      fundraiser: event.fundraiser,
+    };
+    await db
+      .insert(events)
+      .values(values)
+      .onConflictDoUpdate({ target: events.uid, set: values });
   }
 
   console.log(`Upserted ${demoEvents.length} events`);
+
+  if (eventsOnly) return;
 
   if (!eventsOnly) {
     // --- Products ---
@@ -1052,10 +1048,10 @@ async function seed() {
     ];
 
     for (const product of products) {
-      await Product.findOneAndUpdate({ productSlug: product.productSlug }, product, {
-        upsert: true,
-        setDefaultsOnInsert: true,
-      });
+      await db
+        .insert(productsTable)
+        .values(product)
+        .onConflictDoUpdate({ target: productsTable.productSlug, set: product });
     }
 
     console.log(`Upserted ${products.length} products`);
@@ -1077,20 +1073,25 @@ async function seed() {
     ];
 
     for (const report of reports) {
-      await ReportProblem.findOneAndUpdate({ email: report.email }, report, {
-        upsert: true,
-        setDefaultsOnInsert: true,
-      });
+      const [existing] = await db
+        .select({ id: problemReports.id })
+        .from(problemReports)
+        .where(eq(problemReports.email, report.email))
+        .limit(1);
+      if (!existing) await db.insert(problemReports).values(report);
     }
 
     console.log(`Upserted ${reports.length} reports`);
   }
 
-  await mongoose.disconnect();
-  console.log("Done. Disconnected.");
 }
 
-seed().catch((err) => {
-  console.error(err);
-  process.exit(1);
-});
+seed()
+  .then(() => console.log("Done."))
+  .catch((err) => {
+    console.error(err);
+    process.exitCode = 1;
+  })
+  .finally(async () => {
+    await closeDatabase();
+  });

@@ -16,7 +16,8 @@
       "dependsOn": ["^type-check"]
     },
     "test": {
-      "dependsOn": ["^build"]
+      "dependsOn": ["^build"],
+      "passThroughEnv": ["TEST_DATABASE_URL", "E2E_DATABASE_URL"]
     }
   }
 }

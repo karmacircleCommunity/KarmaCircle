@@ -6,7 +6,15 @@ const envSchema = z.object({
     .default("development"),
   PORT: z.coerce.number().default(5000),
 
-  MONGO_URI: z.string().min(1, "MONGO_URI is required"),
+  // PostgreSQL: accounts, organizations and the sign-in rate limit. In a
+  // deployment, the provider's pooled connection string.
+  DATABASE_URL: z.string().min(1, "DATABASE_URL is required"),
+
+  // The background worker (apps/worker) that sends queued emails. Both are
+  // optional: without WORKER_URL nothing wakes it, and it still finds its jobs
+  // when it starts or is called on a schedule. See modules/jobs/job.service.ts.
+  WORKER_URL: z.string().optional(),
+  WORKER_WAKE_SECRET: z.string().optional(),
 
   JWT_SECRET: z.string().min(1, "JWT_SECRET is required"),
   SECRET_KEY: z.string().min(1, "SECRET_KEY is required"),

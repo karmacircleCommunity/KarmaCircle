@@ -1,12 +1,32 @@
-import { Error as MongooseError, FilterQuery } from "mongoose";
+import {
+  SQL,
+  and,
+  asc,
+  count,
+  desc,
+  eq,
+  gte,
+  ilike,
+  inArray,
+  isNotNull,
+  isNull,
+  lt,
+  ne,
+  notExists,
+  notInArray,
+  or,
+  sql,
+} from "drizzle-orm";
+import { DbExecutor, db } from "../../config/database";
 import { STATUS_CODE, STATUS_MESSAGE } from "../../constants/http-status";
+import { withoutNulls } from "../../db/rows";
+import { containsPattern } from "../../db/search";
 import { AppError } from "../../middleware/error-handler";
 import {
   findByOwnerEmail,
   findOrCreateForOwner,
 } from "../organizations/organization.service";
-import { Organization } from "../organizations/organization.model";
-import { findByEmail, findByUsername } from "../users/user.service";
+import { findByEmail } from "../users/user.service";
 import type { IUser } from "../users/user.model";
 import {
   CreateEventInput,
@@ -14,12 +34,13 @@ import {
   assertEventRules,
 } from "./event.validation";
 import {
-  Event,
-  EventInvite,
-  EventRegistration,
   IEvent,
-  effectiveAccess,
+  IEventRegistration,
+  eventInvites,
+  eventRegistrations,
+  events,
 } from "./event.model";
+import { transactionWithEmails } from "./event.notifications";
 import {
   EVENT_INVITES_PER_EVENT_MAX,
   type EventAccess,
@@ -27,20 +48,46 @@ import {
   type RegistrationStatus,
 } from "./event.constants";
 
-/**
- * Matches the registrations that hold a spot. A row saved before `status`
- * existed has none and is going, which `$nin` matches too.
- */
-export const GOING = {
-  status: { $nin: ["pending", "waitlisted", "declined"] },
-} as const;
+type EventRow = typeof events.$inferSelect;
+type EventValues = Partial<typeof events.$inferInsert>;
+type RegistrationRow = typeof eventRegistrations.$inferSelect;
 
-/** The status of a registration, with the pre-`status` rows read as going. */
-const statusOf = (registration: { status?: RegistrationStatus | null }) =>
-  registration.status ?? "going";
+const toEvent = (row: EventRow): IEvent => withoutNulls(row);
+
+const toRegistration = (row: RegistrationRow): IEventRegistration =>
+  withoutNulls(row);
+
+async function findEvent(
+  where: SQL | undefined,
+  executor: DbExecutor = db,
+): Promise<IEvent | null> {
+  const [row] = await executor.select().from(events).where(where).limit(1);
+  return row ? toEvent(row) : null;
+}
+
+/**
+ * Reads an event and holds its row until the transaction ends. Everything that
+ * counts or changes who is going does this first, so two such changes to one
+ * event happen one after the other.
+ */
+async function lockEvent(
+  tx: DbExecutor,
+  where: SQL | undefined,
+): Promise<IEvent | null> {
+  const [row] = await tx
+    .select()
+    .from(events)
+    .where(where)
+    .limit(1)
+    .for("update");
+  return row ? toEvent(row) : null;
+}
+
+const publicEvent = (uid: string) =>
+  and(eq(events.uid, uid), ne(events.status, "draft"));
 
 export async function findByUid(uid: string) {
-  return Event.findOne({ uid });
+  return findEvent(eq(events.uid, uid));
 }
 
 /**
@@ -49,43 +96,25 @@ export async function findByUid(uid: string) {
  * found here rather than admitting it is there.
  */
 export async function findPublicByUid(uid: string) {
-  return Event.findOne({ uid, status: { $ne: "draft" } });
-}
-
-/** What it takes to recognize the events an organization account hosts. */
-export interface HostIdentity {
-  /** Absent for an account that predates the organizations collection. */
-  handle?: string;
-  userName: string;
-}
-
-/** `null` for a personal account, which hosts nothing. */
-export async function findHostIdentity(
-  user: IUser,
-): Promise<HostIdentity | null> {
-  if (user.userType !== "organization") return null;
-  const organization = await findByOwnerEmail(user.email);
-  return { handle: organization?.handle, userName: user.userName };
+  return findEvent(publicEvent(uid));
 }
 
 /**
- * The one ownership rule: the real `organizerHandle` link, or the legacy
- * free-text `hostUsername` for events saved before that field existed (the same
- * two-way match `findAll`'s `host` filter uses).
+ * The handle of the organization this account runs. `null` for a personal
+ * account, and for an organization account that has no record yet, neither of
+ * which hosts anything.
  */
-export function isHostedBy(event: IEvent, host: HostIdentity) {
-  return (
-    (host.handle !== undefined && event.organizerHandle === host.handle) ||
-    event.hostUsername === host.userName
-  );
+export async function findHostHandle(user: IUser): Promise<string | null> {
+  if (user.userType !== "organization") return null;
+  const organization = await findByOwnerEmail(user.email);
+  return organization?.handle ?? null;
 }
 
 /** Whether `email` is the organization that hosts `event`. Never throws. */
 async function isHostOf(email: string, event: IEvent) {
   const user = await findByEmail(email);
   if (!user) return false;
-  const host = await findHostIdentity(user);
-  return host !== null && isHostedBy(event, host);
+  return (await findHostHandle(user)) === event.organizerHandle;
 }
 
 /**
@@ -123,98 +152,101 @@ export interface EventListFilters {
 }
 
 /**
- * The filter for one access level. An event saved before `access` existed has
- * none: it is open, or approval-style if its old `inviteOnly` flag was set.
- */
-function accessCondition(access: EventAccess): FilterQuery<IEvent> {
-  if (access === "invite") return { access: "invite" };
-  if (access === "approval") {
-    return {
-      $or: [{ access: "approval" }, { access: null, inviteOnly: true }],
-    } as FilterQuery<IEvent>;
-  }
-  return {
-    access: { $in: ["open", null] },
-    inviteOnly: { $ne: true },
-  } as FilterQuery<IEvent>;
-}
-
-/**
  * An event is upcoming until it ends, so one that is running now is still
  * upcoming; it is past once its `endTime` has gone by. Joining, leaving and
  * invitations are different questions: they close when the event starts.
  */
-function periodCondition(period: "upcoming" | "past"): FilterQuery<IEvent> {
+function periodCondition(period: "upcoming" | "past") {
   const now = new Date();
-  return { endTime: period === "upcoming" ? { $gte: now } : { $lt: now } };
+  return period === "upcoming"
+    ? gte(events.endTime, now)
+    : lt(events.endTime, now);
 }
 
-const escapeRegExp = (value: string) =>
-  value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+/** One page of events matching `where`, and how many match in all. */
+async function findEventPage(
+  where: SQL | undefined,
+  orderBy: SQL[],
+  pagination: { skip: number; limit: number },
+) {
+  const [rows, total] = await Promise.all([
+    db
+      .select()
+      .from(events)
+      .where(where)
+      .orderBy(...orderBy)
+      .offset(pagination.skip)
+      .limit(pagination.limit),
+    db.$count(events, where),
+  ]);
+  return { data: rows.map(toEvent), total };
+}
 
 export async function findAll(
   filters: EventListFilters,
   pagination: { skip: number; limit: number },
   options: { includeDrafts?: boolean } = {},
 ) {
-  const conditions: FilterQuery<IEvent>[] = [];
+  const conditions: Array<SQL | undefined> = [];
 
   // Drafts (PG-15) are listed only for the organization that owns them.
-  if (!options.includeDrafts) conditions.push({ status: { $ne: "draft" } });
+  if (!options.includeDrafts) conditions.push(ne(events.status, "draft"));
 
   if (filters.host) {
-    // `organizerHandle` is the real link (see event.model.ts); matching
-    // `hostUsername` too keeps this working for events created before that
-    // field existed, with no backfill migration needed — for an
-    // organization host the two values have always been identical anyway
-    // (`hostUsername` is set from the same `userName`/`handle`).
-    conditions.push({
-      $or: [{ hostUsername: filters.host }, { organizerHandle: filters.host }],
-    });
+    conditions.push(
+      or(
+        eq(events.hostUsername, filters.host),
+        eq(events.organizerHandle, filters.host),
+      ),
+    );
   }
 
   if (filters.search) {
-    // Escaped, so the text is matched literally and never read as a pattern.
-    const pattern = new RegExp(escapeRegExp(filters.search), "i");
-    conditions.push({
-      $or: [
-        { name: pattern },
-        { city: pattern },
-        { hostName: pattern },
-        { tags: pattern },
-      ],
-    });
+    const term = containsPattern(filters.search);
+    conditions.push(
+      or(
+        ilike(events.name, term),
+        ilike(events.city, term),
+        ilike(events.hostName, term),
+        sql`exists (select 1 from unnest(${events.tags}) as tag where tag ilike ${term})`,
+      ),
+    );
   }
 
   if (filters.period) conditions.push(periodCondition(filters.period));
 
-  if (filters.mode) conditions.push({ mode: filters.mode });
-  if (filters.type) conditions.push({ eventType: filters.type });
+  if (filters.mode) conditions.push(eq(events.mode, filters.mode));
+  if (filters.type) conditions.push(eq(events.eventType, filters.type));
+  if (filters.access) conditions.push(eq(events.access, filters.access));
 
-  if (filters.access) conditions.push(accessCondition(filters.access));
-
-  const query: FilterQuery<IEvent> = conditions.length
-    ? { $and: conditions }
-    : {};
-
-  // `_id` breaks ties between events that start at the same moment, so a
-  // page boundary can never repeat or skip one.
   // Newest first for `past`, and for one host's whole list (`host` with no
   // `period`): a host with more events than fit in a page must keep its
   // newest and upcoming ones, and lose its oldest. Every other list is
-  // soonest first.
+  // soonest first. Events that start at the same moment follow the order they
+  // were created in, with `id` last, so a page boundary can never repeat or skip
+  // one.
   const newestFirst =
     filters.period === "past" ||
     (filters.period === undefined && !!filters.host);
-  const direction = newestFirst ? -1 : 1;
-  const [data, total] = await Promise.all([
-    Event.find(query)
-      .sort({ startTime: direction, _id: direction })
-      .skip(pagination.skip)
-      .limit(pagination.limit),
-    Event.countDocuments(query),
-  ]);
-  return { data, total };
+  const direction = newestFirst ? desc : asc;
+
+  return findEventPage(
+    and(...conditions),
+    [
+      direction(events.startTime),
+      direction(events.createdAt),
+      direction(events.id),
+    ],
+    pagination,
+  );
+}
+
+async function requireAccount(email: string): Promise<IUser> {
+  const user = await findByEmail(email);
+  if (!user) {
+    throw new AppError(STATUS_CODE.UNAUTHORIZED, STATUS_MESSAGE.UNAUTHORIZED);
+  }
+  return user;
 }
 
 export async function findForAttendee(
@@ -225,34 +257,38 @@ export async function findForAttendee(
     period: "upcoming" | "past";
   },
 ) {
-  const attendee = await findByEmail(email);
-  if (!attendee) {
-    throw new AppError(STATUS_CODE.UNAUTHORIZED, STATUS_MESSAGE.UNAUTHORIZED);
-  }
+  const attendee = await requireAccount(email);
 
-  const registrations = await EventRegistration.find({ userId: attendee._id })
-    .select({ eventUid: 1, status: 1 })
-    .lean();
+  const where = and(
+    eq(eventRegistrations.userId, attendee.id),
+    periodCondition(pagination.period),
+  );
+  const registered = eq(eventRegistrations.eventUid, events.uid);
+  const direction = pagination.period === "upcoming" ? asc : desc;
+
+  const [rows, [{ total }]] = await Promise.all([
+    db
+      .select({ event: events, status: eventRegistrations.status })
+      .from(eventRegistrations)
+      .innerJoin(events, registered)
+      .where(where)
+      .orderBy(direction(events.startTime), direction(events.uid))
+      .offset(pagination.skip)
+      .limit(pagination.limit),
+    db
+      .select({ total: count() })
+      .from(eventRegistrations)
+      .innerJoin(events, registered)
+      .where(where),
+  ]);
+
   // Each event carries the person's own standing (PG-14): going, asked to
   // join, on the waitlist, or not approved.
-  const statusByUid = new Map(
-    registrations.map((row) => [row.eventUid, statusOf(row)]),
-  );
-  if (registrations.length === 0) return { events: [], statusByUid, total: 0 };
-
-  const query = {
-    uid: { $in: [...statusByUid.keys()] },
-    ...periodCondition(pagination.period),
+  return {
+    events: rows.map((row) => toEvent(row.event)),
+    statusByUid: new Map(rows.map((row) => [row.event.uid, row.status])),
+    total,
   };
-  const sort = pagination.period === "upcoming" ? 1 : -1;
-  const [events, total] = await Promise.all([
-    Event.find(query)
-      .sort({ startTime: sort, uid: sort })
-      .skip(pagination.skip)
-      .limit(pagination.limit),
-    Event.countDocuments(query),
-  ]);
-  return { events, statusByUid, total };
 }
 
 /**
@@ -265,43 +301,41 @@ export async function findInvitedFor(
   email: string,
   pagination: { skip: number; limit: number },
 ) {
-  const attendee = await findByEmail(email);
-  if (!attendee) {
-    throw new AppError(STATUS_CODE.UNAUTHORIZED, STATUS_MESSAGE.UNAUTHORIZED);
-  }
+  const attendee = await requireAccount(email);
 
-  const invites = await EventInvite.find({
-    email: attendee.email.toLowerCase(),
-    usedAt: null,
-  })
-    .select({ eventUid: 1 })
-    .lean();
-  const invitedUids = invites.map(({ eventUid }) => eventUid);
-  if (invitedUids.length === 0) return { data: [], total: 0 };
+  const where = and(
+    inArray(
+      events.uid,
+      db
+        .select({ uid: eventInvites.eventUid })
+        .from(eventInvites)
+        .where(
+          and(
+            eq(eventInvites.email, attendee.email.toLowerCase()),
+            isNull(eventInvites.usedAt),
+          ),
+        ),
+    ),
+    notExists(
+      db
+        .select({ id: eventRegistrations.id })
+        .from(eventRegistrations)
+        .where(
+          and(
+            eq(eventRegistrations.userId, attendee.id),
+            eq(eventRegistrations.eventUid, events.uid),
+          ),
+        ),
+    ),
+    notInArray(events.status, ["draft", "cancelled"]),
+    gte(events.startTime, new Date()),
+  );
 
-  const registered = await EventRegistration.find({
-    userId: attendee._id,
-    eventUid: { $in: invitedUids },
-  })
-    .select({ eventUid: 1 })
-    .lean();
-  const taken = new Set(registered.map(({ eventUid }) => eventUid));
-
-  const query = {
-    uid: { $in: invitedUids.filter((uid) => !taken.has(uid)) },
-    // Not `status: "published"`: an event saved before `status` existed has
-    // none, and reads as published.
-    status: { $nin: ["draft", "cancelled"] },
-    startTime: { $gte: new Date() },
-  };
-  const [data, total] = await Promise.all([
-    Event.find(query)
-      .sort({ startTime: 1, uid: 1 })
-      .skip(pagination.skip)
-      .limit(pagination.limit),
-    Event.countDocuments(query),
-  ]);
-  return { data, total };
+  return findEventPage(
+    where,
+    [asc(events.startTime), asc(events.uid)],
+    pagination,
+  );
 }
 
 /**
@@ -309,76 +343,111 @@ export async function findInvitedFor(
  * the waitlist) to each event, for the host's own list (PG-14). One grouped
  * query for the whole page, never per event.
  */
-export async function withRequestCounts<T extends { uid: string }>(
-  events: T[],
-) {
-  if (events.length === 0) return [];
-  const counts = await EventRegistration.aggregate<{
-    _id: string;
-    count: number;
-  }>([
-    {
-      $match: {
-        eventUid: { $in: events.map((event) => event.uid) },
-        status: { $in: ["pending", "waitlisted"] },
-      },
-    },
-    { $group: { _id: "$eventUid", count: { $sum: 1 } } },
-  ]);
-  const byUid = new Map(counts.map((row) => [row._id, row.count]));
-  return events.map((event) => ({
+export async function withRequestCounts<T extends { uid: string }>(list: T[]) {
+  if (list.length === 0) return [];
+  const counts = await db
+    .select({ uid: eventRegistrations.eventUid, total: count() })
+    .from(eventRegistrations)
+    .where(
+      and(
+        inArray(
+          eventRegistrations.eventUid,
+          list.map((event) => event.uid),
+        ),
+        inArray(eventRegistrations.status, ["pending", "waitlisted"]),
+      ),
+    )
+    .groupBy(eventRegistrations.eventUid);
+  const byUid = new Map(counts.map((row) => [row.uid, row.total]));
+  return list.map((event) => ({
     ...event,
     requestCount: byUid.get(event.uid) ?? 0,
   }));
+}
+
+/** What the owner dashboard shows about an organization's published events. */
+export async function findHostedSummary(handle: string, listSize: number) {
+  // Drafts (PG-15) are not counted or listed: they are managed on Your events.
+  const hosted = and(
+    eq(events.organizerHandle, handle),
+    ne(events.status, "draft"),
+  );
+
+  const [rows, total, demoTotal, registrations] = await Promise.all([
+    db
+      .select()
+      .from(events)
+      .where(hosted)
+      .orderBy(desc(events.startTime), desc(events.createdAt), desc(events.id))
+      .limit(listSize),
+    db.$count(events, hosted),
+    db.$count(events, and(hosted, eq(events.isDemo, true))),
+    db
+      .select({ uid: eventRegistrations.eventUid, total: count() })
+      .from(eventRegistrations)
+      .innerJoin(events, eq(eventRegistrations.eventUid, events.uid))
+      .where(hosted)
+      .groupBy(eventRegistrations.eventUid),
+  ]);
+  const byUid = new Map(registrations.map((row) => [row.uid, row.total]));
+
+  return {
+    total,
+    demoTotal,
+    registrationTotal: registrations.reduce((sum, row) => sum + row.total, 0),
+    events: rows.map((row) => ({
+      ...toEvent(row),
+      registrations: byUid.get(row.uid) ?? 0,
+    })),
+  };
 }
 
 /** Someone else changed or removed the event between our read and our write. */
 const eventChanged = () =>
   new AppError(STATUS_CODE.CONFLICT, STATUS_MESSAGE.EVENT_CHANGED);
 
+/** The event as it was read: matches only while nobody has changed it since. */
+const unchanged = (event: IEvent) =>
+  and(eq(events.id, event.id), eq(events.version, event.version));
+
+const nextVersion = sql`${events.version} + 1`;
+
 /**
- * Saves a loaded event. The schema's optimistic concurrency refuses the write
- * when the event was saved or deleted since it was read, which is a `409`.
+ * Saves a change to a loaded event. Refused with `409` when the event was
+ * changed or deleted since it was read, so the rules the change was judged by
+ * still hold when it lands (a draft cannot be emptied while it is published).
  */
-async function saveEvent(event: IEvent): Promise<IEvent> {
-  try {
-    return await event.save();
-  } catch (error) {
-    if (
-      error instanceof MongooseError.VersionError ||
-      error instanceof MongooseError.DocumentNotFoundError
-    ) {
-      throw eventChanged();
-    }
-    throw error;
-  }
+async function saveEvent(
+  event: IEvent,
+  values: EventValues,
+  executor: DbExecutor = db,
+): Promise<IEvent> {
+  const [row] = await executor
+    .update(events)
+    .set({ ...values, version: nextVersion })
+    .where(unchanged(event))
+    .returning();
+  if (!row) throw eventChanged();
+  return toEvent(row);
 }
 
 export async function createEvent(
   email: string,
   data: CreateEventInput,
 ): Promise<IEvent> {
+  const addressTaken = () =>
+    new AppError(STATUS_CODE.CONFLICT, STATUS_MESSAGE.EVENT_UID_ALREADY_EXISTS);
+
   // Friendly early answer. This is not race-safe on its own: the unique
-  // index on `uid` is the real guard, handled at `save()` below.
-  const existingEvent = await Event.exists({ uid: data.uid });
-  if (existingEvent) {
-    throw new AppError(
-      STATUS_CODE.CONFLICT,
-      STATUS_MESSAGE.EVENT_UID_ALREADY_EXISTS,
-    );
+  // constraint on `uid` is the real guard, handled at the insert below.
+  if (await findByUid(data.uid)) {
+    throw addressTaken();
   }
 
-  const host = await findByEmail(email);
-  if (!host) {
-    throw new AppError(STATUS_CODE.UNAUTHORIZED, STATUS_MESSAGE.UNAUTHORIZED);
-  }
+  const host = await requireAccount(email);
 
   // Every event on the circle is an NGO-run drive, not something a plain
-  // individual account hosts - so `organizerHandle` below must never be
-  // unset for a newly created event (September 2026; see events.md). This
-  // was previously optional (`organization?.handle`, `null` for a
-  // non-organization host), which meant a card/detail page for one of
-  // those events had no way to link back anywhere.
+  // individual account hosts (September 2026; see events.md).
   if (host.userType !== "organization") {
     throw new AppError(
       STATUS_CODE.FORBIDDEN,
@@ -386,11 +455,18 @@ export async function createEvent(
     );
   }
 
-  // `findOrCreateForOwner`, not `findByOwnerEmail` - backfills the
-  // Organization document for an account that predates that collection,
-  // the same guarantee `organization.controller.ts#getMine`/`updateMine`
-  // already rely on, so this never resolves to nothing for a real
-  // organization host.
+  const hostName = host.name?.trim();
+  if (!hostName) {
+    throw new AppError(
+      STATUS_CODE.BAD_REQUEST,
+      "Add a name to your account before creating an event.",
+    );
+  }
+
+  // `findOrCreateForOwner`, not `findByOwnerEmail`: it creates the record for
+  // an organization account that has none, the same guarantee
+  // `organization.controller.ts#getMine`/`updateMine` rely on, so this never
+  // resolves to nothing for a real organization host.
   const organization = await findOrCreateForOwner({
     email,
     userName: host.userName,
@@ -398,36 +474,33 @@ export async function createEvent(
   });
 
   // `capacity: null` only means "remove the limit" when editing; on create it
-  // just means no limit, so it is dropped rather than stored as null.
-  const { capacity, ...fields } = data;
-  const event = new Event({
+  // just means no limit, so it is dropped rather than stored.
+  const { capacity, mapIframe, ...fields } = data;
+  const values: typeof events.$inferInsert = {
     ...withoutEmpty(fields),
+    ...(mapIframe !== undefined && { mapIframe: mapIframe.trim() }),
     ...(capacity ? { capacity } : {}),
-    hostName: host.name,
+    hostName,
     hostUsername: host.userName,
     organizerHandle: organization.handle,
-  });
+  };
   // Only the chosen mode's fields are kept, as on edit.
-  for (const field of staleFieldsFor(event.mode)) event.set(field, undefined);
+  for (const field of staleFieldsFor(data.mode)) delete values[field];
 
-  try {
-    return await event.save();
-  } catch (error) {
-    // Two organizers submitting the same address at once can both pass the
-    // pre-check above; the unique index rejects the loser with 11000.
-    if ((error as { code?: number }).code === 11000) {
-      throw new AppError(
-        STATUS_CODE.CONFLICT,
-        STATUS_MESSAGE.EVENT_UID_ALREADY_EXISTS,
-      );
-    }
-    throw error;
-  }
+  // Two organizers submitting the same address at once can both pass the check
+  // above; the unique constraint lets only one of them insert.
+  const [row] = await db
+    .insert(events)
+    .values(values)
+    .onConflictDoNothing({ target: events.uid })
+    .returning();
+  if (!row) throw addressTaken();
+  return toEvent(row);
 }
 
 /**
  * Loads an event for an organizer action (edit or cancel) and checks that the
- * caller owns it (see `isHostedBy`). `404` unknown event, `401` the token's
+ * caller owns it. `404` unknown event, `401` the token's
  * account is gone, `403 NOT_AN_ORGANIZATION` for a personal account, `403` for
  * another organization's event.
  */
@@ -437,19 +510,15 @@ async function findManagedEvent(email: string, uid: string) {
     throw new AppError(STATUS_CODE.NOT_FOUND, STATUS_MESSAGE.EVENT_NOT_FOUND);
   }
 
-  const user = await findByEmail(email);
-  if (!user) {
-    throw new AppError(STATUS_CODE.UNAUTHORIZED, STATUS_MESSAGE.UNAUTHORIZED);
-  }
-  const host = await findHostIdentity(user);
-  if (!host) {
+  const user = await requireAccount(email);
+  if (user.userType !== "organization") {
     throw new AppError(
       STATUS_CODE.FORBIDDEN,
       STATUS_MESSAGE.NOT_AN_ORGANIZATION,
     );
   }
 
-  if (!isHostedBy(event, host)) {
+  if ((await findHostHandle(user)) !== event.organizerHandle) {
     throw new AppError(STATUS_CODE.FORBIDDEN, STATUS_MESSAGE.FORBIDDEN);
   }
 
@@ -518,7 +587,11 @@ const ONLINE_ONLY_FIELDS = [
  * event has no venue, an Offline one no join link, and a Hybrid one (PG-10)
  * keeps both.
  */
-function staleFieldsFor(mode: IEvent["mode"]): readonly string[] {
+function staleFieldsFor(
+  mode: IEvent["mode"],
+): ReadonlyArray<
+  (typeof OFFLINE_ONLY_FIELDS)[number] | (typeof ONLINE_ONLY_FIELDS)[number]
+> {
   if (mode === "Online") return OFFLINE_ONLY_FIELDS;
   if (mode === "Offline") return ONLINE_ONLY_FIELDS;
   return [];
@@ -536,31 +609,38 @@ function withoutEmpty<T extends Record<string, unknown>>(fields: T) {
   ) as { [K in keyof T]: Exclude<T[K], null> };
 }
 
-/**
- * Sets or removes an event's capacity (PG-5). Setting one recounts
- * `registrationCount` from the real registrations that are going, because the
- * counter is not trusted for an event that never had a capacity (it may
- * predate the field), and refuses a limit below the number of people going.
- * People pending or on the waitlist do not count.
- */
-async function applyCapacity(event: IEvent, capacity: number | null) {
-  if (capacity === null) {
-    event.set("capacity", undefined);
-    return;
-  }
+/** How many registrations hold a spot. */
+function countGoing(uid: string, executor: DbExecutor) {
+  return executor.$count(
+    eventRegistrations,
+    and(
+      eq(eventRegistrations.eventUid, uid),
+      eq(eventRegistrations.status, "going"),
+    ),
+  );
+}
 
-  const registered = await EventRegistration.countDocuments({
-    eventUid: event.uid,
-    ...GOING,
-  });
+/**
+ * The columns that set or remove an event's capacity (PG-5). Setting one
+ * recounts `registrationCount` from the registrations that are going, and
+ * refuses a limit below the number of people going. People pending or on the
+ * waitlist do not count. Call it while holding the event's lock.
+ */
+async function capacityValues(
+  tx: DbExecutor,
+  uid: string,
+  capacity: number | null,
+): Promise<EventValues> {
+  if (capacity === null) return { capacity: null };
+
+  const registered = await countGoing(uid, tx);
   if (capacity < registered) {
     throw new AppError(
       STATUS_CODE.CONFLICT,
       `Capacity cannot be lower than the ${registered} ${registered === 1 ? "person" : "people"} already going.`,
     );
   }
-  event.capacity = capacity;
-  event.registrationCount = registered;
+  return { capacity, registrationCount: registered };
 }
 
 /** What an edit changed that the people going need to hear about. */
@@ -619,14 +699,14 @@ function diffPlanningDetails(
  * already be in the past (an event in progress can still fix a typo), and only
  * the fields of the chosen mode are kept, so switching an event from Offline
  * to Online drops its address instead of leaving it stored but hidden.
- * `changes` is what the people going should be told about: `null` for a draft,
- * and for an edit that moved nothing they plan around.
+ * The people going are emailed what moved; nothing is sent for a draft, or for
+ * an edit that moved nothing they plan around.
  */
 export async function updateEvent(
   email: string,
   uid: string,
   data: UpdateEventInput,
-): Promise<{ event: IEvent; changes: EventChanges | null }> {
+): Promise<IEvent> {
   const event = await findManagedEvent(email, uid);
   assertEventStillOpen(event, "edit");
   const isDraft = event.status === "draft";
@@ -663,27 +743,43 @@ export async function updateEvent(
   const { capacity, ...fields } = data;
   // `null` (or a blank text) removes an optional field; anything else replaces
   // it.
-  for (const [key, value] of Object.entries(fields)) {
-    event.set(key, value === null ? undefined : value);
+  const values: Record<string, unknown> = Object.fromEntries(
+    Object.entries(fields).map(([key, value]) => [key, value ?? null]),
+  );
+  if (typeof values.mapIframe === "string") {
+    values.mapIframe = values.mapIframe.trim();
   }
-  if (capacity !== undefined) await applyCapacity(event, capacity);
-  for (const field of staleFieldsFor(merged.mode)) event.set(field, undefined);
+  for (const field of staleFieldsFor(merged.mode)) values[field] = null;
 
-  const saved = await saveEvent(event);
-  return {
-    event: saved,
-    changes: isDraft
+  return transactionWithEmails(async (tx, queueEmail) => {
+    if (!(await lockEvent(tx, unchanged(event)))) throw eventChanged();
+    const saved = await saveEvent(
+      event,
+      {
+        ...(values as EventValues),
+        ...(capacity !== undefined &&
+          (await capacityValues(tx, uid, capacity))),
+      },
+      tx,
+    );
+
+    // The people going hear about a change to what they plan around.
+    const changes = isDraft
       ? null
-      : diffPlanningDetails(before, planningDetails(saved)),
-  };
+      : diffPlanningDetails(before, planningDetails(saved));
+    if (changes) {
+      await queueEmail({ kind: "changed", event: saved, changes });
+    }
+    return saved;
+  });
 }
 
 /**
  * Cancels an event: the status flips to `cancelled`, the event stays public
  * with a badge, and new joins are refused. Existing registrations are kept. The
  * flip happens in one conditional update, so of two taps only one succeeds and
- * the attendees are told once. It also moves `__v` on, so an edit or unpublish
- * that read the event before this cannot save over the cancellation.
+ * the attendees are told once. It also moves the version on, so an edit or
+ * unpublish that read the event before this cannot save over the cancellation.
  */
 export async function cancelEvent(email: string, uid: string): Promise<IEvent> {
   const event = await findManagedEvent(email, uid);
@@ -695,16 +791,26 @@ export async function cancelEvent(email: string, uid: string): Promise<IEvent> {
   }
   assertEventStillOpen(event, "cancel");
 
-  const cancelled = await Event.findOneAndUpdate(
-    { _id: event._id, status: { $nin: ["cancelled", "draft"] } },
-    {
-      $set: { status: "cancelled", cancelledAt: new Date() },
-      $inc: { __v: 1 },
-    },
-    { new: true },
-  );
-  if (!cancelled) throw eventChanged();
-  return cancelled;
+  return transactionWithEmails(async (tx, queueEmail) => {
+    const [row] = await tx
+      .update(events)
+      .set({
+        status: "cancelled",
+        cancelledAt: new Date(),
+        version: nextVersion,
+      })
+      .where(
+        and(
+          eq(events.id, event.id),
+          notInArray(events.status, ["cancelled", "draft"]),
+        ),
+      )
+      .returning();
+    if (!row) throw eventChanged();
+    const cancelled = toEvent(row);
+    await queueEmail({ kind: "cancelled", event: cancelled });
+    return cancelled;
+  });
 }
 
 /**
@@ -747,8 +853,7 @@ export async function publishEvent(
     { requireFutureStart: true, stage: "publish" },
   );
 
-  event.status = "published";
-  return saveEvent(event);
+  return saveEvent(event, { status: "published" });
 }
 
 /**
@@ -767,16 +872,22 @@ export async function unpublishEvent(
   }
   assertEventStillOpen(event, "unpublish");
 
-  const registered = await EventRegistration.countDocuments({ eventUid: uid });
-  if (registered > 0) {
-    throw new AppError(
-      STATUS_CODE.CONFLICT,
-      `${registered} ${registered === 1 ? "person has" : "people have"} already registered, so this event cannot go back to a draft. Cancel it instead.`,
-    );
-  }
+  return db.transaction(async (tx) => {
+    if (!(await lockEvent(tx, unchanged(event)))) throw eventChanged();
 
-  event.status = "draft";
-  return saveEvent(event);
+    const registered = await tx.$count(
+      eventRegistrations,
+      eq(eventRegistrations.eventUid, uid),
+    );
+    if (registered > 0) {
+      throw new AppError(
+        STATUS_CODE.CONFLICT,
+        `${registered} ${registered === 1 ? "person has" : "people have"} already registered, so this event cannot go back to a draft. Cancel it instead.`,
+      );
+    }
+
+    return saveEvent(event, { status: "draft" }, tx);
+  });
 }
 
 /**
@@ -793,65 +904,98 @@ export async function deleteDraft(email: string, uid: string): Promise<void> {
     );
   }
   // Still a draft at the moment of deleting: one published meanwhile stays.
-  const { deletedCount } = await Event.deleteOne({
-    _id: event._id,
-    status: "draft",
-  });
-  if (deletedCount === 0) throw eventChanged();
+  const deleted = await db
+    .delete(events)
+    .where(and(eq(events.id, event.id), eq(events.status, "draft")))
+    .returning({ id: events.id });
+  if (deleted.length === 0) throw eventChanged();
 }
 
 /** Whether a limited event has no room left for someone else to go. */
 const isFull = (event: IEvent) =>
-  event.capacity != null && (event.registrationCount ?? 0) >= event.capacity;
+  event.capacity !== undefined && event.registrationCount >= event.capacity;
 
-/**
- * Takes one spot atomically: the update only matches while the event has no
- * capacity or the counter is still below it, so two people racing for the last
- * spot cannot both get it. Returns the updated event, or `null` when it is full.
- */
-function reserveSpot(uid: string) {
-  return Event.findOneAndUpdate(
-    {
-      uid,
-      $or: [
-        { capacity: null },
-        {
-          $expr: { $lt: [{ $ifNull: ["$registrationCount", 0] }, "$capacity"] },
-        },
-      ],
-    },
-    { $inc: { registrationCount: 1 } },
-    { new: true },
-  );
+/** Counts one more person going. Call it while holding the event's lock. */
+async function takeSpot(tx: DbExecutor, uid: string): Promise<IEvent> {
+  const [row] = await tx
+    .update(events)
+    .set({ registrationCount: sql`${events.registrationCount} + 1` })
+    .where(eq(events.uid, uid))
+    .returning();
+  return toEvent(row);
 }
 
-/** Takes a spot without checking the capacity (invited people, approvals). */
-function takeSpot(uid: string) {
-  return Event.findOneAndUpdate(
-    { uid },
-    { $inc: { registrationCount: 1 } },
-    { new: true },
+/** Gives one spot back. Never drops the counter below zero. */
+async function releaseSpot(tx: DbExecutor, uid: string) {
+  await tx
+    .update(events)
+    .set({
+      registrationCount: sql`greatest(${events.registrationCount} - 1, 0)`,
+    })
+    .where(eq(events.uid, uid));
+}
+
+const registrationOf = (uid: string, userId: string) =>
+  and(
+    eq(eventRegistrations.eventUid, uid),
+    eq(eventRegistrations.userId, userId),
   );
+
+const registrationById = (uid: string, id: string) =>
+  and(eq(eventRegistrations.eventUid, uid), eq(eventRegistrations.id, id));
+
+async function findRegistration(
+  where: SQL | undefined,
+  executor: DbExecutor = db,
+): Promise<IEventRegistration | null> {
+  const [row] = await executor
+    .select()
+    .from(eventRegistrations)
+    .where(where)
+    .limit(1);
+  return row ? toRegistration(row) : null;
 }
 
 /**
  * Moves a registration that is not going to going (PG-4, PG-14) and takes a
- * spot for it, past the capacity if need be. Matches on the current status in
- * the same update, so two taps cannot count one person twice. `null` when the
- * registration was not in one of `from`.
+ * spot for it, past the capacity if need be. `null` when the registration does
+ * not exist or is already going. Call it while holding the event's lock.
  */
-async function moveToGoing(
+async function moveToGoing(tx: DbExecutor, uid: string, id: string) {
+  const [moved] = await tx
+    .update(eventRegistrations)
+    .set({ status: "going", decidedAt: new Date() })
+    .where(
+      and(registrationById(uid, id), ne(eventRegistrations.status, "going")),
+    )
+    .returning();
+  if (!moved) return null;
+  await takeSpot(tx, uid);
+  return toRegistration(moved);
+}
+
+const markInviteUsed = (tx: DbExecutor, inviteId: string) =>
+  tx
+    .update(eventInvites)
+    .set({ usedAt: new Date() })
+    .where(and(eq(eventInvites.id, inviteId), isNull(eventInvites.usedAt)));
+
+async function findInvite(
+  tx: DbExecutor,
   uid: string,
-  filter: Record<string, unknown>,
-  from: readonly RegistrationStatus[] = ["pending", "waitlisted", "declined"],
-) {
-  const moved = await EventRegistration.findOneAndUpdate(
-    { ...filter, eventUid: uid, status: { $in: from } },
-    { $set: { status: "going", decidedAt: new Date() } },
-    { new: true },
-  );
-  if (moved) await takeSpot(uid);
-  return moved;
+  email: string,
+): Promise<{ id: string } | undefined> {
+  const [invite] = await tx
+    .select({ id: eventInvites.id })
+    .from(eventInvites)
+    .where(
+      and(
+        eq(eventInvites.eventUid, uid),
+        eq(eventInvites.email, email.toLowerCase()),
+      ),
+    )
+    .limit(1);
+  return invite;
 }
 
 /**
@@ -867,129 +1011,118 @@ async function moveToGoing(
  *   `waitlisted` when the event is already full and the waitlist is on).
  *
  * A person the organizer declined gets `403` and cannot ask again. Asking
- * twice is harmless and returns the existing standing.
+ * twice is harmless and returns the existing standing. All of it happens while
+ * holding the event's lock, so the event cannot be cancelled, filled or taken
+ * offline halfway through.
  */
 export async function joinEvent(email: string, uid: string, note?: string) {
-  const [event, attendee] = await Promise.all([
-    findPublicByUid(uid),
-    findByEmail(email),
-  ]);
+  const attendee = await findByEmail(email);
 
-  if (!event) {
-    throw new AppError(STATUS_CODE.NOT_FOUND, STATUS_MESSAGE.EVENT_NOT_FOUND);
-  }
-  if (!attendee) {
-    throw new AppError(STATUS_CODE.UNAUTHORIZED, STATUS_MESSAGE.UNAUTHORIZED);
-  }
-  if (event.status === "cancelled") {
-    throw new AppError(STATUS_CODE.CONFLICT, "This event was cancelled.");
-  }
-  if (event.startTime.getTime() < Date.now()) {
-    throw new AppError(STATUS_CODE.CONFLICT, "This event has already started.");
-  }
+  return transactionWithEmails(async (tx, queueEmail) => {
+    const event = await lockEvent(tx, publicEvent(uid));
 
-  const access = effectiveAccess(event);
-  const [invite, existing] = await Promise.all([
-    EventInvite.findOne({ eventUid: uid, email: attendee.email.toLowerCase() }),
-    EventRegistration.findOne({ eventUid: uid, userId: attendee._id }),
-  ]);
-
-  if (existing) {
-    const current = statusOf(existing);
-    if (current !== "going" && invite) {
-      // An invitation settles it: the organizer picked this person.
-      const moved = await moveToGoing(uid, { _id: existing._id });
-      if (moved) {
-        await EventInvite.updateOne(
-          { _id: invite._id, usedAt: null },
-          { $set: { usedAt: new Date() } },
-        );
-        const fresh = await findByUid(uid);
-        return {
-          event: fresh ?? event,
-          attendee,
-          status: "going" as RegistrationStatus,
-          alreadyJoined: false,
-        };
-      }
+    if (!event) {
+      throw new AppError(STATUS_CODE.NOT_FOUND, STATUS_MESSAGE.EVENT_NOT_FOUND);
     }
-    if (current === "declined") {
+    if (!attendee) {
+      throw new AppError(STATUS_CODE.UNAUTHORIZED, STATUS_MESSAGE.UNAUTHORIZED);
+    }
+    if (event.status === "cancelled") {
+      throw new AppError(STATUS_CODE.CONFLICT, "This event was cancelled.");
+    }
+    if (event.startTime.getTime() < Date.now()) {
       throw new AppError(
-        STATUS_CODE.FORBIDDEN,
-        "The organizer did not approve your request to join this event.",
+        STATUS_CODE.CONFLICT,
+        "This event has already started.",
       );
     }
-    return { event, attendee, status: current, alreadyJoined: true };
-  }
 
-  if (access === "invite" && !invite) {
-    throw new AppError(
-      STATUS_CODE.FORBIDDEN,
-      "This event is invite-only. Only people the organizer invited can join.",
+    const invite = await findInvite(tx, uid, attendee.email);
+    const existing = await findRegistration(
+      registrationOf(uid, attendee.id),
+      tx,
     );
-  }
+    const attendeeName = attendee.name || "";
+    const standing = (status: RegistrationStatus, alreadyJoined: boolean) => ({
+      status,
+      alreadyJoined,
+      /** Whether a confirmation email was queued for the person. */
+      confirmationQueued: false,
+    });
+    // Only a person who is going gets the confirmation and counts toward the
+    // organizer's joined notice.
+    const confirm = async (current: IEvent) => {
+      await queueEmail({
+        kind: "join-confirmation",
+        event: current,
+        attendee: { email: attendee.email, name: attendeeName },
+      });
+      await queueEmail({
+        kind: "organizer-joined",
+        event: current,
+        attendeeName,
+      });
+      return { ...standing("going", false), confirmationQueued: true };
+    };
 
-  const waitlistOn = event.waitlistEnabled !== false;
-  const full = new AppError(STATUS_CODE.CONFLICT, "This event is full.");
-  let status: RegistrationStatus;
-  let counted: IEvent | null = null;
+    if (existing) {
+      if (existing.status !== "going" && invite) {
+        // An invitation settles it: the organizer picked this person.
+        await moveToGoing(tx, uid, existing.id);
+        await markInviteUsed(tx, invite.id);
+        const fresh = await findEvent(eq(events.uid, uid), tx);
+        return confirm(fresh ?? event);
+      }
+      if (existing.status === "declined") {
+        throw new AppError(
+          STATUS_CODE.FORBIDDEN,
+          "The organizer did not approve your request to join this event.",
+        );
+      }
+      return standing(existing.status, true);
+    }
 
-  if (invite) {
-    counted = await takeSpot(uid);
-    status = "going";
-  } else if (access === "open") {
-    counted = await reserveSpot(uid);
-    if (counted) status = "going";
-    else if (waitlistOn) status = "waitlisted";
-    else throw full;
-  } else if (isFull(event)) {
-    if (!waitlistOn) throw full;
-    status = "waitlisted";
-  } else {
-    status = "pending";
-  }
+    if (event.access === "invite" && !invite) {
+      throw new AppError(
+        STATUS_CODE.FORBIDDEN,
+        "This event is invite-only. Only people the organizer invited can join.",
+      );
+    }
 
-  try {
-    await EventRegistration.create({
+    let status: RegistrationStatus;
+    if (invite) {
+      status = "going";
+    } else if (isFull(event)) {
+      if (!event.waitlistEnabled) {
+        throw new AppError(STATUS_CODE.CONFLICT, "This event is full.");
+      }
+      status = "waitlisted";
+    } else {
+      status = event.access === "open" ? "going" : "pending";
+    }
+
+    await tx.insert(eventRegistrations).values({
       eventUid: uid,
-      userId: attendee._id,
+      userId: attendee.id,
       attendeeEmail: attendee.email,
-      attendeeName: attendee.name || "",
+      attendeeName,
       status,
       ...(status !== "going" && note ? { note } : {}),
     });
-  } catch (error) {
-    if (status === "going") await releaseSpot(uid);
-    // The compound unique index closes the concurrent double-click race.
-    if ((error as { code?: number }).code !== 11000) throw error;
-    const raced = await EventRegistration.findOne({
-      eventUid: uid,
-      userId: attendee._id,
-    });
-    return {
-      event,
-      attendee,
-      status: raced ? statusOf(raced) : status,
-      alreadyJoined: true,
-    };
-  }
+    if (invite) await markInviteUsed(tx, invite.id);
 
-  if (invite) {
-    await EventInvite.updateOne(
-      { _id: invite._id, usedAt: null },
-      { $set: { usedAt: new Date() } },
-    );
-  }
-
-  return { event: counted ?? event, attendee, status, alreadyJoined: false };
-}
-
-/** Gives one spot back. Never drops the counter below zero. */
-async function releaseSpot(uid: string) {
-  await Event.updateOne(
-    { uid, registrationCount: { $gt: 0 } },
-    { $inc: { registrationCount: -1 } },
-  );
+    if (status === "pending" || status === "waitlisted") {
+      // A new request or waitlist spot waits on the organizer, so tell them.
+      await queueEmail({
+        kind: "organizer-request",
+        event,
+        attendeeName,
+        status,
+      });
+      return standing(status, false);
+    }
+    return confirm(await takeSpot(tx, uid));
+  });
 }
 
 /**
@@ -1002,85 +1135,68 @@ async function releaseSpot(uid: string) {
  * going.
  */
 export async function leaveEvent(email: string, uid: string) {
-  const [event, attendee] = await Promise.all([
-    findPublicByUid(uid),
-    findByEmail(email),
-  ]);
+  const attendee = await findByEmail(email);
 
-  if (!event) {
-    throw new AppError(STATUS_CODE.NOT_FOUND, STATUS_MESSAGE.EVENT_NOT_FOUND);
-  }
-  if (!attendee) {
-    throw new AppError(STATUS_CODE.UNAUTHORIZED, STATUS_MESSAGE.UNAUTHORIZED);
-  }
-  if (event.startTime.getTime() < Date.now()) {
-    throw new AppError(
-      STATUS_CODE.CONFLICT,
-      "This event has already started, so you can no longer leave it.",
-    );
-  }
+  return db.transaction(async (tx) => {
+    const event = await lockEvent(tx, publicEvent(uid));
 
-  const removed = await EventRegistration.findOneAndDelete(
-    { eventUid: uid, userId: attendee._id, status: { $ne: "declined" } },
-    { includeResultMetadata: false },
-  );
-  if (!removed) {
-    const declined = await EventRegistration.exists({
-      eventUid: uid,
-      userId: attendee._id,
-    });
-    throw new AppError(
-      declined ? STATUS_CODE.CONFLICT : STATUS_CODE.NOT_FOUND,
-      declined
-        ? "The organizer did not approve your request, so there is nothing to leave."
-        : "You are not registered for this event.",
-    );
-  }
+    if (!event) {
+      throw new AppError(STATUS_CODE.NOT_FOUND, STATUS_MESSAGE.EVENT_NOT_FOUND);
+    }
+    if (!attendee) {
+      throw new AppError(STATUS_CODE.UNAUTHORIZED, STATUS_MESSAGE.UNAUTHORIZED);
+    }
+    if (event.startTime.getTime() < Date.now()) {
+      throw new AppError(
+        STATUS_CODE.CONFLICT,
+        "This event has already started, so you can no longer leave it.",
+      );
+    }
 
-  if (statusOf(removed) === "going") await releaseSpot(uid);
-  return { event, attendee };
+    const [removed] = await tx
+      .delete(eventRegistrations)
+      .where(
+        and(
+          registrationOf(uid, attendee.id),
+          ne(eventRegistrations.status, "declined"),
+        ),
+      )
+      .returning({ status: eventRegistrations.status });
+    if (!removed) {
+      const declined = await findRegistration(
+        registrationOf(uid, attendee.id),
+        tx,
+      );
+      throw new AppError(
+        declined ? STATUS_CODE.CONFLICT : STATUS_CODE.NOT_FOUND,
+        declined
+          ? "The organizer did not approve your request, so there is nothing to leave."
+          : "You are not registered for this event.",
+      );
+    }
+
+    if (removed.status === "going") await releaseSpot(tx, uid);
+  });
 }
 
-/**
- * Where to send the organizer a notice about their event (PG-6): the owning
- * organization's `ownerEmail`, or for an event saved before `organizerHandle`
- * existed, the host user's own email. `null` if neither can be found.
- */
-export async function findOrganizerEmail(
-  event: IEvent,
-): Promise<string | null> {
-  if (event.organizerHandle) {
-    const organization = await Organization.findOne({
-      handle: event.organizerHandle,
-    });
-    if (organization) return organization.ownerEmail;
-  }
-  const host = await findByUsername(event.hostUsername);
-  return host?.email ?? null;
-}
-
-function toAttendee(registration: {
-  _id: unknown;
-  attendeeName: string;
-  attendeeEmail: string;
-  createdAt: Date;
-  status?: RegistrationStatus | null;
-  note?: string | null;
-  decidedAt?: Date | null;
-  checkedInAt?: Date | null;
-}) {
+function toAttendee(registration: IEventRegistration) {
   return {
-    id: String(registration._id),
+    id: registration.id,
     name: registration.attendeeName,
     email: registration.attendeeEmail,
     joinedAt: registration.createdAt,
-    status: statusOf(registration),
+    status: registration.status,
     note: registration.note ?? null,
     decidedAt: registration.decidedAt ?? null,
     checkedIn: Boolean(registration.checkedInAt),
     checkedInAt: registration.checkedInAt ?? null,
   };
 }
+
+const oldestFirst = [
+  asc(eventRegistrations.createdAt),
+  asc(eventRegistrations.id),
+];
 
 /**
  * The organizer's attendee list for one event (PG-6): one page of
@@ -1101,46 +1217,59 @@ export async function listAttendees(
 ) {
   const event = await findManagedEvent(email, uid);
 
-  const filter: FilterQuery<unknown> = { eventUid: uid };
-  if (query.status === "going") Object.assign(filter, GOING);
-  else if (query.status !== "all") filter.status = query.status;
-  if (query.search) {
-    const pattern = new RegExp(escapeRegExp(query.search), "i");
-    filter.$or = [{ attendeeName: pattern }, { attendeeEmail: pattern }];
+  const conditions: Array<SQL | undefined> = [
+    eq(eventRegistrations.eventUid, uid),
+  ];
+  if (query.status !== "all") {
+    conditions.push(eq(eventRegistrations.status, query.status));
   }
+  if (query.search) {
+    const term = containsPattern(query.search);
+    conditions.push(
+      or(
+        ilike(eventRegistrations.attendeeName, term),
+        ilike(eventRegistrations.attendeeEmail, term),
+      ),
+    );
+  }
+  const where = and(...conditions);
 
   const [rows, matching, grouped, checkedIn] = await Promise.all([
-    EventRegistration.find(filter)
-      .sort({ createdAt: 1, _id: 1 })
-      .skip(query.skip)
-      .limit(query.limit)
-      .lean(),
-    EventRegistration.countDocuments(filter),
-    EventRegistration.aggregate<{ _id: RegistrationStatus; count: number }>([
-      { $match: { eventUid: uid } },
-      {
-        $group: { _id: { $ifNull: ["$status", "going"] }, count: { $sum: 1 } },
-      },
-    ]),
-    EventRegistration.countDocuments({
-      eventUid: uid,
-      ...GOING,
-      checkedInAt: { $exists: true, $ne: null },
-    }),
+    db
+      .select()
+      .from(eventRegistrations)
+      .where(where)
+      .orderBy(...oldestFirst)
+      .offset(query.skip)
+      .limit(query.limit),
+    db.$count(eventRegistrations, where),
+    db
+      .select({ status: eventRegistrations.status, total: count() })
+      .from(eventRegistrations)
+      .where(eq(eventRegistrations.eventUid, uid))
+      .groupBy(eventRegistrations.status),
+    db.$count(
+      eventRegistrations,
+      and(
+        eq(eventRegistrations.eventUid, uid),
+        eq(eventRegistrations.status, "going"),
+        isNotNull(eventRegistrations.checkedInAt),
+      ),
+    ),
   ]);
-  const count = (status: RegistrationStatus) =>
-    grouped.find((row) => row._id === status)?.count ?? 0;
+  const countOf = (status: RegistrationStatus) =>
+    grouped.find((row) => row.status === status)?.total ?? 0;
 
   return {
     event,
-    data: rows.map(toAttendee),
+    data: rows.map((row) => toAttendee(toRegistration(row))),
     total: matching,
     summary: {
-      registered: count("going"),
+      registered: countOf("going"),
       checkedIn,
-      pending: count("pending"),
-      waitlisted: count("waitlisted"),
-      declined: count("declined"),
+      pending: countOf("pending"),
+      waitlisted: countOf("waitlisted"),
+      declined: countOf("declined"),
     },
   };
 }
@@ -1160,9 +1289,11 @@ function csvCell(value: string) {
 export async function exportAttendeesCsv(email: string, uid: string) {
   await findManagedEvent(email, uid);
 
-  const rows = await EventRegistration.find({ eventUid: uid })
-    .sort({ createdAt: 1, _id: 1 })
-    .lean();
+  const rows = await db
+    .select()
+    .from(eventRegistrations)
+    .where(eq(eventRegistrations.eventUid, uid))
+    .orderBy(...oldestFirst);
 
   const header = [
     "Name",
@@ -1174,7 +1305,7 @@ export async function exportAttendeesCsv(email: string, uid: string) {
     "Note",
   ];
   const lines = rows.map((row) => {
-    const attendee = toAttendee(row);
+    const attendee = toAttendee(toRegistration(row));
     return [
       attendee.name,
       attendee.email,
@@ -1190,6 +1321,9 @@ export async function exportAttendeesCsv(email: string, uid: string) {
   return [header.map(csvCell).join(","), ...lines].join("\r\n") + "\r\n";
 }
 
+const registrationNotFound = () =>
+  new AppError(STATUS_CODE.NOT_FOUND, "Registration not found.");
+
 /**
  * Marks one attendee as checked in or not (PG-6). Host only. `409` for a
  * cancelled event and for a person who is not going, `404` if the registration
@@ -1202,37 +1336,37 @@ export async function setCheckIn(
   registrationId: string,
   checkedIn: boolean,
 ) {
-  const event = await findManagedEvent(email, uid);
-  if (event.status === "cancelled") {
-    throw new AppError(
-      STATUS_CODE.CONFLICT,
-      "A cancelled event has no check-in.",
-    );
-  }
+  await findManagedEvent(email, uid);
+  const byId = registrationById(uid, registrationId);
 
-  const registration = await EventRegistration.findOne({
-    _id: registrationId,
-    eventUid: uid,
+  return db.transaction(async (tx) => {
+    const event = await lockEvent(tx, eq(events.uid, uid));
+    if (event?.status === "cancelled") {
+      throw new AppError(
+        STATUS_CODE.CONFLICT,
+        "A cancelled event has no check-in.",
+      );
+    }
+
+    const registration = await findRegistration(byId, tx);
+    if (!registration) throw registrationNotFound();
+    if (registration.status !== "going") {
+      throw new AppError(
+        STATUS_CODE.CONFLICT,
+        "Only people who are going can be checked in.",
+      );
+    }
+    if (checkedIn === Boolean(registration.checkedInAt)) {
+      return toAttendee(registration);
+    }
+
+    const [row] = await tx
+      .update(eventRegistrations)
+      .set({ checkedInAt: checkedIn ? new Date() : null })
+      .where(byId)
+      .returning();
+    return toAttendee(toRegistration(row));
   });
-  if (!registration) {
-    throw new AppError(STATUS_CODE.NOT_FOUND, "Registration not found.");
-  }
-  if (statusOf(registration) !== "going") {
-    throw new AppError(
-      STATUS_CODE.CONFLICT,
-      "Only people who are going can be checked in.",
-    );
-  }
-
-  if (checkedIn && !registration.checkedInAt) {
-    registration.checkedInAt = new Date();
-    await registration.save();
-  } else if (!checkedIn && registration.checkedInAt) {
-    registration.set("checkedInAt", undefined);
-    await registration.save();
-  }
-
-  return toAttendee(registration);
 }
 
 /**
@@ -1240,29 +1374,36 @@ export async function setCheckIn(
  * (PG-4, PG-14): the person becomes going and takes a spot, past the capacity
  * if the event is full (the limit is soft). Also reverses a decline. Host only;
  * `409` for a cancelled or ended event, `404` for an unknown registration.
- * Approving someone already going changes nothing (`changed` is false).
+ * Approving someone already going changes nothing and sends nothing.
  */
 export async function approveRegistration(
   email: string,
   uid: string,
   registrationId: string,
 ) {
-  const event = await findManagedEvent(email, uid);
-  assertEventStillOpen(event, "decide");
+  await findManagedEvent(email, uid);
 
-  const moved = await moveToGoing(uid, { _id: registrationId });
-  const registration =
-    moved ??
-    (await EventRegistration.findOne({ _id: registrationId, eventUid: uid }));
-  if (!registration) {
-    throw new AppError(STATUS_CODE.NOT_FOUND, "Registration not found.");
-  }
+  return transactionWithEmails(async (tx, queueEmail) => {
+    const event = await lockEvent(tx, eq(events.uid, uid));
+    if (!event) throw eventChanged();
+    assertEventStillOpen(event, "decide");
 
-  return {
-    event: (await findByUid(uid)) ?? event,
-    attendee: toAttendee(registration),
-    changed: Boolean(moved),
-  };
+    const moved = await moveToGoing(tx, uid, registrationId);
+    const registration =
+      moved ??
+      (await findRegistration(registrationById(uid, registrationId), tx));
+    if (!registration) throw registrationNotFound();
+
+    const attendee = toAttendee(registration);
+    if (moved) {
+      await queueEmail({
+        kind: "join-confirmation",
+        event: (await findEvent(eq(events.uid, uid), tx)) ?? event,
+        attendee,
+      });
+    }
+    return attendee;
+  });
 }
 
 /**
@@ -1270,50 +1411,47 @@ export async function approveRegistration(
  * who was going (PG-4, PG-14). The record stays as `declined`, so the person
  * cannot ask again unless the organizer approves them later. A freed spot is
  * released when the person was going, and their check-in is cleared. Host only;
- * `409` for a cancelled event, `404` for an unknown registration. Declining
- * someone already declined changes nothing (`previousStatus` is `null`);
- * otherwise it is the standing the person lost.
+ * `409` for a cancelled event, `404` for an unknown registration. The person is
+ * told, unless they were already declined, which changes nothing.
  */
 export async function declineRegistration(
   email: string,
   uid: string,
   registrationId: string,
 ) {
-  const event = await findManagedEvent(email, uid);
-  assertEventStillOpen(event, "decide");
+  await findManagedEvent(email, uid);
+  const byId = registrationById(uid, registrationId);
 
-  const previous = await EventRegistration.findOneAndUpdate(
-    { _id: registrationId, eventUid: uid, status: { $ne: "declined" } },
-    {
-      $set: { status: "declined", decidedAt: new Date() },
-      $unset: { checkedInAt: 1 },
-    },
-    { returnDocument: "before" },
-  );
-  if (previous && statusOf(previous) === "going") await releaseSpot(uid);
+  return transactionWithEmails(async (tx, queueEmail) => {
+    const event = await lockEvent(tx, eq(events.uid, uid));
+    if (!event) throw eventChanged();
+    assertEventStillOpen(event, "decide");
 
-  const registration = await EventRegistration.findOne({
-    _id: registrationId,
-    eventUid: uid,
+    const current = await findRegistration(byId, tx);
+    if (!current) throw registrationNotFound();
+    if (current.status === "declined") return toAttendee(current);
+
+    const [row] = await tx
+      .update(eventRegistrations)
+      .set({ status: "declined", decidedAt: new Date(), checkedInAt: null })
+      .where(byId)
+      .returning();
+    if (current.status === "going") await releaseSpot(tx, uid);
+
+    const attendee = toAttendee(toRegistration(row));
+    await queueEmail({
+      kind: "declined",
+      event,
+      attendee,
+      previousStatus: current.status,
+    });
+    return attendee;
   });
-  if (!registration) {
-    throw new AppError(STATUS_CODE.NOT_FOUND, "Registration not found.");
-  }
-  return {
-    event,
-    attendee: toAttendee(registration),
-    previousStatus: previous ? statusOf(previous) : null,
-  };
 }
 
-function toInvite(invite: {
-  _id: unknown;
-  email: string;
-  createdAt: Date;
-  usedAt?: Date | null;
-}) {
+function toInvite(invite: typeof eventInvites.$inferSelect) {
   return {
-    id: String(invite._id),
+    id: invite.id,
     email: invite.email,
     invitedAt: invite.createdAt,
     joined: Boolean(invite.usedAt),
@@ -1333,78 +1471,92 @@ export async function inviteByEmail(
   uid: string,
   emails: string[],
 ) {
-  const event = await findManagedEvent(email, uid);
-  if (event.status === "cancelled") {
-    throw new AppError(STATUS_CODE.CONFLICT, "This event was cancelled.");
-  }
-  if (event.status === "draft") {
-    throw new AppError(
-      STATUS_CODE.CONFLICT,
-      "Publish the event before inviting people.",
+  await findManagedEvent(email, uid);
+
+  return transactionWithEmails(async (tx, queueEmail) => {
+    // Locked, so two requests cannot pass the invite limit together.
+    const event = await lockEvent(tx, eq(events.uid, uid));
+    if (!event) throw eventChanged();
+    if (event.status === "cancelled") {
+      throw new AppError(STATUS_CODE.CONFLICT, "This event was cancelled.");
+    }
+    if (event.status === "draft") {
+      throw new AppError(
+        STATUS_CODE.CONFLICT,
+        "Publish the event before inviting people.",
+      );
+    }
+    if (event.startTime.getTime() < Date.now()) {
+      throw new AppError(
+        STATUS_CODE.CONFLICT,
+        "This event has already started, so you can no longer invite people.",
+      );
+    }
+
+    const existing = await tx
+      .select({ email: eventInvites.email })
+      .from(eventInvites)
+      .where(eq(eventInvites.eventUid, uid));
+    const registered = await tx
+      .select({ email: eventRegistrations.attendeeEmail })
+      .from(eventRegistrations)
+      .where(
+        and(
+          eq(eventRegistrations.eventUid, uid),
+          inArray(sql`lower(${eventRegistrations.attendeeEmail})`, emails),
+        ),
+      );
+    const invited = new Set(existing.map((row) => row.email));
+    const registeredEmails = new Set(
+      registered.map((row) => row.email.toLowerCase()),
     );
-  }
-  if (event.startTime.getTime() < Date.now()) {
-    throw new AppError(
-      STATUS_CODE.CONFLICT,
-      "This event has already started, so you can no longer invite people.",
-    );
-  }
 
-  const [existing, registered] = await Promise.all([
-    EventInvite.find({ eventUid: uid }).select({ email: 1 }).lean(),
-    EventRegistration.find({ eventUid: uid, attendeeEmail: { $in: emails } })
-      .select({ attendeeEmail: 1 })
-      .lean(),
-  ]);
-  const invited = new Set(existing.map((row) => row.email));
-  const registeredEmails = new Set(
-    registered.map((row) => row.attendeeEmail.toLowerCase()),
-  );
+    const skipped: {
+      email: string;
+      reason: "already-invited" | "already-registered";
+    }[] = [];
+    const fresh: string[] = [];
+    for (const address of emails) {
+      if (invited.has(address))
+        skipped.push({ email: address, reason: "already-invited" });
+      else if (registeredEmails.has(address))
+        skipped.push({ email: address, reason: "already-registered" });
+      else fresh.push(address);
+    }
 
-  const skipped: {
-    email: string;
-    reason: "already-invited" | "already-registered";
-  }[] = [];
-  const fresh: string[] = [];
-  for (const address of emails) {
-    if (invited.has(address))
-      skipped.push({ email: address, reason: "already-invited" });
-    else if (registeredEmails.has(address))
-      skipped.push({ email: address, reason: "already-registered" });
-    else fresh.push(address);
-  }
+    if (invited.size + fresh.length > EVENT_INVITES_PER_EVENT_MAX) {
+      throw new AppError(
+        STATUS_CODE.CONFLICT,
+        `You can invite up to ${EVENT_INVITES_PER_EVENT_MAX} people to one event.`,
+      );
+    }
 
-  if (invited.size + fresh.length > EVENT_INVITES_PER_EVENT_MAX) {
-    throw new AppError(
-      STATUS_CODE.CONFLICT,
-      `You can invite up to ${EVENT_INVITES_PER_EVENT_MAX} people to one event.`,
-    );
-  }
+    if (fresh.length > 0) {
+      await tx.insert(eventInvites).values(
+        fresh.map((address) => ({
+          eventUid: uid,
+          email: address,
+          invitedBy: email,
+        })),
+      );
+    }
+    // One email per new invite.
+    for (const to of fresh) {
+      await queueEmail({ kind: "invitation", event, to });
+    }
 
-  if (fresh.length > 0) {
-    // An upsert per email, so a race with another request cannot double-invite.
-    await EventInvite.bulkWrite(
-      fresh.map((address) => ({
-        updateOne: {
-          filter: { eventUid: uid, email: address },
-          update: {
-            $setOnInsert: { eventUid: uid, email: address, invitedBy: email },
-          },
-          upsert: true,
-        },
-      })),
-    );
-  }
-
-  return { event, invited: fresh, skipped };
+    return { invited: fresh, skipped };
+  });
 }
 
 /** Every invite for an event (PG-4), newest first. Host only. */
 export async function listInvites(email: string, uid: string) {
   await findManagedEvent(email, uid);
-  const rows = await EventInvite.find({ eventUid: uid })
-    .sort({ createdAt: -1, _id: -1 })
-    .lean();
+  const rows = await db
+    .select()
+    .from(eventInvites)
+    .where(eq(eventInvites.eventUid, uid))
+    .orderBy(desc(eventInvites.createdAt), desc(eventInvites.id));
   return rows.map(toInvite);
 }
 
@@ -1419,17 +1571,29 @@ export async function revokeInvite(
   inviteId: string,
 ) {
   await findManagedEvent(email, uid);
-  const invite = await EventInvite.findOne({ _id: inviteId, eventUid: uid });
-  if (!invite) {
+  const byId = and(
+    eq(eventInvites.id, inviteId),
+    eq(eventInvites.eventUid, uid),
+  );
+
+  // Only an unused invite goes, decided in one statement.
+  const removed = await db
+    .delete(eventInvites)
+    .where(and(byId, isNull(eventInvites.usedAt)))
+    .returning({ id: eventInvites.id });
+  if (removed.length > 0) return;
+
+  const [used] = await db
+    .select({ id: eventInvites.id })
+    .from(eventInvites)
+    .where(byId);
+  if (!used) {
     throw new AppError(STATUS_CODE.NOT_FOUND, "Invite not found.");
   }
-  if (invite.usedAt) {
-    throw new AppError(
-      STATUS_CODE.CONFLICT,
-      "This person already joined through the invite. Decline them from the attendee list instead.",
-    );
-  }
-  await invite.deleteOne();
+  throw new AppError(
+    STATUS_CODE.CONFLICT,
+    "This person already joined through the invite. Decline them from the attendee list instead.",
+  );
 }
 
 /**
@@ -1443,23 +1607,14 @@ export async function getRegistrationStatus(email: string, uid: string) {
     throw new AppError(STATUS_CODE.NOT_FOUND, STATUS_MESSAGE.EVENT_NOT_FOUND);
   }
 
-  const attendee = await findByEmail(email);
-  if (!attendee) {
-    throw new AppError(STATUS_CODE.UNAUTHORIZED, STATUS_MESSAGE.UNAUTHORIZED);
-  }
+  const attendee = await requireAccount(email);
 
-  const registration = await EventRegistration.findOne({
-    eventUid: uid,
-    userId: attendee._id,
-  }).select({ status: 1 });
+  const registration = await findRegistration(registrationOf(uid, attendee.id));
   if (registration) {
-    const status = statusOf(registration);
+    const { status } = registration;
     return { joined: status === "going", status, invited: false };
   }
 
-  const invited = await EventInvite.exists({
-    eventUid: uid,
-    email: attendee.email.toLowerCase(),
-  });
+  const invited = await findInvite(db, uid, attendee.email);
   return { joined: false, status: "none" as const, invited: Boolean(invited) };
 }
