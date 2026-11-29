@@ -18,7 +18,7 @@ Instead, the table below scores coverage against a fixed checklist, so a future 
 | API payments | signature check, amount limits, replay/race | 2 fixed, see below |
 | API transport | helmet, CORS allowlist, rate limiting, proxy trust | 1 fixed (`trust proxy`) |
 | Web (SPA) | XSS sinks, token storage, redirects, `VITE_` secrets, headers | no XSS sinks, headers added, CSP still open |
-| Dependencies | `npm audit --omit=dev` both apps | 7 advisories fixed, both now report 0 |
+| Dependencies | Dependabot alerts, `pnpm audit`, `npm audit`, `govulncheck` | see [Alert triage](#alert-triage-2026-11-29): `zod` 3 in the API is the one known open advisory in code that serves requests |
 
 ## Automation abuse protection (2026-11-29)
 
@@ -74,6 +74,52 @@ Still open against abuse:
 - A flood of requests can still use up request, compute and bandwidth allowances. The general limiter counts per server in memory; a Vercel firewall rate limit rule would count at the edge.
 - The daily budgets are shared, so one abuser can use up a day's invitations, reminders or password resets for everyone.
 - Problem reports, accounts and unused cover images are never deleted.
+
+## Alert triage (2026-11-29)
+
+GitHub raised these on `main`, which still holds the MongoDB code.
+Each one was checked against the PostgreSQL branch before its release.
+Alerts close on GitHub only after the code and lockfiles reach `main` and are scanned again.
+
+### Dependencies
+
+Of 74 Dependabot alerts, 45 are fixed with patch and minor updates and 29 stay open.
+
+| Still open | Alerts | Why |
+|---|---|---|
+| `zod` 3 in the API | 2 | The fix is only in `zod` 4, a major upgrade of every schema |
+| Packages bundled inside `npm` 9.9.4 | 24 | `npm` comes with `semantic-release`, a development dependency that nothing runs; overrides cannot reach bundled packages |
+| `minimatch` 9 and 10, `glob` 11 | 3 | The fix is only in a newer major, and the patterns they see come from this repository |
+
+- **`zod` exposure.**
+  A large array in a request body makes `zod` collect one error per bad item, even when the schema caps the length.
+  Only signed-in routes take arrays (events, invitations, organization profile), and a body is limited to 1 MB.
+- **Recommended next step.**
+  Remove `semantic-release` and its plugins from `apps/api`, which clears all but one of the 24 bundled `npm` alerts.
+  The one left is a `minimatch` alert that the linter's copy also matches.
+- **`apps/web/package-lock.json`** is read only by the optional local container (`apps/web/Dockerfile`).
+  CI and deploys of the web app use `pnpm-lock.yaml`.
+  Moving that container to pnpm would let the file be deleted.
+- **`apps/api/package-lock.json` is used in production**, see the [API deploy notes](../../apps/api/docs/specs/architecture.md#build-lint-test-deploy).
+- **Worker.**
+  `govulncheck` found standard library flaws in Go 1.26.5; `apps/worker/go.mod` now requires Go 1.26.11, and the scan reports none.
+
+### Code scanning
+
+32 alerts were outside the tests. None needed a code change.
+
+| Rule | Alerts | Verdict |
+|---|---|---|
+| SQL injection | 14 | Gone: the MongoDB queries are now Drizzle queries with bound parameters, and search text is escaped by `containsPattern` |
+| Type confusion (uploads) | 5 | False positive: the controller rejects any body that is not a `Buffer` before the service reads it |
+| DOM text reinterpreted as HTML | 4 | False positive: each value is an `img` `src` set through React, mostly a local `blob:` preview |
+| Cookie without `secure` | 3 | False positive: `secure` is on whenever `ORIGIN_URL` is HTTPS |
+| Cookie without `httpOnly` | 3 | False positive: the session cookie is `httpOnly`; the others are a flag the web app must read and expired legacy names |
+| Missing CSRF token | 1 | Mitigated by `SameSite=Lax` cookies and the CORS allowlist; the logout gap below stays open |
+| Insecure randomness | 1 | False positive: `Math.random` only adds a number to a public username |
+| Clear-text logging | 1 | False positive: only the port number is logged |
+
+The other 81 alerts are in test files.
 
 ## Fixed in this audit
 
@@ -283,8 +329,9 @@ Ordered by what I would do first.
    `.github/dependabot.yml` now proposes weekly GitHub Actions and npm workspace updates; review and merge those updates through the normal pull request checks.
 12. **`signin` returns faster for unknown emails** (no bcrypt compare), a timing user-enumeration signal.
     Signup's 409 and `/auth/check-email` already reveal existence, so this is low value until those are changed.
-13. **`/docs` (Swagger UI) is served in production**, and `express.json` allows 10 MB bodies.
-    Both are low; gate `/docs` behind `NODE_ENV !== "production"` and lower the body limit if no route needs more.
+13. **`/docs` (Swagger UI) is served in production.**
+    It is low; gate it behind `NODE_ENV !== "production"`.
+    The JSON body limit that was also noted here is now 1 MB.
 14. **`POST /user/report` is unauthenticated.**
     Since 2026-11-29 it is limited to 5 an hour per address and its fields have maximum lengths; reports are never deleted.
 15. **GitHub-side controls are enabled**: secret scanning and push protection are on for public organization repositories; private vulnerability reporting is on for `KarmaCircle`; default workflow token permissions are read-only; all external contributors require workflow approval.

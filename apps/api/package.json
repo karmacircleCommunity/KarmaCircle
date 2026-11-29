@@ -13,6 +13,8 @@
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
     "db:seed": "tsx scripts/seed-demo-data.ts",
+    "perf:seed": "tsx scripts/perf/seed.ts",
+    "perf:explain": "tsx scripts/perf/explain.ts",
     "test": "jest",
     "test:e2e-server": "tsx tests/e2e/server.ts",
     "type-check": "tsc --noEmit",
@@ -78,6 +80,14 @@
     "ts-jest": "^29.1.1",
     "tsx": "^4.7.0",
     "typescript": "^5.3.3"
+  },
+  "overrides": {
+    "@vercel/cli-config": {
+      "zod": "^4.6.6"
+    },
+    "@typescript-eslint/typescript-estree": {
+      "minimatch": "^9.0.7"
+    }
   },
   "lint-staged": {
     "*.ts": [

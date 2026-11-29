@@ -48,6 +48,11 @@ A chunk that cannot be downloaded is caught by `RouteErrorBoundary`, which offer
 The old `/trending` route is not registered, and the former Trending page is not in the route barrel.
 See [known-issues.md](./known-issues.md) for unreachable feature code.
 
+## Hosting rewrite
+
+[apps/web/vercel.json](../../apps/web/vercel.json) serves a file when one exists and `index.html` for every other path except `/assets/` and `/_vercel/`.
+Superseded, 2026-11-29: the rewrite used to skip any path containing a dot, so an organization handle such as `john.doe` (taken from the email address) answered 404 on a direct visit or reload.
+
 ## Build configuration
 
 - `vite.config.mjs` configures the path aliases (see [README.md](./README.md)), dev server (`port: 3000`, `host: true`, `usePolling: true` for the watcher, relevant in Docker/WSL setups), and `vite-plugin-pwa`.

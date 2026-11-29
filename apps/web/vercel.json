@@ -16,8 +16,9 @@
       },
       "continue": true
     },
+    { "handle": "filesystem" },
     {
-      "src": "/[^.]+",
+      "src": "/(?!assets/|_vercel/).*",
       "dest": "/",
       "status": 200
     }

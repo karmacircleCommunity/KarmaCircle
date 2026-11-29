@@ -31,7 +31,26 @@ This repo holds both apps that make up KarmaCircle:
 | Worker | [`apps/worker`](./apps/worker) | Go service that sends queued email and rolls up profile views |
 | Backend | [`apps/api`](./apps/api) | `karmacircle-api` - Express + TypeScript API on PostgreSQL |
 
-They're independently deployed (two separate Vercel projects) but share this repo, CI, and contribution workflow. See [CLAUDE.md](./CLAUDE.md) and [AGENTS.md](./AGENTS.md) for the fuller architecture/agentic-workflow notes, and each app's own `docs/specs/README.md` for its feature/module map.
+The web app and the API deploy to Vercel and the worker to Render; all three share this repo, CI, and contribution workflow.
+Each app's `docs/specs/README.md` maps its features and modules, and [AGENTS.md](./AGENTS.md) holds the agentic-workflow notes.
+
+## How it works
+
+```mermaid
+flowchart LR
+    web["React web app"] --> api["Express API"]
+    api --> db[("PostgreSQL")]
+    api -.->|wake| worker["Go worker"]
+    worker --> db
+    worker --> email["Email"]
+```
+
+- **No overbooking:** joining locks the event row, so two people cannot take the last place.
+- **No lost email:** the email job is saved in the same transaction as the change it reports.
+- **A queue without a broker:** the worker claims jobs with `FOR UPDATE SKIP LOCKED` and retries with backoff.
+- **Measured indexes:** the upcoming events query went from about 19 ms to under 1 ms on 100,000 events ([numbers](./docs/db-performance.md)).
+
+The decisions and their trade-offs are in [How KarmaCircle works](./docs/Architecture.md).
 
 # Tech Stack 💻
 

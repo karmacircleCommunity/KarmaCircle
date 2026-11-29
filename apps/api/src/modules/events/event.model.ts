@@ -205,13 +205,22 @@ export const events = pgTable(
     // The directory splits on `end_time` (an event stays upcoming until it
     // ends) and sorts by `start_time`; events that start together keep the order
     // they were created in, with `id` settling the rest. A host's own list
-    // matches either host column.
+    // matches either host column. The public lists have their own copy of the
+    // sort index with `end_time` in it, so they skip finished events without
+    // reading their rows, and count their totals from the index on `end_time`.
+    // Both leave drafts out, which also keeps queries that read drafts, or join
+    // from registrations, off them. Numbers: docs/db-performance.md.
     index("events_start_time_idx").on(
       table.startTime,
       table.createdAt,
       table.id,
     ),
-    index("events_end_time_idx").on(table.endTime),
+    index("events_listed_start_time_idx")
+      .on(table.startTime, table.createdAt, table.id, table.endTime)
+      .where(sql`${table.status} <> 'draft'`),
+    index("events_end_time_idx")
+      .on(table.endTime)
+      .where(sql`${table.status} <> 'draft'`),
     index("events_host_username_idx").on(
       table.hostUsername,
       table.startTime.desc(),

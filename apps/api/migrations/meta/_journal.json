@@ -36,6 +36,13 @@
       "when": 1795962515347,
       "tag": "0004_event_order",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1795972504985,
+      "tag": "0005_read_path_indexes",
+      "breakpoints": true
     }
   ]
 }

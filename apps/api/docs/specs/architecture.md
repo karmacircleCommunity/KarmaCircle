@@ -163,6 +163,10 @@ Every column a service filters or sorts by is indexed; read the `.model.ts` file
 - **Husky** (`prepare: husky install`) runs `lint-staged` (`eslint --fix` + implicitly whatever else is configured) pre-commit on staged `.ts` files; `commitlint.config.js` enforces Conventional Commits via a `commit-msg` hook, same as the frontend.
 - **Deploy**: `vercel.json` rewrites all traffic to `/api` (→ `api/index.ts`). This is the production path (see the README's "Production Release" badge pointing at a Vercel-hosted URL). `npm start` is the fallback for any non-Vercel host (a VM, a container, etc.) — nothing in the codebase assumes one deploy target over the other beyond that one `vercel.json` file.
   `vercel.json` also pins the functions to `sin1` (Singapore), next to the database ([why](../../../../docs/DatabaseHosting.md#region)).
+- **Two lockfiles are live.**
+  `vercel build` installs this app's dependencies with npm from `apps/api/package-lock.json`, the nearest lockfile, so that file decides what the deployed API runs.
+  CI, local development and the migration step of the deploy use pnpm and the root `pnpm-lock.yaml`.
+  A dependency change has to land in both, and a security override goes in both `overrides` in `apps/api/package.json` (npm) and `overrides` in `pnpm-workspace.yaml` (pnpm).
 
 ### Testing
 

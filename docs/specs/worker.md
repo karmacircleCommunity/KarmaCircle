@@ -7,8 +7,8 @@ Setup and settings are in [apps/worker/README.md](../../apps/worker/README.md).
 
 The worker, both tables and the API side are in the repository: the API queues event emails and the organization setup reminder, wakes the worker, and reads the daily view totals (see [the API's job spec](../../apps/api/docs/specs/jobs.md)).
 The worker was checked by hand against a local database on 2026-11-29, with a local stand-in for Resend.
-The API and worker have not been run together end to end.
-Nothing deploys the worker yet.
+It runs on Render against the dev database, where on 2026-11-29 a join on the dev site woke it and its jobs were processed within seconds.
+Sending through the real Resend service has not been tried.
 The hourly wake call is written ([workflow](../../.github/workflows/worker-wake.yml)); it does nothing until it is on `main` and its two secrets are set.
 
 ## Tables
