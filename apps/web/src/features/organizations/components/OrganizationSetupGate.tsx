@@ -61,7 +61,7 @@ const OrganizationSetupGate = (props: OrganizationSetupGateProps) => {
       <>
         <Navbar />
         <div className="mx-auto max-w-3xl px-9 py-24 sm:px-10 lg:px-12">
-          <p className="font-poppins text-body text-ink/60">Loading…</p>
+          <p className="font-poppins text-body text-ink/65">Loading…</p>
         </div>
         <Footer />
       </>
@@ -152,12 +152,12 @@ const Panel = ({ title, body, action, steps }: PanelProps) => (
               <div>
                 <p
                   className={`m-0 font-outfit text-body-lg font-medium ${
-                    step.done ? "text-ink/45 line-through" : "text-ink"
+                    step.done ? "text-ink/65 line-through" : "text-ink"
                   }`}
                 >
                   {step.title}
                 </p>
-                <p className="mt-1 font-outfit text-body text-ink/60">
+                <p className="mt-1 font-outfit text-body text-ink/65">
                   {step.summary}
                 </p>
               </div>

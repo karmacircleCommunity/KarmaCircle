@@ -13,7 +13,7 @@ All findings remain open.
 - **PERF-01/02:** large development icon-family modules and eager non-home routes; production main JavaScript remains oversized (see [performance-seo-audit.md](./performance-seo-audit.md) for dated measurements).
 - **PERF-03/04:** multiple global font stylesheet requests, plus public rendering gated by session verification for persisted logged-in users.
 - **PERF-05/06:** profile hero animation/runtime work and responsive raster delivery before assigning measured user impact.
-- **SEO-01/02:** directory/event-detail canonicals point at the homepage; both sitemaps list obsolete routes and disagree.
+- **SEO-01/02:** directory and event pages declare no canonical (the wrong homepage one was removed 2026-11-29); both sitemaps list obsolete routes and disagree.
 - **SEO-03/04/05:** catch-all status-200 configuration risks soft 404s, public details lack distinct metadata, and utility/token routes lack an explicit noindex policy.
 
 ## Design system drift
@@ -26,7 +26,7 @@ Read it before touching any component, and delete an entry there in the same com
 
 - **Superseded, 2026-11-02: root task orchestration had not been smoke-tested from a clean checkout.** Root scripts now map to both workspace apps and were exercised from a clean archive checkout using the pinned pnpm and a supported Node version. Build, lint, type-check, and test passed; root `dev` started both apps on isolated ports with a separate local Mongo database. The standard frontend port was already occupied by the user's running app during that check, so no default-port startup claim is made from the isolated run. `.claude/launch.json`'s `karmacircle-dev` config intentionally starts only the frontend.
 - **`docs/DockerSetup.md` lists backend env vars for what is actually a frontend-only `docker-compose.dev.yaml`.** The guide's "Step 3 - Add env variables" lists `MONGO_URI`, `RAZORPAY_KEY_ID`, `KEY_ID`, `KEY_SECRET` — none of which the frontend container reads (it only needs `VITE_API_URL`/`VITE_RAZORPAY_KEY_ID`, per `apps/web/.env.example`). Predates the monorepo migration; likely copy-pasted from backend docs at some point. Fix: rewrite that section to match what `apps/web`'s own `.env.example` actually documents.
-- **`QueryClientProvider` (`@tanstack/react-query`) wraps the whole app but nothing uses it.** All data fetching goes through SWR or raw `axios`. Either start using it deliberately or remove the wrapper/dependency to reduce confusion for future contributors.
+- ~~`QueryClientProvider` wraps the whole app but nothing uses it.~~ Removed 2026-11-29. The `@tanstack/react-query`, `@mui/x-date-pickers` and `dayjs` adapter packages are no longer imported by `App.tsx`; `@tanstack/react-query` and `@mui/x-date-pickers` are still listed in `package.json`.
 
 ## Local dev database can accumulate test-generated organizations
 
@@ -138,9 +138,15 @@ Found in a browser review at 320, 375, 768, 1440 and 2560px, signed in as an org
 Fixed the same day: the tablet toolbar cut-off, the false "not found" on a failed event load, both navbar menus, one-line event titles, faint grey text on the three pages, the phone filter stacking, bare loading and error states, two time styles and the see-through join bar.
 Still open:
 
-- **Smaller:** small tap targets (avatar 30px, "All events" 23px, host name on cards 15px, footer links 16px); the footer email field has no label; the event page tab title is generic; the landing page and events list have no `<main>`; the landing open-source card sits closer to the screen edge than other sections at 320px; hero wording differs between phone and desktop.
+- **Smaller:** small tap targets (avatar 30px, "All events" 23px, host name on cards 15px, footer links 16px); the event page tab title is generic; the landing open-source card sits closer to the screen edge than other sections at 320px; hero wording differs between phone and desktop.
 - **`OrganizationProfile.tsx` shows "not found" for any load failure**, the pattern the event page had (seen in code, not reproduced).
-- **Other screens still use faint text** (`text-ink/55` and below): the contrast floor in `design-system/02-color.md` was applied only to the landing page, the events list, the event page, the navbar and the footer.
+- ~~Other screens still use faint text.~~ Text and placeholders were raised to `text-ink/65` across the app on 2026-11-29 (from the code, not checked in a browser). Icons and disabled controls stay fainter.
+
+## Code splitting and accessibility pass (2026-11-29)
+
+- **Checked in a browser 2026-11-29** at desktop width and the narrowest window (500 px), signed out and as a demo organization. Not checked on a real phone. Lighthouse results are in the README.
+- **`text-caption` is 10px** and is still used for real text.
+- **Mobile LCP is slow on the events (about 5 s) and event pages (about 6 s)** in local Lighthouse runs; see [performance-seo-audit.md](./performance-seo-audit.md#local-lighthouse-results-2026-11-29).
 
 ## Events directory - endless scroll trade-offs (2026-11-27)
 
@@ -196,7 +202,7 @@ Each feature folder now has a `SPEC.md` colocated inside it (e.g. [`apps/web/src
 - **`Donate.tsx`'s `loadScript` `useEffect` has no dependency array** — it re-injects the Razorpay checkout `<script>` tag into `document.body` on every render, not just on mount. Its login gate previously redirected to `/user/login`, a route that doesn't exist; that now correctly points at `/auth/signin`, and the gate reads Redux rather than an `isLoggedIn` cookie the API no longer sets. See [donate-shop-trending/SPEC.md](../../apps/web/src/features/donate-shop-trending/SPEC.md#pagesdonatetsx--broken-imports-not-routed-would-fail-to-build-if-reached).
 - **`AuthButton.tsx`** (already-unused, see above) **also navigates to `/auth/login`, a route that doesn't exist** (should be `/auth/signin`) — latent since the component isn't rendered anywhere today. See [authentication/SPEC.md](../../apps/web/src/features/authentication/SPEC.md#componentsauthbuttontsx--unused).
 - **`onboarding-profile/pages/UserProfile.tsx` (already unrouted, see above) mixes hardcoded placeholder text directly with real fetched data** (Lorem Ipsum and a hardcoded "Kolkata, West Bengal, India" address are concatenated onto, not replaced by, the real `about`/city/state/country fields) and **hardcodes `(He/Him)` as the pronoun line for every profile** — this prototype is not usable as a public profile page; routing it would require a product decision and further work. Its owner check now reads Redux identity; see [onboarding-profile/SPEC.md](../../apps/web/src/features/onboarding-profile/SPEC.md#pagesuserprofiletsx--not-routed-work-in-progress).
-- No app-wide React error boundary exists anywhere in the app — an uncaught render error (the `Dashboard.tsx`/`ProfileCompletion` crash that used to be the standing example is gone — that modal is no longer mounted) produces a blank white screen, not a fallback UI. See [error-handling/SPEC.md](../../apps/web/src/features/error-handling/SPEC.md#app-wide-error-conventions-this-feature-sits-next-to-not-owned-by-it-but-relevant-to-anyone-debugging-an-error-report).
+- ~~No app-wide React error boundary.~~ Routes are wrapped in `RouteErrorBoundary` since 2026-11-29; see [error-handling.md](./error-handling.md).
 - **Superseded, 2026-11-02: Google Places autocomplete note.** The old note described a Google Places integration and `VITE_GOOGLE_MAPS_API_KEY`; that implementation does not exist.
   Current code uses optional Geoapify autocomplete in `apps/web/src/features/onboarding-profile/utils/geoapify.ts`, enabled by `VITE_GEOAPIFY_API_KEY`.
   Without a key, address input remains plain text.

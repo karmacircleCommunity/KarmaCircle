@@ -145,12 +145,13 @@ const ResetPassword = () => {
               }}
             >
               <div className="relative flex w-full flex-col">
-                <label className="mb-1.5 font-outfit text-body font-medium text-gray-800">
+                <label htmlFor="auth-new-password" className="mb-1.5 font-outfit text-body font-medium text-gray-800">
                   New password
                   <RequiredMark />
                 </label>
                 <div className="relative">
                   <input
+                    id="auth-new-password"
                     type={showPassword ? "text" : "password"}
                     name="new-password"
                     autoComplete="new-password"
@@ -206,11 +207,12 @@ const ResetPassword = () => {
               </div>
 
               <div className="relative flex w-full flex-col">
-                <label className="mb-1.5 font-outfit text-body font-medium text-gray-800">
+                <label htmlFor="auth-confirm-new-password" className="mb-1.5 font-outfit text-body font-medium text-gray-800">
                   Confirm new password
                   <RequiredMark />
                 </label>
                 <input
+                  id="auth-confirm-new-password"
                   type={showPassword ? "text" : "password"}
                   name="confirm-new-password"
                   autoComplete="new-password"

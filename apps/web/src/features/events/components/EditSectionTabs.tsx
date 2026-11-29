@@ -80,7 +80,7 @@ const EditSectionTabs = <K extends string>({
             className={`-mb-px inline-flex min-h-11 shrink-0 items-center gap-2 border-b-2 px-3.5 font-outfit text-body font-medium whitespace-nowrap transition-colors outline-none focus-visible:rounded-t-lg focus-visible:ring-2 focus-visible:ring-brand/25 ${
               selected
                 ? "border-brand text-brand-secondary"
-                : "border-transparent text-ink/60 hover:text-brand-secondary"
+                : "border-transparent text-ink/65 hover:text-brand-secondary"
             }`}
           >
             <span

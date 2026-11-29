@@ -91,9 +91,9 @@ const EventFacts = ({ event, detail }: EventFactsProps) => {
           <dd className="m-0 mt-1.5 font-outfit text-xl font-semibold tracking-tight text-brand-secondary">
             {value}
           </dd>
-          <p className="mt-1 font-poppins text-caption leading-5 text-ink/65">
+          <dd className="m-0 mt-1 font-poppins text-caption leading-5 text-ink/65">
             {note}
-          </p>
+          </dd>
         </div>
       ))}
     </dl>

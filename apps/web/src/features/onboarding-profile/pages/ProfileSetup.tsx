@@ -72,7 +72,7 @@ const ProfileSetup = () => {
         data-cy="profile-setup-exit"
         title="Close profile setup"
         aria-label="Close profile setup"
-        className="-mr-1.5 inline-flex cursor-pointer items-center justify-center rounded-full border-none bg-transparent p-1.5 text-ink/40 transition-colors hover:bg-ink/5 hover:text-ink/70 disabled:cursor-not-allowed"
+        className="-mr-1.5 inline-flex cursor-pointer items-center justify-center rounded-full border-none bg-transparent p-1.5 text-ink/65 transition-colors hover:bg-ink/5 hover:text-ink/70 disabled:cursor-not-allowed"
       >
         <FiX aria-hidden className="size-5" />
       </button>
@@ -176,7 +176,7 @@ const ProfileSetup = () => {
               type="button"
               onClick={back}
               data-cy="profile-setup-back"
-              className="inline-flex cursor-pointer items-center justify-center gap-1.5 border-none bg-transparent p-0 font-outfit text-body font-medium text-ink/60 transition-colors hover:text-ink sm:justify-start"
+              className="inline-flex cursor-pointer items-center justify-center gap-1.5 border-none bg-transparent p-0 font-outfit text-body font-medium text-ink/65 transition-colors hover:text-ink sm:justify-start"
             >
               <FiArrowLeft aria-hidden className="hidden sm:inline" />
               Back

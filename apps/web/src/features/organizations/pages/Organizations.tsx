@@ -159,170 +159,172 @@ const Organizations = () => {
     <>
       <ComponentHelmet type="Organizations" />
       <Navbar />
+      <main>
+        <div className="mx-auto max-w-6xl px-9 pt-10 pb-6 sm:px-10 lg:px-12 lg:pt-14">
+          <h1 className="font-outfit text-[2rem] leading-tight font-semibold tracking-tight text-brand-secondary sm:text-4xl">
+            Organizations on <span className="text-brand">KarmaCircle</span>
+          </h1>
+          <p className="mt-3 max-w-xl font-poppins text-body leading-6 text-ink/70 sm:text-body-lg sm:leading-7">
+            Clubs, trusts and collectives running drives in the open. Find one
+            by cause, by city, or by name.
+          </p>
 
-      <div className="mx-auto max-w-6xl px-9 pt-10 pb-6 sm:px-10 lg:px-12 lg:pt-14">
-        <h1 className="font-outfit text-[2rem] leading-tight font-semibold tracking-tight text-brand-secondary sm:text-4xl">
-          Organizations on <span className="text-brand">KarmaCircle</span>
-        </h1>
-        <p className="mt-3 max-w-xl font-poppins text-body leading-6 text-ink/70 sm:text-body-lg sm:leading-7">
-          Clubs, trusts and collectives running drives in the open. Find one by
-          cause, by city, or by name.
-        </p>
-
-        <DirectoryToolbar
-          query={query}
-          onQueryChange={setQuery}
-          searchPlaceholder="Search by name, cause or city"
-          searchLabel="Search organizations"
-          filters={
-            <FilterDropdown
-              label="Filter by cause"
-              options={domainFilters}
-              active={domain}
-              onSelect={setDomain}
-            />
-          }
-          suggestions={{
-            id: "organizations-search",
-            options: suggestionOptions,
-            onPick: handleSuggestionPick,
-            noun: "organizations",
-          }}
-          action={
-            <button
-              ref={dashboardButtonRef}
-              type="button"
-              onClick={() => navigate("/dashboard")}
-              className="group flex h-12 shrink-0 cursor-pointer items-center justify-center gap-2 rounded-full border-none bg-brand px-6 font-poppins text-body font-medium whitespace-nowrap text-white shadow-[0_8px_24px_-14px_var(--color-brand)] transition-[background-color,box-shadow] duration-300 ease-out hover:bg-brand-hover hover:shadow-[0_16px_34px_-12px_var(--color-brand)]"
-            >
-              Your dashboard
-              <PiCaretRightBold
-                aria-hidden="true"
-                className="size-4 transition-transform duration-300 ease-out motion-safe:group-hover:translate-x-1"
+          <DirectoryToolbar
+            query={query}
+            onQueryChange={setQuery}
+            searchPlaceholder="Search by name, cause or city"
+            searchLabel="Search organizations"
+            filters={
+              <FilterDropdown
+                label="Filter by cause"
+                options={domainFilters}
+                active={domain}
+                onSelect={setDomain}
               />
-            </button>
-          }
-        />
-      </div>
+            }
+            suggestions={{
+              id: "organizations-search",
+              options: suggestionOptions,
+              onPick: handleSuggestionPick,
+              noun: "organizations",
+            }}
+            action={
+              <button
+                ref={dashboardButtonRef}
+                type="button"
+                onClick={() => navigate("/dashboard")}
+                className="group flex h-12 shrink-0 cursor-pointer items-center justify-center gap-2 rounded-full border-none bg-brand px-6 font-poppins text-body font-medium whitespace-nowrap text-white shadow-[0_8px_24px_-14px_var(--color-brand)] transition-[background-color,box-shadow] duration-300 ease-out hover:bg-brand-hover hover:shadow-[0_16px_34px_-12px_var(--color-brand)]"
+              >
+                Your dashboard
+                <PiCaretRightBold
+                  aria-hidden="true"
+                  className="size-4 transition-transform duration-300 ease-out motion-safe:group-hover:translate-x-1"
+                />
+              </button>
+            }
+          />
+        </div>
 
-      <div className="mx-auto max-w-6xl px-9 pb-20 sm:px-10 lg:px-12">
-        {loadFailed ? (
-          <div
-            role="alert"
-            className="rounded-2xl border border-error/25 bg-error/5 px-8 py-12"
-          >
-            <h2 className="font-outfit text-xl font-semibold tracking-tight text-brand-secondary">
-              Could not load organizations
-            </h2>
-            <p className="mt-2 font-poppins text-body leading-6 text-ink/70">
-              Please try again.
-            </p>
-            <button
-              type="button"
-              onClick={() => void mutate()}
-              className="mt-6 cursor-pointer rounded-full border border-brand/35 bg-transparent px-6 py-2.5 font-poppins text-body font-medium text-brand transition-colors duration-200 hover:bg-brand/8 hover:text-brand-hover motion-safe:active:scale-97"
+        <div className="mx-auto max-w-6xl px-9 pb-20 sm:px-10 lg:px-12">
+          {loadFailed ? (
+            <div
+              role="alert"
+              className="rounded-2xl border border-error/25 bg-error/5 px-8 py-12"
             >
-              Try again
-            </button>
-          </div>
-        ) : isLoading && loadedPages === 0 ? (
-          // The true first load, before any page has ever arrived — a
-          // skeleton grid rather than either a bare spinner or, worse, the
-          // empty state (results.length is legitimately 0 while nothing has
-          // loaded yet, and rendering "No organizations here yet" for a
-          // fraction of a second on every visit is its own separate bug,
-          // fixed here alongside the skeleton).
-          <SkeletonRegion
-            label="Loading organizations"
-            className="grid grid-cols-1 gap-6 sm:grid-cols-2 xl:grid-cols-3"
-          >
-            {Array.from({ length: 6 }, (_, index) => (
-              <OrganizationCardSkeleton key={index} />
-            ))}
-          </SkeletonRegion>
-        ) : results.length === 0 ? (
-          <div className="rounded-2xl border border-dashed border-brand-secondary/15 bg-white/60 px-8 py-16 text-center">
-            <h2 className="font-outfit text-xl font-semibold tracking-tight text-brand-secondary">
-              {query || domain !== ALL
-                ? "Nothing matches that yet"
-                : "No organizations here yet"}
-            </h2>
-            <p className="mx-auto mt-2 max-w-sm font-poppins text-body leading-6 text-ink/65">
-              {query || domain !== ALL
-                ? "Try a broader search, or clear the cause filter to see every organization in the circle."
-                : "An organization appears here once it has finished setting up its profile."}
-            </p>
-            <button
-              type="button"
-              onClick={() => {
-                setQuery("");
-                setDomain(ALL);
-              }}
-              className="mt-6 cursor-pointer rounded-full border border-brand/35 bg-transparent px-6 py-2.5 font-poppins text-body font-medium text-brand transition-colors duration-200 hover:bg-brand/8 motion-safe:active:scale-97"
+              <h2 className="font-outfit text-xl font-semibold tracking-tight text-brand-secondary">
+                Could not load organizations
+              </h2>
+              <p className="mt-2 font-poppins text-body leading-6 text-ink/70">
+                Please try again.
+              </p>
+              <button
+                type="button"
+                onClick={() => void mutate()}
+                className="mt-6 cursor-pointer rounded-full border border-brand/35 bg-transparent px-6 py-2.5 font-poppins text-body font-medium text-brand transition-colors duration-200 hover:bg-brand/8 hover:text-brand-hover motion-safe:active:scale-97"
+              >
+                Try again
+              </button>
+            </div>
+          ) : isLoading && loadedPages === 0 ? (
+            // The true first load, before any page has ever arrived — a
+            // skeleton grid rather than either a bare spinner or, worse, the
+            // empty state (results.length is legitimately 0 while nothing has
+            // loaded yet, and rendering "No organizations here yet" for a
+            // fraction of a second on every visit is its own separate bug,
+            // fixed here alongside the skeleton).
+            <SkeletonRegion
+              label="Loading organizations"
+              className="grid grid-cols-1 gap-6 sm:grid-cols-2 xl:grid-cols-3"
             >
-              Reset filters
-            </button>
-          </div>
-        ) : (
-          // Dims (and, briefly, ignores pointer events on) the previous
-          // page's cards while a filter/search change is revalidating —
-          // `keepPreviousData` is what makes there be a previous page to
-          // dim at all — so the swap to the new set reads as a soft
-          // crossfade instead of an instant pop, without hand-rolling a
-          // prev/next animation state machine for it.
-          <div
-            ref={gridRef}
-            className={`transition-opacity duration-300 ease-out ${
-              isLoading ? "pointer-events-none opacity-50" : "opacity-100"
-            }`}
-          >
-            {featured.length > 0 && (
-              <div className="mb-10">
-                {/* No "Featured organizations" heading here (removed
+              {Array.from({ length: 6 }, (_, index) => (
+                <OrganizationCardSkeleton key={index} />
+              ))}
+            </SkeletonRegion>
+          ) : results.length === 0 ? (
+            <div className="rounded-2xl border border-dashed border-brand-secondary/15 bg-white/60 px-8 py-16 text-center">
+              <h2 className="font-outfit text-xl font-semibold tracking-tight text-brand-secondary">
+                {query || domain !== ALL
+                  ? "Nothing matches that yet"
+                  : "No organizations here yet"}
+              </h2>
+              <p className="mx-auto mt-2 max-w-sm font-poppins text-body leading-6 text-ink/65">
+                {query || domain !== ALL
+                  ? "Try a broader search, or clear the cause filter to see every organization in the circle."
+                  : "An organization appears here once it has finished setting up its profile."}
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  setQuery("");
+                  setDomain(ALL);
+                }}
+                className="mt-6 cursor-pointer rounded-full border border-brand/35 bg-transparent px-6 py-2.5 font-poppins text-body font-medium text-brand transition-colors duration-200 hover:bg-brand/8 motion-safe:active:scale-97"
+              >
+                Reset filters
+              </button>
+            </div>
+          ) : (
+            // Dims (and, briefly, ignores pointer events on) the previous
+            // page's cards while a filter/search change is revalidating —
+            // `keepPreviousData` is what makes there be a previous page to
+            // dim at all — so the swap to the new set reads as a soft
+            // crossfade instead of an instant pop, without hand-rolling a
+            // prev/next animation state machine for it.
+            <div
+              ref={gridRef}
+              className={`transition-opacity duration-300 ease-out ${
+                isLoading ? "pointer-events-none opacity-50" : "opacity-100"
+              }`}
+            >
+              {featured.length > 0 && (
+                <div className="mb-10">
+                  {/* No "Featured organizations" heading here (removed
                     September 2026) — each card already carries its own
                     "Featured" pill (`OrganizationCard`'s `featured` prop),
                     so the section label above the grid was saying the same
                     thing twice. */}
-                <div className="grid grid-cols-1 gap-6 sm:grid-cols-2">
-                  {featured.map((organization) => (
-                    <OrganizationCard
-                      organization={organization}
-                      featured
-                      key={organization._id}
-                    />
-                  ))}
+                  <div className="grid grid-cols-1 gap-6 sm:grid-cols-2">
+                    {featured.map((organization) => (
+                      <OrganizationCard
+                        organization={organization}
+                        featured
+                        key={organization._id}
+                      />
+                    ))}
+                  </div>
                 </div>
+              )}
+
+              <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 xl:grid-cols-3">
+                {rest.map((organization) => (
+                  <OrganizationCard
+                    organization={organization}
+                    key={organization._id}
+                  />
+                ))}
+                {isLoadingMore &&
+                  Array.from(
+                    { length: Math.min(remaining, COLUMNS_MAX) },
+                    (_, index) => (
+                      <OrganizationCardSkeleton key={`pending-${index}`} />
+                    ),
+                  )}
               </div>
-            )}
-
-            <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 xl:grid-cols-3">
-              {rest.map((organization) => (
-                <OrganizationCard
-                  organization={organization}
-                  key={organization._id}
-                />
-              ))}
-              {isLoadingMore &&
-                Array.from(
-                  { length: Math.min(remaining, COLUMNS_MAX) },
-                  (_, index) => (
-                    <OrganizationCardSkeleton key={`pending-${index}`} />
-                  ),
-                )}
             </div>
-          </div>
-        )}
-        {results.length > 0 && (
-          <InfiniteScroll
-            {...scroll}
-            itemsName="organizations"
-            endMessage={
-              loadedPages > 1 ? `That's all ${total} organizations.` : undefined
-            }
-          />
-        )}
-      </div>
-
+          )}
+          {results.length > 0 && (
+            <InfiniteScroll
+              {...scroll}
+              itemsName="organizations"
+              endMessage={
+                loadedPages > 1
+                  ? `That's all ${total} organizations.`
+                  : undefined
+              }
+            />
+          )}
+        </div>
+      </main>
       <Footer />
     </>
   );

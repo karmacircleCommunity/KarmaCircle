@@ -141,7 +141,7 @@ const FilterDialog = ({ id, groups, onClose }: FilterDialogProps) => {
           onClick={() =>
             setDraft(draftOf(groups, (group) => group.defaultValue))
           }
-          className="min-h-11 shrink-0 cursor-pointer border-none bg-transparent p-0 font-poppins text-body font-medium text-brand underline-offset-4 hover:text-brand-hover hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand aria-disabled:cursor-default aria-disabled:text-ink/40 aria-disabled:no-underline"
+          className="min-h-11 shrink-0 cursor-pointer border-none bg-transparent p-0 font-poppins text-body font-medium text-brand underline-offset-4 hover:text-brand-hover hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand aria-disabled:cursor-default aria-disabled:text-ink/65 aria-disabled:no-underline"
         >
           Clear all
         </button>

@@ -54,6 +54,19 @@ New contributors can start by browsing [open issues](https://github.com/karmacir
 KarmaCircle uses conventional commit messages and pull request titles.
 The contribution guide explains how to claim issues, set up the project, run checks, and prepare a pull request.
 
+## Web performance
+
+Lighthouse 12.8.2, median of three runs against a local production build with a local API and demo data (2026-11-29).
+A deployed site will measure differently.
+
+| Page | Performance (mobile / desktop) | Accessibility | Best practices | SEO | LCP (mobile / desktop) |
+| --- | --- | --- | --- | --- | --- |
+| Home | 87 / 99 | 100 | 96 | 100 | 3.5 s / 0.9 s |
+| Events | 77 / 94 | 100 | 96 | 100 | 5.1 s / 1.6 s |
+| Event page | 73 / 92 | 100 | 96 | 100 | 6.1 s / 1.8 s |
+
+Best practices loses points locally because the Vercel analytics scripts answer 404 outside Vercel.
+
 ## Using AI on this project
 
 AI coding tools can help explain the codebase, plan changes, write code and documentation, and identify gaps.

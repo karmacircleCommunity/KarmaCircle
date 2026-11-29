@@ -491,7 +491,7 @@ Now one page holds both, and `/organization/events` redirects to the Hosting vie
 
 ### Attending
 
-It has three lists, **Upcoming**, **Past** and **Invited**, each paged in batches of 100 (`utils/myEvents.ts`).
+It has three lists, **Upcoming**, **Past** and **Invited**, each paged in batches of 20 (`PAGE_SIZE` in `AttendingEvents.tsx`).
 Upcoming and Past read the account's registrations from authenticated `GET /events/mine?period=upcoming|past`, so they page and sort independently; Upcoming includes events running now.
 Invited reads `GET /events/invitations`: published events that have not started, that the account's email is invited to and holds no registration for.
 Rows show the event, organizer, date, location or online platform, "Happening now" while it runs, and a status pill (`myEventStatusLabel`): "Cancelled", "Invited", "Requested", "Waitlisted", "Not approved", "You're going", or "You joined" once the event has ended.

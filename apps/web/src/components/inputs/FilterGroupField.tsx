@@ -58,7 +58,7 @@ const FilterGroupField = ({
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             // 16px on a phone, so iOS does not zoom the page on focus.
-            className="min-w-0 flex-1 border-none bg-transparent font-poppins text-base text-ink outline-none placeholder:text-ink/60 sm:text-sm"
+            className="min-w-0 flex-1 border-none bg-transparent font-poppins text-base text-ink outline-none placeholder:text-ink/65 sm:text-sm"
           />
         </div>
       )}

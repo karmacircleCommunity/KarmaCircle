@@ -13,6 +13,8 @@ export default defineConfig({
     VitePWA({
       registerType: "autoUpdate",
       selfDestroying: true,
+      // The removal script must not hold up the first paint.
+      injectRegister: "script-defer",
       manifest: {
         short_name: "KarmaCircle",
         name: "KarmaCircle",

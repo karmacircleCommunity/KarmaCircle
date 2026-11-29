@@ -1,8 +1,11 @@
-import { lazy, useEffect } from "react";
+import { useEffect } from "react";
 import type { JSX } from "react";
 import { Navigate } from "react-router-dom";
 import Home from "@features/landing-home/pages/Home";
 import {
+  Auth,
+  ForgotPassword,
+  ResetPassword,
   DetailedEvent,
   Organizations,
   OrganizationProfile,
@@ -26,14 +29,6 @@ import { hostingPath } from "@features/events/utils/myEvents";
 // these two paths they arrived on. Both are kept (rather than collapsing
 // to one canonical route) so existing links/bookmarks to either still
 // work.
-const Auth = lazy(() => import("@features/authentication/pages/Auth"));
-const ForgotPassword = lazy(
-  () => import("@features/authentication/pages/ForgotPassword"),
-);
-const ResetPassword = lazy(
-  () => import("@features/authentication/pages/ResetPassword"),
-);
-
 const ProtectedAuth = DonotRenderWhenLoggedIn(Auth);
 const ProtectedForgotPassword = DonotRenderWhenLoggedIn(ForgotPassword);
 const ProtectedResetPassword = DonotRenderWhenLoggedIn(ResetPassword);
@@ -41,6 +36,8 @@ const ProtectedResetPassword = DonotRenderWhenLoggedIn(ResetPassword);
 export interface RouteConfigEntry {
   path: string;
   element: JSX.Element;
+  /** The tab title, for a page that does not set its own. */
+  title?: string;
 }
 
 // The design system used to live here as an in-app page
@@ -96,6 +93,7 @@ const routesConfig: RouteConfigEntry[] = [
   },
   {
     path: "/organization/events/new",
+    title: "Create event",
     element: (
       <RequireSignIn>
         <CreateEvents />
@@ -104,6 +102,7 @@ const routesConfig: RouteConfigEntry[] = [
   },
   {
     path: "/organization/events/:eventId/edit",
+    title: "Edit event",
     element: (
       <RequireSignIn>
         <EditEvent />
@@ -112,6 +111,7 @@ const routesConfig: RouteConfigEntry[] = [
   },
   {
     path: "/organization/events/:eventId/attendees",
+    title: "Attendees",
     element: (
       <RequireSignIn>
         <EventAttendees />
@@ -120,14 +120,19 @@ const routesConfig: RouteConfigEntry[] = [
   },
   {
     path: "/events/mine",
+    title: "My events",
     element: (
       <RequireSignIn>
         <MyEvents />
       </RequireSignIn>
     ),
   },
-  { path: "/organization/:userName", element: <OrganizationProfile /> },
-  { path: "/dashboard", element: <Dashboard /> },
+  {
+    path: "/organization/:userName",
+    title: "Organization",
+    element: <OrganizationProfile />,
+  },
+  { path: "/dashboard", title: "Dashboard", element: <Dashboard /> },
   { path: "/events", element: <Events /> },
   // The event a visitor opens from a directory card. `:eventId` is a real
   // event's `uid` - see features/events/pages/DetailedEvent.tsx.

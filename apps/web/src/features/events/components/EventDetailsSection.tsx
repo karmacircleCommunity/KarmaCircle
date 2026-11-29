@@ -393,7 +393,7 @@ const EventDetailsSection = ({
                       type="button"
                       onClick={() => removeAgendaRow(index)}
                       aria-label={`Remove row ${index + 1}`}
-                      className="inline-flex size-12 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-brand-secondary/15 bg-white text-ink/60 transition hover:border-error/40 hover:text-error"
+                      className="inline-flex size-12 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-brand-secondary/15 bg-white text-ink/65 transition hover:border-error/40 hover:text-error"
                     >
                       <FiTrash2 aria-hidden="true" />
                     </button>

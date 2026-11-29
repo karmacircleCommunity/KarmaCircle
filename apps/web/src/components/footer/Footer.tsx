@@ -139,6 +139,7 @@ const Footer = () => {
         >
           <input
             type="email"
+            aria-label="Email address"
             required
             value={email}
             onChange={(event) => setEmail(event.target.value)}

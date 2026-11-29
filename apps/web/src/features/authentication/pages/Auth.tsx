@@ -241,11 +241,15 @@ const Auth = () => {
             </div>
 
             <div className="relative flex w-full flex-col">
-              <label className="mb-1.5 font-outfit text-body font-medium text-gray-800">
+              <label
+                htmlFor="auth-email"
+                className="mb-1.5 font-outfit text-body font-medium text-gray-800"
+              >
                 Email
                 <RequiredMark />
               </label>
               <input
+                id="auth-email"
                 type="email"
                 name="email"
                 autoComplete="email"
@@ -311,10 +315,14 @@ const Auth = () => {
             }}
           >
             <div className="relative flex w-full flex-col">
-              <label className="mb-1.5 font-outfit text-body font-medium text-gray-800">
+              <label
+                htmlFor="auth-email"
+                className="mb-1.5 font-outfit text-body font-medium text-gray-800"
+              >
                 Email
               </label>
               <input
+                id="auth-email"
                 type="email"
                 name="email"
                 autoComplete="username"
@@ -326,7 +334,10 @@ const Auth = () => {
 
             <div className="relative flex w-full flex-col">
               <div className="mb-1.5 flex items-baseline justify-between">
-                <label className="font-outfit text-body font-medium text-gray-800">
+                <label
+                  htmlFor="auth-password"
+                  className="font-outfit text-body font-medium text-gray-800"
+                >
                   Password
                   <RequiredMark />
                 </label>
@@ -340,6 +351,7 @@ const Auth = () => {
               </div>
               <div className="relative">
                 <input
+                  id="auth-password"
                   type={showPassword ? "text" : "password"}
                   name="password"
                   autoComplete="current-password"
@@ -410,10 +422,14 @@ const Auth = () => {
             }}
           >
             <div className="relative flex w-full flex-col">
-              <label className="mb-1.5 font-outfit text-body font-medium text-gray-800">
+              <label
+                htmlFor="auth-email"
+                className="mb-1.5 font-outfit text-body font-medium text-gray-800"
+              >
                 Email
               </label>
               <input
+                id="auth-email"
                 type="email"
                 name="email"
                 autoComplete="email"
@@ -425,11 +441,15 @@ const Auth = () => {
 
             <div className="flex flex-col gap-4">
               <div className="relative flex w-full flex-col">
-                <label className="mb-1.5 font-outfit text-body font-medium text-gray-800">
+                <label
+                  htmlFor="auth-name"
+                  className="mb-1.5 font-outfit text-body font-medium text-gray-800"
+                >
                   {isIndividual ? "Full name" : "Organization name"}
                   <RequiredMark />
                 </label>
                 <input
+                  id="auth-name"
                   type="text"
                   name="name"
                   // Explicit, field-specific autocomplete tokens (not "off",
@@ -466,12 +486,16 @@ const Auth = () => {
               </div>
 
               <div className="relative flex w-full flex-col">
-                <label className="mb-1.5 font-outfit text-body font-medium text-gray-800">
+                <label
+                  htmlFor="auth-new-password"
+                  className="mb-1.5 font-outfit text-body font-medium text-gray-800"
+                >
                   Password
                   <RequiredMark />
                 </label>
                 <div className="relative">
                   <input
+                    id="auth-new-password"
                     type={showPassword ? "text" : "password"}
                     name="new-password"
                     autoComplete="new-password"

@@ -81,7 +81,7 @@ const OrganizationProfileLoading = () => (
   <>
     <Navbar />
     <div className="mx-auto max-w-6xl px-9 py-24 sm:px-10 lg:px-12">
-      <p className="font-poppins text-body text-ink/55">Loading profile…</p>
+      <p className="font-poppins text-body text-ink/65">Loading profile…</p>
     </div>
     <Footer />
   </>
@@ -256,7 +256,7 @@ const OrganizationProfileView = ({
         <header className="mx-auto max-w-6xl px-9 pt-8 sm:px-10 lg:px-12 lg:pt-12">
           <Link
             to="/organizations"
-            className="inline-flex items-center gap-2 font-poppins text-body text-ink/60 no-underline transition-colors duration-200 hover:text-brand"
+            className="inline-flex items-center gap-2 font-poppins text-body text-ink/65 no-underline transition-colors duration-200 hover:text-brand"
           >
             <FiArrowLeft aria-hidden="true" className="size-4" />
             All organizations
@@ -353,7 +353,7 @@ const OrganizationProfileView = ({
 
                   <ul
                     data-reveal
-                    className="mt-5 flex list-none flex-wrap gap-x-5 gap-y-2 p-0 font-poppins text-body text-ink/60"
+                    className="mt-5 flex list-none flex-wrap gap-x-5 gap-y-2 p-0 font-poppins text-body text-ink/65"
                   >
                     {metaChips.map(({ icon: Icon, label }) => (
                       <li
@@ -462,7 +462,7 @@ const OrganizationProfileView = ({
               >
                 {organization.stats.map((stat) => (
                   <div key={stat.label} className="bg-white px-5 py-4">
-                    <dt className="font-poppins text-caption tracking-wide text-ink/50 uppercase">
+                    <dt className="font-poppins text-caption tracking-wide text-ink/65 uppercase">
                       {stat.label}
                     </dt>
                     <dd className="m-0 mt-1 font-outfit text-2xl font-semibold tracking-tight text-brand-secondary">
@@ -575,11 +575,11 @@ const OrganizationProfileView = ({
                         <div className="mt-3 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
                           <p className="font-outfit text-body-lg font-semibold text-brand-secondary">
                             {drive.raised}
-                            <span className="ml-1.5 font-poppins text-caption font-normal text-ink/50">
+                            <span className="ml-1.5 font-poppins text-caption font-normal text-ink/65">
                               of {drive.goal}
                             </span>
                           </p>
-                          <p className="font-poppins text-caption text-ink/55">
+                          <p className="font-poppins text-caption text-ink/65">
                             {drive.supporters} supporters • {drive.daysLeft}{" "}
                             days left
                           </p>
@@ -731,7 +731,7 @@ const OrganizationProfileView = ({
                         className="mt-0.5 size-4 shrink-0 text-brand"
                       />
                       <div>
-                        <dt className="font-poppins text-caption tracking-wide text-ink/45 uppercase">
+                        <dt className="font-poppins text-caption tracking-wide text-ink/65 uppercase">
                           Address
                         </dt>
                         <dd className="m-0 mt-1 font-poppins text-body leading-6 text-ink/75">
@@ -748,7 +748,7 @@ const OrganizationProfileView = ({
                         className="mt-0.5 size-4 shrink-0 text-brand"
                       />
                       <div className="min-w-0">
-                        <dt className="font-poppins text-caption tracking-wide text-ink/45 uppercase">
+                        <dt className="font-poppins text-caption tracking-wide text-ink/65 uppercase">
                           Email
                         </dt>
                         <dd className="m-0 mt-1 font-poppins text-body break-all text-ink/75">
@@ -769,7 +769,7 @@ const OrganizationProfileView = ({
                       className="mt-0.5 size-4 shrink-0 text-brand"
                     />
                     <div>
-                      <dt className="font-poppins text-caption tracking-wide text-ink/45 uppercase">
+                      <dt className="font-poppins text-caption tracking-wide text-ink/65 uppercase">
                         Community
                       </dt>
                       <dd className="m-0 mt-1 font-poppins text-body text-ink/75">

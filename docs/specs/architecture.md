@@ -7,12 +7,13 @@ It mounts `<App />` inside, from outermost to innermost: Redux `<Provider>`, `<H
 `<Analytics />` and `<SpeedInsights />` from Vercel are rendered as siblings of `<App />`, so they run regardless of route.
 It also sets a `--vh` CSS custom property from `window.innerHeight` on load, a common mobile-viewport-height workaround; it is not recalculated on resize.
 
-[apps/web/src/app/App.tsx](../../apps/web/src/app/App.tsx) wraps the router in `<QueryClientProvider>` (from `@tanstack/react-query`) and MUI's `<LocalizationProvider>` (needed for the date/time pickers used in event creation).
-It renders a global `<ToastContainer />` (react-toastify) and a global `<ScrollProgress />` bar outside the `<Routes>`, so both appear on every page. The `BacktoTop` component exists but is not mounted here; see [layout-navigation.md](./layout-navigation.md).
-Route content is wrapped in `<Suspense fallback={"Loading . . ."}>` to support the three lazy-loaded authentication pages (see below).
+[apps/web/src/app/App.tsx](../../apps/web/src/app/App.tsx) renders a global `<SkipLink />`, `<ScrollProgress />` and `<ToastContainer />` around the router, so they appear on every page.
+The `BacktoTop` component exists but is not mounted here; see [layout-navigation.md](./layout-navigation.md).
+Inside the router, `<RouteErrorBoundary>` wraps `<Suspense fallback={<AppLoading />}>`, which wraps `<Routes>`.
+A route entry may carry a `title`, rendered as the tab title for pages that do not set their own.
 
-Note: `QueryClientProvider` is set up but no component in the codebase currently calls `useQuery`/`useMutation` — all server-state fetching goes through SWR or plain `axios` instead.
-See [known-issues.md](./known-issues.md).
+Superseded, 2026-11-29: `App.tsx` used to wrap everything in `QueryClientProvider` and MUI's `LocalizationProvider`.
+Nothing used either one, so both were removed.
 
 ## Routing
 
@@ -22,32 +23,38 @@ The route table lives in [apps/web/src/app/routes/routesConfig.tsx](../../apps/w
 |---|---|---|
 | `/` | `Home` | Landing page + marketing content |
 | `/brand` | `BrandRedirect` | Redirects to the standalone brand guide site |
-| `/auth/signup`, `/auth/signin` | `Auth` (lazy, wrapped in `DonotRenderWhenLoggedIn`) | Same email-first flow on both paths |
-| `/auth/forgot-password` | `ForgotPassword` (lazy, wrapped in `DonotRenderWhenLoggedIn`) | Request a reset email |
-| `/auth/reset-password/:token` | `ResetPassword` (lazy, wrapped in `DonotRenderWhenLoggedIn`) | Set a new password using a single-use token |
+| `/auth/signup`, `/auth/signin` | `Auth` (wrapped in `DonotRenderWhenLoggedIn`) | Same email-first flow on both paths |
+| `/auth/forgot-password` | `ForgotPassword` (wrapped in `DonotRenderWhenLoggedIn`) | Request a reset email |
+| `/auth/reset-password/:token` | `ResetPassword` (wrapped in `DonotRenderWhenLoggedIn`) | Set a new password using a single-use token |
 | `/user/setup` | `ProfileSetup` (wrapped in `RequireSignIn`) | Signed-in individual editor; old handle page removed |
 | `/organizations` | `Organizations` | Live organization directory |
 | `/organization/setup` | `OrganizationSetup` | Organization owner setup and editing flow |
 | `/organization/:userName` | `OrganizationProfile` | Public organization profile. The parameter is named `userName` in the route, while links and API records use the organization handle |
 | `/dashboard` | `Dashboard` | Organization dashboard; setup gate handles incomplete or signed-out states |
 | `/organization/events` | redirect | Old address; goes to `/events/mine?tab=hosting` |
-| `/events/mine` | `MyEvents` (wrapped in `RequireSignIn`) | Signed-in individual's registrations |
+| `/events/mine` | `MyEvents` (wrapped in `RequireSignIn`) | The account's own events |
 | `/events` | `Events` | Live event directory |
 | `/events/:eventId` | `DetailedEvent` | Event detail; `eventId` is the event `uid` |
 | `*` | `Error404` | Catch-all for unknown paths |
 
-The three authentication pages are lazily loaded and wrapped by [DonotRenderWhenLoggedIn](../../apps/web/src/features/authentication/components/DonotRenderWhenLoggedIn.tsx), which redirects a visitor who is already signed in to `/`.
+The three authentication pages are wrapped by [DonotRenderWhenLoggedIn](../../apps/web/src/features/authentication/components/DonotRenderWhenLoggedIn.tsx), which redirects a visitor who is already signed in to `/`.
 `ProfileSetup` and `MyEvents` are wrapped by [RequireSignIn](../../apps/web/src/features/authentication/components/RequireSignIn.tsx).
 See [authentication.md](./authentication.md).
 
-Most routed pages are exported from [apps/web/src/app/routes/route.ts](../../apps/web/src/app/routes/route.ts); `Home` is imported directly, and auth pages are imported directly for lazy loading.
+Every routed page except `Home` is a `React.lazy` import in [apps/web/src/app/routes/route.ts](../../apps/web/src/app/routes/route.ts), so each ships as its own chunk (2026-11-29).
+Importing one of those page files statically from code in the main bundle pulls it back in.
+A chunk that cannot be downloaded is caught by `RouteErrorBoundary`, which offers a reload.
 `/donate` has no route even though its page remains in the feature tree.
 The old `/trending` route is not registered, and the former Trending page is not in the route barrel.
 See [known-issues.md](./known-issues.md) for unreachable feature code.
 
 ## Build configuration
 
-- `vite.config.mjs` configures the path aliases (see [README.md](./README.md)), dev server (`port: 3000`, `host: true`, `usePolling: true` for the watcher — relevant in Docker/WSL setups), and `vite-plugin-pwa` with a `CacheFirst` runtime-caching strategy for Google Fonts and image files.
+- `vite.config.mjs` configures the path aliases (see [README.md](./README.md)), dev server (`port: 3000`, `host: true`, `usePolling: true` for the watcher, relevant in Docker/WSL setups), and `vite-plugin-pwa`.
+
+The plugin runs with `selfDestroying: true`, so the built service worker removes itself and nothing works offline.
+PWA support is not wanted for now (2026-11-29).
+
 - Environment variables are read via `import.meta.env.*` and must be prefixed `VITE_`.
   The frontend reads `VITE_API_URL`, optional `VITE_GEOAPIFY_API_KEY`, and `VITE_RAZORPAY_KEY_ID`.
   See [LocalDevSetup.md](../LocalDevSetup.md) for which ones are required or optional.

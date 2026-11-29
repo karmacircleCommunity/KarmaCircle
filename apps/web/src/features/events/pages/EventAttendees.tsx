@@ -253,14 +253,14 @@ const EventAttendees = () => {
 
             <dl className="mt-8 grid grid-cols-2 gap-3 sm:max-w-md">
               <div className="rounded-2xl border border-brand-secondary/10 bg-white p-4">
-                <dt className="inline-flex items-center gap-2 font-poppins text-caption tracking-wide text-ink/50 uppercase">
+                <dt className="inline-flex items-center gap-2 font-poppins text-caption tracking-wide text-ink/65 uppercase">
                   <FiUsers aria-hidden="true" className="size-3.5 text-brand" />
                   Registered
                 </dt>
                 <dd className="m-0 mt-1 font-outfit text-2xl font-semibold text-brand-secondary">
                   {first.summary.registered}
                   {first.event.capacity !== undefined && (
-                    <span className="text-body font-medium text-ink/50">
+                    <span className="text-body font-medium text-ink/65">
                       {" "}
                       of {first.event.capacity}
                     </span>
@@ -268,7 +268,7 @@ const EventAttendees = () => {
                 </dd>
               </div>
               <div className="rounded-2xl border border-brand-secondary/10 bg-white p-4">
-                <dt className="inline-flex items-center gap-2 font-poppins text-caption tracking-wide text-ink/50 uppercase">
+                <dt className="inline-flex items-center gap-2 font-poppins text-caption tracking-wide text-ink/65 uppercase">
                   <FiCheck aria-hidden="true" className="size-3.5 text-brand" />
                   Checked in
                 </dt>
@@ -321,7 +321,7 @@ const EventAttendees = () => {
                       }`}
                     >
                       {label}
-                      <span className="text-caption text-ink/55">{count}</span>
+                      <span className="text-caption text-ink/65">{count}</span>
                     </button>
                   );
                 })}
@@ -365,7 +365,7 @@ const EventAttendees = () => {
                 <p className="m-0 font-outfit text-body-lg font-medium text-brand-secondary">
                   {search ? "Nobody matches that search" : EMPTY_COPY[tab][0]}
                 </p>
-                <p className="mx-auto mt-2 mb-0 max-w-sm font-poppins text-body text-ink/60">
+                <p className="mx-auto mt-2 mb-0 max-w-sm font-poppins text-body text-ink/65">
                   {search
                     ? "Try part of a name or an email address."
                     : EMPTY_COPY[tab][1]}
@@ -385,7 +385,7 @@ const EventAttendees = () => {
                       <p className="mt-0.5 mb-0 truncate font-poppins text-body text-ink/65">
                         {attendee.email}
                       </p>
-                      <p className="mt-1 mb-0 font-poppins text-caption text-ink/50">
+                      <p className="mt-1 mb-0 font-poppins text-caption text-ink/65">
                         {attendee.status === "going" ? "Registered" : "Asked"}{" "}
                         {formatEventDate(attendee.joinedAt)}
                         {attendee.checkedInAt &&
