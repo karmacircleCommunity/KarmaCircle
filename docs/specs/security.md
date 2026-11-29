@@ -50,6 +50,26 @@ Closing this needs either no other writers, or secrets moved into environments l
 
 Route limits, daily email budgets and upload limits added the same day are listed in the [API architecture spec](../../apps/api/docs/specs/architecture.md#limits-against-abuse).
 
+## Spend and quota limits (checked 2026-11-29)
+
+None of the services in use bills for overuse as set up today: the worst case is that a feature stops until the allowance resets.
+
+| Service | Over the free allowance |
+|---|---|
+| Vercel Hobby | The feature is unavailable until the window passes ([plan](https://vercel.com/docs/plans/hobby)) |
+| Neon free | The project is suspended until the next month |
+| Render free, with no payment method | Free services are suspended until the next month ([limits](https://render.com/docs/free)) |
+| Resend free | 100 a day and 3,000 a month; further sends are rejected ([quotas](https://resend.com/docs/knowledge-base/account-quotas-and-limits)) |
+
+Adding a payment method to any of them changes this, so set a spend limit first.
+
+Still open against abuse:
+
+- Sign-up does not verify the email address.
+- A flood of requests can still use up request, compute and bandwidth allowances. The general limiter counts per server in memory; a Vercel firewall rate limit rule would count at the edge.
+- The daily budgets are shared, so one abuser can use up a day's invitations, reminders or password resets for everyone.
+- Problem reports, accounts and unused cover images are never deleted.
+
 ## Fixed in this audit
 
 ### Critical: pwn request in `web-prtests.yml`
