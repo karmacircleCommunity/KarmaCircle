@@ -44,6 +44,9 @@ Deploy production only: free instance hours are shared across the workspace, and
   The worker belongs next to the database ([regions](../../docs/DatabaseHosting.md#region)).
 - Set the variables above, with `APP_ENV=production`.
 - Set the health check path to `/healthz`.
-- Call `POST /wake` on a schedule as a safety net, for example hourly from GitHub Actions.
+- The [wake workflow](../../.github/workflows/worker-wake.yml) calls `POST /wake` every hour as a safety net.
+  Add the repository secrets `WORKER_URL` (the service address) and `WORKER_WAKE_SECRET` (the same value as the service's).
+  Scheduled workflows run only from the default branch, so it starts once it is on `main`.
+  GitHub may delay or skip scheduled runs, and disables them in a public repository with no activity for 60 days.
 
 A call every few minutes would keep a scale-to-zero database such as Neon awake much of the time and use up its free compute hours.

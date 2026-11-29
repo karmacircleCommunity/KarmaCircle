@@ -1,0 +1,46 @@
+name: Wake the worker
+
+# The safety net for apps/worker. It sleeps when idle on Render, so a retry that
+# falls due while it sleeps waits for the next wake. Scheduled runs only start
+# from the default branch, and GitHub may delay or skip them.
+# See apps/worker/README.md.
+on:
+  schedule:
+    - cron: "17 * * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: worker-wake
+  cancel-in-progress: false
+
+jobs:
+  wake:
+    # Never from a fork, and never from another branch.
+    if:
+      github.repository == 'karmacircleCommunity/KarmaCircle' && github.ref ==
+      'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Call POST /wake
+        env:
+          WORKER_URL: ${{ secrets.WORKER_URL }}
+          WORKER_WAKE_SECRET: ${{ secrets.WORKER_WAKE_SECRET }}
+        # The address and the secret are never printed, and the secret is passed
+        # on standard input so it is not part of any command line. A cold start
+        # takes about a minute. A failure is a warning: the next run tries again.
+        run: |
+          if [ -z "$WORKER_URL" ] || [ -z "$WORKER_WAKE_SECRET" ]; then
+            echo "::notice::WORKER_URL or WORKER_WAKE_SECRET is not set, so nothing was called."
+            exit 0
+          fi
+          status=$(printf 'header = "Authorization: Bearer %s"\n' "$WORKER_WAKE_SECRET" |
+            curl --config - --silent --request POST --max-time 100 \
+              --output /dev/null --write-out '%{http_code}' "${WORKER_URL%/}/wake") || true
+          if [ "$status" = "202" ]; then
+            echo "The worker accepted the wake call."
+          else
+            echo "::warning::The wake call was not accepted (status ${status:-000})."
+          fi

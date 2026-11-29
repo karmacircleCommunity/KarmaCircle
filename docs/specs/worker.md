@@ -9,6 +9,7 @@ The worker, both tables and the API side are in the repository: the API queues e
 The worker was checked by hand against a local database on 2026-11-29, with a local stand-in for Resend.
 The API and worker have not been run together end to end.
 Nothing deploys the worker yet.
+The hourly wake call is written ([workflow](../../.github/workflows/worker-wake.yml)); it does nothing until it is on `main` and its two secrets are set.
 
 ## Tables
 
