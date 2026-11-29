@@ -20,6 +20,8 @@ const (
 	// retention is how long finished jobs are kept. Their payloads hold email
 	// addresses, so they do not stay for ever.
 	retention = 7 * 24 * time.Hour
+	// deadRetention is how long failed jobs are kept to be looked at.
+	deadRetention = 30 * 24 * time.Hour
 )
 
 type job struct {
@@ -82,7 +84,29 @@ func (q queue) retry(ctx context.Context, j *job, cause error, delay time.Durati
 	return err
 }
 
-// kill parks a job as dead. It stays in the table to be looked at; setting
+// postpone moves a job to a later time and gives back the attempt the claim
+// took.
+func (q queue) postpone(ctx context.Context, j *job, until time.Time) error {
+	_, err := q.pool.Exec(ctx, `
+		UPDATE jobs SET attempts = attempts - 1, run_at = $3
+		WHERE id = $1 AND attempts = $2 AND status = 'queued'`,
+		j.ID, j.Attempts, until)
+	return err
+}
+
+// emailsSentToday counts the emails in the jobs finished since midnight UTC.
+func (q queue) emailsSentToday(ctx context.Context) (int, error) {
+	var total int
+	err := q.pool.QueryRow(ctx, `
+		SELECT COALESCE(sum(jsonb_array_length(payload->'messages')), 0)::int
+		FROM jobs
+		WHERE kind = 'email' AND status = 'done'
+			AND finished_at >= date_trunc('day', now(), 'UTC')`,
+	).Scan(&total)
+	return total, err
+}
+
+// kill parks a job as dead. It stays in the table for a month to be looked at; setting
 // status back to 'queued' and attempts to 0 runs it again.
 func (q queue) kill(ctx context.Context, j *job, cause error) error {
 	_, err := q.pool.Exec(ctx, `
@@ -120,7 +144,8 @@ func (q queue) scheduleRollup(ctx context.Context) error {
 	}
 	_, err := q.pool.Exec(ctx, `
 		DELETE FROM jobs
-		WHERE status = 'done' AND finished_at < now() - make_interval(secs => $1)`,
-		retention.Seconds())
+		WHERE (status = 'done' AND finished_at < now() - make_interval(secs => $1))
+			OR (status = 'dead' AND finished_at < now() - make_interval(secs => $2))`,
+		retention.Seconds(), deadRetention.Seconds())
 	return err
 }

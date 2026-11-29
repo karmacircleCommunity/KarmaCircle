@@ -40,10 +40,13 @@ It needs a partial index on `(run_at, id)` where `status = 'queued'`.
 1. The worker claims the oldest due job with one `UPDATE` over a `SELECT ... FOR UPDATE SKIP LOCKED`.
 2. Claiming adds an attempt and moves `run_at` two minutes ahead. That is the lease: no transaction stays open during the send, and a job whose worker died becomes due again.
 3. Success marks it `done`. A failure moves `run_at` forward by 30s, 2m, 8m, then 32m. The fifth failure, or a failure no retry can fix, marks it `dead`.
-4. Done jobs are deleted after seven days. Dead jobs stay; set `status` to `queued` and `attempts` to 0 to run one again.
+4. Done jobs are deleted after seven days and dead jobs after thirty. To run a dead job again, set `status` to `queued` and `attempts` to 0.
+5. In production at most `EMAIL_DAILY_CAP` emails (default 80) are sent in one UTC day. A job that does not fit waits until just after midnight UTC without using an attempt; the first batch of a day always goes.
 
 Two jobs run at once.
 Requests to Resend are spaced at least 600ms apart.
+
+`POST /wake` needs the bearer secret, compared in constant time, and refuses a request with a body.
 
 The worker does not poll.
 It drains the queue when it starts, when `POST /wake` is called, and when the next queued job falls due.

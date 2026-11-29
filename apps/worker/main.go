@@ -44,8 +44,9 @@ func run() error {
 	}
 	defer pool.Close()
 
-	jobs := newRunner(queue{pool}, map[string]handler{
-		"email":            newMailer(cfg).handle,
+	store := queue{pool}
+	jobs := newRunner(store, map[string]handler{
+		"email":            newMailer(cfg, store.emailsSentToday).handle,
 		"analytics_rollup": rollupViews(pool),
 	})
 
@@ -53,6 +54,10 @@ func run() error {
 		Addr:              cfg.addr,
 		Handler:           routes(cfg.wakeSecret, jobs.signal),
 		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       10 * time.Second,
+		WriteTimeout:      10 * time.Second,
+		IdleTimeout:       time.Minute,
+		MaxHeaderBytes:    8 << 10,
 	}
 	serverErr := make(chan error, 1)
 	go func() {
@@ -90,6 +95,11 @@ func routes(wakeSecret string, wake func()) http.Handler {
 		got := r.Header.Get("Authorization")
 		if wakeSecret != "" && subtle.ConstantTimeCompare([]byte(got), []byte(want)) != 1 {
 			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		// The call carries nothing, so a body is refused unread.
+		if r.ContentLength != 0 {
+			w.WriteHeader(http.StatusRequestEntityTooLarge)
 			return
 		}
 		wake()

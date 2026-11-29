@@ -23,6 +23,14 @@ type permanentError struct{ err error }
 func (e permanentError) Error() string { return e.err.Error() }
 func (e permanentError) Unwrap() error { return e.err }
 
+// deferredError means the job did not run and is not at fault: it waits until
+// the given time without using up an attempt.
+type deferredError struct{ until time.Time }
+
+func (e deferredError) Error() string {
+	return "deferred until " + e.until.Format(time.RFC3339)
+}
+
 type handler func(ctx context.Context, j *job) error
 
 type runner struct {
@@ -133,10 +141,14 @@ func (r *runner) process(ctx context.Context, j *job) {
 
 	var saveErr error
 	var permanent permanentError
+	var deferred deferredError
 	switch {
 	case err == nil:
 		log.Info("job done")
 		saveErr = r.queue.complete(ctx, j)
+	case errors.As(err, &deferred):
+		log.Warn("job deferred: daily email cap reached", "until", deferred.until)
+		saveErr = r.queue.postpone(ctx, j, deferred.until)
 	case errors.As(err, &permanent) || j.Attempts >= j.MaxAttempts:
 		log.Error("job dead", "error", err)
 		saveErr = r.queue.kill(ctx, j, err)

@@ -3,10 +3,15 @@ package main
 import (
 	"errors"
 	"os"
+	"strconv"
 )
 
 // The same fallback sender as the API's mailer.
 const defaultFrom = "KarmaCircle <onboarding@resend.dev>"
+
+// defaultDailyCap leaves room under Resend's free limit of 100 emails a day
+// (3,000 a month) for the password resets the API sends itself.
+const defaultDailyCap = 80
 
 type config struct {
 	databaseURL string
@@ -16,6 +21,8 @@ type config struct {
 	production bool
 	resendKey  string
 	from       string
+	// dailyCap is the most emails sent in one UTC day.
+	dailyCap int
 }
 
 func loadConfig() (config, error) {
@@ -28,6 +35,14 @@ func loadConfig() (config, error) {
 	}
 	if cfg.from == "" {
 		cfg.from = defaultFrom
+	}
+	cfg.dailyCap = defaultDailyCap
+	if raw := os.Getenv("EMAIL_DAILY_CAP"); raw != "" {
+		limit, err := strconv.Atoi(raw)
+		if err != nil || limit < 1 {
+			return cfg, errors.New("EMAIL_DAILY_CAP must be a positive number")
+		}
+		cfg.dailyCap = limit
 	}
 
 	port := os.Getenv("PORT")

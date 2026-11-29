@@ -46,15 +46,56 @@ type mailer struct {
 
 	mu   sync.Mutex
 	last time.Time
+
+	// The daily cap. sentToday reads what finished jobs sent since midnight UTC;
+	// used also counts this process's sends that are still being recorded.
+	dailyCap  int
+	sentToday func(context.Context) (int, error)
+	capMu     sync.Mutex
+	day       time.Time
+	used      int
 }
 
-func newMailer(cfg config) *mailer {
+func newMailer(cfg config, sentToday func(context.Context) (int, error)) *mailer {
 	return &mailer{
-		apiKey: cfg.resendKey,
-		from:   cfg.from,
-		send:   cfg.production,
-		client: &http.Client{Timeout: 20 * time.Second},
+		apiKey:    cfg.resendKey,
+		from:      cfg.from,
+		send:      cfg.production,
+		client:    &http.Client{Timeout: 20 * time.Second},
+		dailyCap:  cfg.dailyCap,
+		sentToday: sentToday,
 	}
+}
+
+// reserve takes n emails from today's allowance, or says when to try again. The
+// first batch of a day always goes, so a batch larger than the cap is not stuck
+// for ever (a batch holds at most 100).
+func (m *mailer) reserve(ctx context.Context, n int) error {
+	m.capMu.Lock()
+	defer m.capMu.Unlock()
+
+	today := time.Now().UTC().Truncate(24 * time.Hour)
+	if !today.Equal(m.day) {
+		m.day, m.used = today, 0
+	}
+	recorded, err := m.sentToday(ctx)
+	if err != nil {
+		return err
+	}
+	m.used = max(m.used, recorded)
+	if m.used > 0 && m.used+n > m.dailyCap {
+		// A few minutes past midnight, when the provider's day has turned too.
+		return deferredError{until: today.Add(24*time.Hour + 5*time.Minute)}
+	}
+	m.used += n
+	return nil
+}
+
+// release gives back what a failed send reserved.
+func (m *mailer) release(n int) {
+	m.capMu.Lock()
+	defer m.capMu.Unlock()
+	m.used = max(m.used-n, 0)
 }
 
 func (m *mailer) handle(ctx context.Context, j *job) error {
@@ -78,7 +119,14 @@ func (m *mailer) handle(ctx context.Context, j *job) error {
 		slog.Info("email not sent outside production", "job", j.ID, "messages", len(batch))
 		return nil
 	}
-	return m.sendBatch(ctx, fmt.Sprintf("karmacircle-job-%d", j.ID), batch)
+	if err := m.reserve(ctx, len(batch)); err != nil {
+		return err
+	}
+	if err := m.sendBatch(ctx, fmt.Sprintf("karmacircle-job-%d", j.ID), batch); err != nil {
+		m.release(len(batch))
+		return err
+	}
+	return nil
 }
 
 // sendBatch posts one batch. The idempotency key is the same on every attempt

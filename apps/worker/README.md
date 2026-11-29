@@ -32,6 +32,7 @@ The worker reads environment variables only, with no `.env` file.
 | `APP_ENV` | no | Real email is sent only when this is `production`. |
 | `RESEND_API_KEY` | production | Resend key. |
 | `RESEND_FROM_EMAIL` | no | Sender. Defaults to Resend's onboarding sender. |
+| `EMAIL_DAILY_CAP` | no | Most emails sent in one UTC day. Defaults to 80, under Resend's free limit of 100. Further jobs wait for the next day. |
 | `WORKER_WAKE_SECRET` | production | Bearer token for `POST /wake`. Without it the worker listens on this computer only. |
 
 The API needs `WORKER_URL` and the same `WORKER_WAKE_SECRET` to wake the worker after it queues a job.
