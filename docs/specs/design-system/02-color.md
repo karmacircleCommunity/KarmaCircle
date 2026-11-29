@@ -119,7 +119,7 @@ Both have tokens (`error`, `warning`). See [14-drift-register.md](./14-drift-reg
 | --- | --- | --- |
 | `text-ink/70` | body copy, softened | card summaries |
 | `text-ink/65` | **the floor for text** on light surfaces: nav links, meta rows, captions, counts, placeholders, inactive filters | `Navbar`, cards, `DirectoryToolbar` |
-| `text-ink/50` and fainter | icons and separators only, never text (older surfaces such as `Combobox` still have faint text) | decorative search icon |
+| `text-ink/50` and fainter | icons, separators and disabled controls only, never text | decorative search icon |
 | `text-white/90 /70 /65 /60 /55 /50` | the dark-panel and footer text ramp; `/50` is the floor for text | `Footer`, `SplitPanelLayout`, `AuthLayout` |
 | `border-brand-secondary/8` | the card border | all three cards |
 | `border-brand-secondary/15` | inactive filter-chip border at rest, `Combobox` panel border | `DirectoryToolbar`, `Combobox` |

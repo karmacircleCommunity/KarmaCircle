@@ -6,6 +6,7 @@ import {
   PublishEvent,
   UpdateEvent,
 } from "@services/KarmaCircleApi";
+import { STATUSCODE } from "@statics/Constants";
 import { showErrorToast, showSuccessToast } from "@utils/Toasts";
 import {
   buildCreatePayload,
@@ -22,6 +23,9 @@ import type {
   SubmitIntent,
   UseEventResult,
 } from "@features/events/types";
+
+const ADDRESS_TAKEN_MESSAGE =
+  "That event page address is taken. Choose another one";
 
 /** A refused write, as much of it as the form shows. */
 interface Refusal {
@@ -133,8 +137,15 @@ export function useEvent(
     const response = (await CreateEvent(buildCreatePayload(event, intent))) as {
       status?: number;
       data?: { message?: string };
-      response?: { data?: Refusal };
+      response?: { status?: number; data?: Refusal };
     };
+
+    // A `409` on create means one thing: the page address is in use. The API
+    // names no field, so the form is told which box to open.
+    if (response.response?.status === STATUSCODE.CONFLICT) {
+      showErrorToast(ADDRESS_TAKEN_MESSAGE);
+      return { uid: ADDRESS_TAKEN_MESSAGE };
+    }
 
     if (response.status !== 201) {
       return showRefusal(

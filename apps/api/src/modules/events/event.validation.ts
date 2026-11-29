@@ -543,9 +543,9 @@ export const eventUidParamsSchema = z.object({
   uid: z.string().trim().min(1),
 });
 
-/** `:registrationId` is a Mongo ObjectId, checked before it reaches a query. */
+/** `:registrationId` is checked here, before it reaches a query. */
 export const attendeeParamsSchema = eventUidParamsSchema.extend({
-  registrationId: z.string().regex(/^[a-f\d]{24}$/i, "Invalid registration id"),
+  registrationId: z.string().uuid("Invalid registration id"),
 });
 
 export const attendeesQuerySchema = paginationQuerySchema.extend({
@@ -600,7 +600,7 @@ export const inviteBodySchema = z
   .strict();
 
 export const inviteParamsSchema = eventUidParamsSchema.extend({
-  inviteId: z.string().regex(/^[a-f\d]{24}$/i, "Invalid invite id"),
+  inviteId: z.string().uuid("Invalid invite id"),
 });
 
 export const myEventsQuerySchema = paginationQuerySchema.extend({

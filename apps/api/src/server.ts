@@ -1,11 +1,11 @@
 import "dotenv/config";
 import { createApp } from "./app";
-import { connectToMongo } from "./config/database";
+import { closeDatabase, connectToDatabase } from "./config/database";
 import { env } from "./config/env";
 import { logger } from "./config/logger";
 
 async function main() {
-  await connectToMongo();
+  await connectToDatabase();
 
   const app = createApp();
   const server = app.listen(env.PORT, () => {
@@ -15,7 +15,7 @@ async function main() {
   const shutdown = (signal: string) => {
     logger.info(`${signal} received, shutting down gracefully`);
     server.close(() => {
-      process.exit(0);
+      void closeDatabase().finally(() => process.exit(0));
     });
   };
 

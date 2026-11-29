@@ -1,7 +1,7 @@
 # Contributing to KarmaCircle
 
 Thanks for helping improve KarmaCircle.
-This repository contains two independently deployed apps: `apps/web` (React and Vite) and `apps/api` (Express, TypeScript, and MongoDB).
+This repository contains two independently deployed apps: `apps/web` (React and Vite) and `apps/api` (Express, TypeScript, and PostgreSQL).
 These contribution guidelines apply to both apps.
 They describe the workflow for community contributors.
 Tamal, the project owner, works directly on `main` and does not need a pull request for his own changes.
@@ -25,7 +25,7 @@ Please do not open duplicate issues or pull requests made only to collect points
 
 - Node.js 20.19+ or 22.12+, matching the frontend tooling's supported versions.
 - pnpm 11.22.0, as declared by the root `package.json`.
-- Docker Desktop, OrbStack, or another Docker-compatible runtime if you want to run the complete local stack with MongoDB.
+- Docker Desktop, OrbStack, or another Docker-compatible runtime if you want if you prefer running the local databases in containers.
 
 ### Install and configure
 
@@ -36,10 +36,11 @@ npm install --global pnpm@11.22.0
 pnpm install --frozen-lockfile
 ```
 
-The workspace explicitly allows install scripts for `esbuild` and `mongodb-memory-server`, which the build and isolated API tests need.
+The workspace explicitly allows install scripts for `esbuild`, which the build needs.
+The API and browser tests need a local PostgreSQL server.
 It blocks the optional `@scarf/scarf` install script.
 
-Copy the relevant `.env.example` files and follow the [full local setup guide](./docs/LocalDevSetup.md) to run the frontend, API, and local MongoDB.
+Copy the relevant `.env.example` files and follow the [full local setup guide](./docs/LocalDevSetup.md) to run the frontend, API, and local databases.
 The frontend and backend setup guides are also available for [frontend-only work](./docs/FrontendSetup.md) and [backend-only work](./apps/api/docs/BackendSetup.md).
 Never commit `.env` files, credentials, or other secrets.
 

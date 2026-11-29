@@ -12,6 +12,7 @@ import {
   signUpIndividual,
   signUpOrganization,
   uniqueStamp,
+  openCreateStep,
 } from "./event-helpers";
 
 /**
@@ -224,6 +225,7 @@ test("the organizer chooses who can join in the create form", async ({
   await signedInHost(page, stamp);
 
   await page.goto("/organization/events/new");
+  await openCreateStep(page, "Who can attend");
   await chooseOption(page, "Who can join", "Approval required");
   await expect(
     page.getByText(

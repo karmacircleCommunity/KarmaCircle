@@ -34,7 +34,7 @@ A failed completion leaves it unread.
 
 **`useEffect` (mount only):** `window.scrollTo(0, 0)` (unconditional, every visit to `/`), then `if (Cookies.get("OAuthLoginInitiated")) handleToken();`. **The cookie is never read again or cleared by this component** — clearing it (if it needs clearing at all) must happen server-side or elsewhere; nothing in this repo does it. If the cookie is ever left set indefinitely after a successful OAuth completion, every subsequent visit to `/` would re-trigger `handleToken()` — worth checking backend behavior before assuming a single successful completion is enough.
 
-**Renders:** `<Helmet>` (title "KarmaCircle", static meta description, `canonical="/"`), `<Landing />`, `<Footer />`. **Does not render `<Navbar />` directly** — it's rendered by `Landing.tsx` itself, one level down.
+**Renders:** `<Helmet>` (title "KarmaCircle", static meta description, canonical `https://www.karmacircle.org/`), `<Landing />`, `<Footer />`. **Does not render `<Navbar />` directly** — it's rendered by `Landing.tsx` itself, one level down.
 
 ## `components/Landing.tsx` — the hero
 

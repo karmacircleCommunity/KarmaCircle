@@ -236,7 +236,7 @@ const EventCard = ({ event }: EventCardProps) => {
         {event.organizerUserName ? (
           <Link
             to={`/organization/${event.organizerUserName}`}
-            className="relative z-1 mt-1 block w-fit max-w-full truncate font-poppins text-caption tracking-wide text-ink/65 uppercase no-underline transition-colors duration-200 hover:text-brand"
+            className="relative z-1 -mt-0.5 -mb-1.5 block w-fit max-w-full truncate py-1.5 font-poppins text-caption tracking-wide text-ink/65 uppercase no-underline transition-colors duration-200 hover:text-brand"
           >
             {event.organizer}
           </Link>

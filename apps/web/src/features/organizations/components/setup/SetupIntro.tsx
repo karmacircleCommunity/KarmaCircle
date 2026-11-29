@@ -56,7 +56,7 @@ const SetupIntro = ({
             <p className="m-0 font-outfit text-body-lg font-medium text-ink">
               {step.title}
             </p>
-            <p className="mt-0.5 font-outfit text-body text-ink/55">
+            <p className="mt-0.5 font-outfit text-body text-ink/65">
               {step.summary}
             </p>
           </div>
@@ -64,7 +64,7 @@ const SetupIntro = ({
       ))}
     </ol>
 
-    <p className="mt-8 font-outfit text-body text-ink/50">
+    <p className="mt-8 font-outfit text-body text-ink/65">
       Seven questions across three parts. Your name is already filled in from
       signup, so six short answers remain. Answers save as you go.
     </p>

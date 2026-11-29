@@ -6,8 +6,8 @@
 
 **`src/app.ts` must keep a default-exported handler.** Vercel recognises `src/app.ts` as a zero-config Express entrypoint: the build fails with `No entrypoint found which imports express` without one, and the deployed function runs it directly for `GET /` (only `/`; every other path goes through `api/index.ts`). With no default export, the root URL answered 500 `FUNCTION_INVOCATION_FAILED` on both live APIs until 2026-11-19. Renaming the file breaks the build, and a `/` rewrite did not help, so the file now ends with a default handler that builds the app on first use. That path does not wait for the database, which `GET /` does not need.
 
-- **[src/server.ts](../../src/server.ts)** — the traditional path (`npm start` / `npm run dev`). Calls `connectToMongo()`, then `createApp().listen(env.PORT)`, and registers `SIGTERM`/`SIGINT` handlers that close the HTTP server before `process.exit(0)` (graceful shutdown; in-flight requests get to finish, no new connections are accepted).
-- **[api/index.ts](../../api/index.ts)** — the Vercel serverless entry point (`vercel.json` rewrites every request to `/api`). Builds the same `createApp()` app once at module load (cold start), then on each invocation awaits a **module-scoped** connection gate (`createConnectionGate()` in `database.ts`) before calling `app(req, res)` directly as a raw Node request handler (no `.listen()` — Vercel's runtime owns the HTTP server). Creating the gate once, outside the handler function, is what lets a warm serverless instance skip reconnecting to Mongo on every invocation; only a cold start pays the connection cost. A failed attempt is forgotten, so the next request retries instead of failing until the instance restarts (fixed November 2026, was O-1); the request that hit the failure gets `503 { message: "Service temporarily unavailable" }`.
+- **[src/server.ts](../../src/server.ts)** - the traditional path (`npm start` / `npm run dev`). Calls `connectToDatabase()`, then `createApp().listen(env.PORT)`, and registers `SIGTERM`/`SIGINT` handlers that close the HTTP server and the database pool before `process.exit(0)` (graceful shutdown; in-flight requests get to finish, no new connections are accepted).
+- **[api/index.ts](../../api/index.ts)** - the Vercel serverless entry point (`vercel.json` rewrites every request to `/api`). Builds the same `createApp()` app once at module load (cold start), then on each invocation awaits a **module-scoped** connection gate (`createConnectionGate()`) before calling `app(req, res)` directly as a raw Node request handler (no `.listen()`, Vercel's runtime owns the HTTP server). Creating the gate once, outside the handler function, is what lets a warm serverless instance skip the connection check on every invocation; only a cold start pays for it. A failed attempt is forgotten, so the next request retries instead of failing until the instance restarts (fixed November 2026, was O-1); the request that hit the failure gets `503 { message: "Service temporarily unavailable" }`.
 
 Both entry points read configuration through [src/config/env.ts](../../src/config/env.ts) (see below) and log through [src/config/logger.ts](../../src/config/logger.ts) (`pino`, pretty-printed in `development`, silent in `test`, structured JSON otherwise).
 
@@ -20,8 +20,9 @@ Both entry points read configuration through [src/config/env.ts](../../src/confi
 5. `express.json({ limit: "1mb" })` (images are uploaded to object storage, never sent in a JSON body; was 10 MB until November 2026, S-4), then `express.urlencoded({ extended: false })`.
 6. `cookieParser()` — required for `req.cookies.Token` (see [auth.md](./auth.md)) to exist anywhere downstream.
 7. `passport.initialize()` — required for the Google OAuth route (`passport.authenticate("google", ...)` in `auth.routes.ts`); note there's no `passport.session()` — OAuth is `{ session: false }`, so Passport never touches `req.session` and this app has no server-side session store at all.
-8. (Before this, `app.set("trust proxy", 1)` so `req.ip` is the real client behind Vercel; without it every client shared one rate-limit bucket.) `apiLimiter` (`src/middleware/rate-limit.ts`) — a **global** rate limit, 300 requests / 15 min per IP, applied to every route below it. `authLimiter` (20 requests / 15 min) is a second, stricter limiter applied only inside `auth.routes.ts` on top of the global one. `apiLimiter` counts in each server's memory; `authLimiter` counts in MongoDB (collection `ratelimits`, one document per client address, cleaned up by a TTL index) through `src/middleware/mongo-rate-limit-store.ts`, so every Vercel instance shares one count (S-2, November 2026), and a database error lets the request through. Both are `skip`ped entirely when `env.NODE_ENV === "test"`, so Jest runs never trip them regardless of how many requests one test file makes.
-9. `GET /` → `"HELLO FROM API"` (plain text, liveness smoke check) and `GET /health` → `{ status: "ok", mongo: "connected" }` with `200`, or `{ status: "unavailable", mongo: "disconnected" }` with `503` (reads `isDatabaseConnected()` live, not cached; the 503 lets an uptime monitor alert) — both **unauthenticated, unversioned**, mounted before the module routers.
+8. (Before this, `app.set("trust proxy", 1)` so `req.ip` is the real client behind Vercel; without it every client shared one rate-limit bucket.) `apiLimiter` (`src/middleware/rate-limit.ts`) - a **global** rate limit, 300 requests / 15 min per IP, applied to every route below it. `authLimiter` (20 requests / 15 min) is a second, stricter limiter applied only inside `auth.routes.ts` on top of the global one. `apiLimiter` counts in each server's memory; `authLimiter` counts in PostgreSQL (table `rate_limits`, one row per client address, expired rows deleted by the store at most once per window) through `src/middleware/postgres-rate-limit-store.ts`, so every Vercel instance shares one count (S-2, November 2026), and a database error lets the request through. Both are `skip`ped entirely when `env.NODE_ENV === "test"`, so Jest runs never trip them regardless of how many requests one test file makes.
+9. `GET /` → `"HELLO FROM API"` (plain text, liveness smoke check) and `GET /health` → `{ status: "ok", postgres: "connected" }` with `200`, or `{ status: "unavailable", postgres: "disconnected" }` with `503` (PostgreSQL is asked with `select 1` on every call, not cached; the 503 lets an uptime monitor alert), both **unauthenticated, unversioned**, mounted before the module routers.
+   `GET /health/live` → `{ status: "ok" }` always, without touching the database, for frequent uptime checks; `api/index.ts` skips its connection gate for it ([hosting notes](../../../../docs/DatabaseHosting.md#scale-to-zero)).
 10. `/docs` → `swagger-ui-express` serving `swaggerSpec` (see "API docs" below).
 11. `routes` (`src/routes/index.ts`) — every module router, see the table below.
 12. `notFoundHandler` — catches anything unmatched, `404` + `STATUS_MESSAGE.NOT_FOUND`.
@@ -38,10 +39,40 @@ This replaced a callback that always answered with the single configured `ORIGIN
 That pairing had no way to express "these two specific origins", so local development ran on a wildcard CORS policy.
 `CORS_ORIGINS` is a comma-separated list of *additional* origins; `ORIGIN_URL` is always allowed implicitly, so a typical deployment leaves `CORS_ORIGINS` empty.
 
+## Limits against abuse
+
+Added 2026-11-29.
+All counts live in the `rate_limits` table, are skipped when `NODE_ENV` is `test`, and have not been covered by a test.
+
+Route limits (`src/middleware/rate-limit.ts`), on top of the general and sign-in limiters:
+
+| Route | Limit | Counted per |
+|---|---|---|
+| `POST /auth/signup` | 10 an hour | address |
+| `POST /auth/forgot-password` | 5 an hour | address |
+| `POST /user/report` | 5 an hour | address |
+| `POST /payment/razorpay`, `POST /payment/organizations/:handle/order` | 10 in 15 minutes | address |
+| `POST /organizations/:handle/analytics/profile-view` | 60 in 15 minutes | address |
+| `POST /events/create` | 20 a day | account |
+| `POST /uploads/event-covers` | 20 a day | account |
+
+Daily budgets (`DAILY_LIMITS` in `src/middleware/budget.ts`):
+
+| Budget | Per day | Over the limit |
+|---|---|---|
+| Queued emails | 500 | not queued, logged |
+| Queued emails to one address | 20 | not queued, logged |
+| Invitations by one account / by everyone | 50 / 60 | `429`, nothing saved |
+| New organization reminders | 20 | not sent |
+| Password reset emails (also one per account in 10 minutes) | 20 | same answer as success, nothing sent |
+| Stored profile views | 5000 | not counted |
+
+`POST /product/addproduct` answers `404` in production, because it needs no sign-in.
+
 ## Config (`src/config/`)
 
-- **`env.ts`** — a Zod schema (`envSchema`) validates `process.env` once at module load; `loadEnv()` throws a formatted multi-line error (one bullet per bad/missing var) if validation fails, so the process refuses to start with a broken config rather than surfacing `undefined` deep in a request handler later. `PORT` defaults to `5000`; `MONGO_URI`, `JWT_SECRET`, `SECRET_KEY`, `CLIENT_ID`, `CLIENT_SECRET`, `CALLBACK_URL`, `successURL` and `ORIGIN_URL` are required with no default. `ORIGIN_DOMAIN` is **optional**, and leaving it unset is meaningful rather than lazy: it makes auth cookies host-only, which is what localhost needs (see [auth.md](./auth.md)). `CORS_ORIGINS` is optional too, and transforms from a comma-separated string into a trimmed array. `SECRET_KEY` is validated as required but **not read anywhere else in the codebase** — grep confirms only `env.ts` references it; likely vestigial (perhaps once used for `express-session` or a different signing scheme) — don't assume it does anything today.
-- **`database.ts`** — `connectToMongo()`, one `mongoose.connect(env.MONGO_URI)` call, logs and rethrows on failure (so `server.ts`'s `main().catch(...)` / `api/index.ts`'s gate both see the error), and `createConnectionGate(connect)`, which runs one attempt at a time, shares it between concurrent requests, and clears it when it fails.
+- **`env.ts`** - a Zod schema (`envSchema`) validates `process.env` once at module load; `loadEnv()` throws a formatted multi-line error (one bullet per bad/missing var) if validation fails, so the process refuses to start with a broken config rather than surfacing `undefined` deep in a request handler later. `PORT` defaults to `5000`; `DATABASE_URL`, `JWT_SECRET`, `SECRET_KEY`, `CLIENT_ID`, `CLIENT_SECRET`, `CALLBACK_URL`, `successURL` and `ORIGIN_URL` are required with no default. `ORIGIN_DOMAIN` is **optional**, and leaving it unset is meaningful rather than lazy: it makes auth cookies host-only, which is what localhost needs (see [auth.md](./auth.md)). `CORS_ORIGINS` is optional too, and transforms from a comma-separated string into a trimmed array. `SECRET_KEY` is validated as required but **not read anywhere else in the codebase** - grep confirms only `env.ts` references it; likely vestigial (perhaps once used for `express-session` or a different signing scheme) - don't assume it does anything today.
+- **`database.ts`** - the PostgreSQL side: one `pg` pool (at most 5 connections, idle ones closed after 10 seconds, 15 second connect timeout so a database that scaled to zero can wake), the Drizzle client `db`, `connectToDatabase()`, `isDatabaseConnected()`, `closeDatabase()`, and `createConnectionGate(connect)`, which runs one attempt at a time, shares it between concurrent requests, and clears it when it fails.
 - **`logger.ts`** — see above.
 - **`passport.ts`** — registers exactly one strategy, `GoogleStrategy`, wired to `authService.findOrCreateGoogleUser`. See [auth.md](./auth.md#google-oauth-flow) for the full callback flow, including the `req.query.state` → `userType` smuggling.
 - **`swagger.ts`** — globs `*.routes.ts` (or `*.routes.js` post-build — `__filename.endsWith(".js")` decides which) under `src/modules/**` for `@openapi` JSDoc blocks. `securitySchemes.cookieAuth` documents the `Token` cookie; individual route blocks opt into `security: [{ cookieAuth: [] }]` by hand — nothing enforces that a route actually protected by `requireAuth` remembers to declare this, so treat the Swagger doc as best-effort, not authoritative, for "is this route protected."
@@ -52,9 +83,10 @@ That pairing had no way to express "these two specific origins", so local develo
 
 1. `AppError` → its own `statusCode` + `message`.
 2. `ZodError` (a `validate()` middleware failure that reached here — see below) → `400` with a `{ path, message }[]` array built from `err.issues`.
-3. `mongoose.Error.ValidationError` (a Mongoose schema validation failure, e.g. a required field missing on `.save()`) → `400` with a flat array of message strings.
-4. A Mongo duplicate-key error (`err.code === 11000`, e.g. a race on a `unique` field) → `409` generic message.
-5. Anything else → logged via `logger.error`, `500` with the generic `STATUS_MESSAGE.INTERNAL_SERVER_ERROR` (never leaks the raw error to the client).
+3. A duplicate key (PostgreSQL `23505`), e.g. a race on a unique column → `409` generic message.
+4. Text PostgreSQL cannot store, a NUL character (`22021`, `22P05`) → `400` "Validation failed".
+5. A body parser error that carries its own 4xx status → that status with a short message.
+6. Anything else → logged via `logger.error`, `500` with the generic `STATUS_MESSAGE.INTERNAL_SERVER_ERROR` (never leaks the raw error to the client). A database error is logged without its query parameters or row contents (`toLoggableError` in `src/db/errors.ts`), because those can hold password hashes and email addresses.
 
 Every route handler is wrapped in [`asyncHandler`](../../src/utils/async-handler.ts), which `.catch(next)`s a rejected promise so an `await`ed throw inside a controller/service reaches this chain instead of crashing the process or hanging the request. `asyncHandler<Req>` is generic so a route that runs after `requireAuth` can be typed `asyncHandler<AuthenticatedRequest>(handler)` — see [auth.md](./auth.md#requireauth-middleware).
 
@@ -65,9 +97,9 @@ Note: `validate()` ([src/middleware/validate.ts](../../src/middleware/validate.t
 [src/utils/pagination.ts](../../src/utils/pagination.ts) is the one shared mechanism every "list everything" endpoint uses — `GET /user` (no `userName`), `GET /organizations` (no `userName`), `GET /display/users`, `GET /display/organizations`, `GET /events` (no `uid`/`slug`), `GET /product/allproducts`. Single-item lookups (`?userName=`, `?uid=`, `/:productSlug`, etc.) don't paginate.
 
 - `paginationQuerySchema` (`{ page: number (default 1), limit: number (default 20, max 100) }`, both `z.coerce.number()`) is `.merge()`d into each of those routes' existing query-validation schema, so an invalid value (`page=abc`, `limit=500`) fails through the normal `validate()` → `ZodError` → `400` path with no extra error-handling code.
-- `toSkipLimit({ page, limit })` converts to Mongoose's `.skip()/.limit()` pair.
+- `toSkipLimit({ page, limit })` converts to an offset and limit pair.
 - `buildPaginationMeta({ page, limit, total })` returns `{ page, limit, total, totalPages }` for the response envelope.
-- Every affected service function returns `{ data, total }` (a `Promise.all([Model.find(...).skip().limit(), Model.countDocuments()])` pair, not two sequential awaits), and every affected controller responds `{ data, pagination: buildPaginationMeta(...) }` instead of a bare array — this is a deliberate, intentional response-shape change from what these routes used to return (a bare array); see [known-issues.md](./known-issues.md#pagination) for which frontend call sites (if any) need updating for it.
+- Every affected service function returns `{ data, total }` (one page query and one count run together, not two sequential awaits), and every affected controller responds `{ data, pagination: buildPaginationMeta(...) }` instead of a bare array - this is a deliberate, intentional response-shape change from what these routes used to return (a bare array); see [known-issues.md](./known-issues.md#pagination) for which frontend call sites (if any) need updating for it.
 - `userService.findByType("organization", ...)` is shared by both `organizations`' and `directory`'s organization-listing routes — fixed once in the service layer, so both paginate identically rather than risking drift between two separate implementations.
 
 ## Routing table
@@ -88,23 +120,53 @@ See [api-contract.md](./api-contract.md) for the full method+path+body+response 
 
 ## Data layer
 
-One Mongoose connection (`src/config/database.ts`), opened once at boot, reused by every module — there is no per-request connection or pooling logic to reason about beyond Mongoose's own default pool. [`requireAuth`](../../src/middleware/auth.ts) is the one piece of middleware that reads the DB itself (a minimal `.select("tokenVersion")` lookup, for session revocation — see [auth.md](./auth.md#signtoken-and-session-revocation)); every other middleware in the stack above is purely in-process.
-Four collections exist: `user` (model name `"user"`, [users.md](./users.md)), `Event` ([events.md](./events.md)), `Products` (model name `"Products"`, [products.md](./products.md)), `report` (model name `"report"`, [reports.md](./reports.md)).
-**`organizations`, `directory`, and `auth` own no collection of their own** — all three read/write through `users`' `User` model (`organizations`/`directory` query it filtered by `userType`; `auth` creates/reads/updates it directly). See [users.md](./users.md#the-user-model-is-shared-by-five-modules) for the full list of modules that touch `User` and how.
+PostgreSQL is the only database.
+MongoDB and Mongoose were removed on 2026-11-29; its data was not copied.
 
-### Indexes
+### PostgreSQL
 
-Every field a service actually filters/looks up by is indexed: `User.email` (`unique: true`, also the login/`requireAuth` lookup key), `User.userName` and `User.userType` (both plain, added alongside the pagination work — see [users.md](./users.md#the-user-model-is-shared-by-five-modules)), `Event.uid` (`unique: true`), `Product.productSlug` (`unique: true`), and a compound `ReportProblem.{ email, createdAt }` backing `hasReportedRecently`'s cooldown check (see [reports.md](./reports.md)). There's no explicit migration tooling in this repo (no `migrate-mongo` or equivalent) — indexes take effect the same way `email`'s/`uid`'s/`productSlug`'s `unique: true` indexes always have, via Mongoose's default `autoIndex` behavior building them in the background the first time a model is used against a given database. Verified against a real (in-memory) Mongo via `Model.collection.indexes()`, not just read from the schema, when this was added.
+Everything the API stores lives in PostgreSQL, through [Drizzle ORM](https://orm.drizzle.team/) on the `pg` driver.
+
+| Table | Owner |
+|---|---|
+| `users` | [users.md](./users.md) |
+| `organizations`, `organization_follows`, `organization_analytics_events` | [organizations.md](./organizations.md) |
+| `organization_view_daily` | written by the worker, see [jobs.md](./jobs.md) |
+| `events`, `event_registrations`, `event_invites` | [events.md](./events.md) |
+| `jobs` | [jobs.md](./jobs.md) |
+| `payment_orders` | [payments.md](./payments.md) |
+| `products` | [products.md](./products.md) |
+| `problem_reports` | [reports.md](./reports.md) |
+| `rate_limits` | `src/middleware/rate-limit.model.ts` |
+
+- A module's tables are defined in its `<name>.model.ts`, and `src/db/schema.ts` gathers them for drizzle-kit.
+- The SQL under `apps/api/migrations/` is the source of truth for a database.
+  Change a table in code, run `npm run db:generate`, read the SQL, commit both, then run `npm run db:migrate` against each database.
+  Nothing migrates a database on boot or on deploy.
+- Primary keys are `uuid`.
+  Public identifiers are unchanged: usernames, organization handles and event `uid`s.
+- Emails are the link between tables (`organizations.owner_email`, `organization_follows.follower_email`), with foreign keys that cascade.
+- There is no time-to-live index, so expired rows are deleted by the code that writes them (`src/db/cleanup.ts`): rate limit rows once per window, profile views older than a year once a day, each per server instance and only when that code runs.
+- Deployments use the provider's pooled connection string.
+- `src/db/` also holds the error helpers, the null-stripping row mapper and the test-only table reset.
+
+Every column a service filters or sorts by is indexed; read the `.model.ts` files for the list.
 
 ## Build, lint, test, deploy
 
 - **`npm run dev`** — `tsx watch src/server.ts`, hot-reloads on file change.
 - **`npm run build`** — `tsc -p tsconfig.json`, emits `dist/`. `tsconfig.json` includes `src/**/*.ts` and `api/**/*.ts`, excludes `tests/**/*.ts` — the test suite is never part of the production build.
+- **`npm run db:generate` / `db:migrate` / `db:seed`** - write a migration from the schema, apply migrations to `DATABASE_URL`, and load demo data. Where to host the database and how deploys migrate it: [docs/DatabaseHosting.md](../../../../docs/DatabaseHosting.md).
 - **`npm start`** — `node dist/src/server.js` (post-build; this is what the `main` field in `package.json` also points at).
 - **`npm run typecheck`** — `tsc --noEmit`, not part of `build`; run it explicitly (or via CI) to catch type errors without emitting.
 - **`npm run lint`** — `eslint . --ext .ts` per [.eslintrc.js](../../.eslintrc.js) (`eslint:recommended` + `@typescript-eslint/recommended`, `no-unused-vars` allows a leading-`_`-prefixed ignore pattern — see `_req`/`_next` throughout the middleware for that convention in use).
 - **Husky** (`prepare: husky install`) runs `lint-staged` (`eslint --fix` + implicitly whatever else is configured) pre-commit on staged `.ts` files; `commitlint.config.js` enforces Conventional Commits via a `commit-msg` hook, same as the frontend.
 - **Deploy**: `vercel.json` rewrites all traffic to `/api` (→ `api/index.ts`). This is the production path (see the README's "Production Release" badge pointing at a Vercel-hosted URL). `npm start` is the fallback for any non-Vercel host (a VM, a container, etc.) — nothing in the codebase assumes one deploy target over the other beyond that one `vercel.json` file.
+  `vercel.json` also pins the functions to `sin1` (Singapore), next to the database ([why](../../../../docs/DatabaseHosting.md#region)).
+- **Two lockfiles are live.**
+  `vercel build` installs this app's dependencies with npm from `apps/api/package-lock.json`, the nearest lockfile, so that file decides what the deployed API runs.
+  CI, local development and the migration step of the deploy use pnpm and the root `pnpm-lock.yaml`.
+  A dependency change has to land in both, and a security override goes in both `overrides` in `apps/api/package.json` (npm) and `overrides` in `pnpm-workspace.yaml` (pnpm).
 
 ### Testing
 

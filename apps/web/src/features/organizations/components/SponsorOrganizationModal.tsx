@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { FiHeart, FiX } from "react-icons/fi";
 import {
   CreateSponsorshipOrder,
@@ -48,6 +48,14 @@ const SponsorOrganizationModal = ({
   const [customAmount, setCustomAmount] = useState("");
   const [supporterName, setSupporterName] = useState("");
   const [paying, setPaying] = useState(false);
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onClose();
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [onClose]);
 
   const effectiveAmount = customAmount ? Number(customAmount) : amount;
   const validAmount = Number.isFinite(effectiveAmount) && effectiveAmount >= 1;
@@ -164,7 +172,7 @@ const SponsorOrganizationModal = ({
         </div>
 
         <label className="mt-3 block">
-          <span className="mb-1.5 block font-poppins text-caption tracking-wide text-ink/50 uppercase">
+          <span className="mb-1.5 block font-poppins text-caption tracking-wide text-ink/65 uppercase">
             Or enter an amount
           </span>
           <input
@@ -179,7 +187,7 @@ const SponsorOrganizationModal = ({
         </label>
 
         <label className="mt-3 block">
-          <span className="mb-1.5 block font-poppins text-caption tracking-wide text-ink/50 uppercase">
+          <span className="mb-1.5 block font-poppins text-caption tracking-wide text-ink/65 uppercase">
             Your name (optional)
           </span>
           <input

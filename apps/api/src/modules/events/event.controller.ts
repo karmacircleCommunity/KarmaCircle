@@ -1,5 +1,6 @@
 import { Request, Response } from "express";
 import { STATUS_CODE, STATUS_MESSAGE } from "../../constants/http-status";
+import { env } from "../../config/env";
 import { AuthenticatedRequest } from "../../middleware/auth";
 import { AppError } from "../../middleware/error-handler";
 import { buildPaginationMeta, toSkipLimit } from "../../utils/pagination";
@@ -14,20 +15,7 @@ import {
   MyEventsQuery,
   UpdateEventInput,
 } from "./event.validation";
-import {
-  sendEventInvitation,
-  sendEventJoinConfirmation,
-  sendEventJoinOrganizerNotice,
-} from "../../config/mailer";
-import { logger } from "../../config/logger";
-import { effectiveAccess } from "./event.model";
 import { presentEvent, presentEvents } from "./event.presenter";
-import {
-  notifyDeclined,
-  notifyEventCancelled,
-  notifyEventChanged,
-  notifyOrganizerOfRequest,
-} from "./event.notifications";
 
 export async function listEvents(req: Request, res: Response) {
   const { uid, slug, host, search, period, mode, type, access, page, limit } =
@@ -94,12 +82,11 @@ export async function createEvent(req: AuthenticatedRequest, res: Response) {
 }
 
 export async function updateEvent(req: AuthenticatedRequest, res: Response) {
-  const { event, changes } = await eventService.updateEvent(
+  const event = await eventService.updateEvent(
     req.auth.email,
     req.params.uid,
     req.body as UpdateEventInput,
   );
-  if (changes) await notifyEventChanged(event, changes);
 
   res.status(STATUS_CODE.OK).json({
     message: "Event Updated",
@@ -136,7 +123,6 @@ export async function deleteDraft(req: AuthenticatedRequest, res: Response) {
 
 export async function cancelEvent(req: AuthenticatedRequest, res: Response) {
   const event = await eventService.cancelEvent(req.auth.email, req.params.uid);
-  await notifyEventCancelled(event);
 
   res.status(STATUS_CODE.OK).json({
     message: "Event Cancelled",
@@ -151,64 +137,6 @@ export async function joinEvent(req: AuthenticatedRequest, res: Response) {
     (req.body as JoinBody).note,
   );
   const going = result.status === "going";
-  let emailSent = false;
-  // Only a send that was tried and refused. Development and test send nothing,
-  // which is not a failure the person should be warned about.
-  let emailFailed = false;
-
-  // A new request or waitlist spot waits on the organizer, so tell them.
-  if (
-    !result.alreadyJoined &&
-    (result.status === "pending" || result.status === "waitlisted")
-  ) {
-    await notifyOrganizerOfRequest(
-      result.event,
-      result.attendee.name || "",
-      result.status,
-    );
-  }
-
-  // Only a person who is going gets the confirmation and counts toward the
-  // organizer's joined notice.
-  if (!result.alreadyJoined && going) {
-    try {
-      emailSent = await sendEventJoinConfirmation(
-        result.attendee.email,
-        result.attendee.name || "",
-        result.event,
-      );
-    } catch (error) {
-      emailFailed = true;
-      logger.error(
-        {
-          error,
-          eventUid: result.event.uid,
-          attendeeEmail: result.attendee.email,
-        },
-        "Event joined but confirmation email failed",
-      );
-    }
-
-    // Best effort, like the attendee's own confirmation: a failed notice never
-    // undoes the registration.
-    try {
-      const organizerEmail = await eventService.findOrganizerEmail(
-        result.event,
-      );
-      if (organizerEmail) {
-        await sendEventJoinOrganizerNotice(
-          organizerEmail,
-          result.event,
-          result.attendee.name || "",
-        );
-      }
-    } catch (error) {
-      logger.error(
-        { error, eventUid: result.event.uid },
-        "Event joined but organizer notice failed",
-      );
-    }
-  }
 
   const message = result.alreadyJoined
     ? going
@@ -229,8 +157,11 @@ export async function joinEvent(req: AuthenticatedRequest, res: Response) {
       joined: going,
       status: result.status,
       alreadyJoined: result.alreadyJoined,
-      emailSent,
-      emailFailed,
+      // The confirmation is queued with the registration and sent by the
+      // worker, in production only. A send that fails is the worker's to retry,
+      // so this request never has a failure to report.
+      emailSent: env.NODE_ENV === "production" && result.confirmationQueued,
+      emailFailed: false,
     });
 }
 
@@ -258,8 +189,8 @@ export async function listAttendees(req: AuthenticatedRequest, res: Response) {
       name: event.name,
       status: event.status,
       capacity: event.capacity,
-      access: effectiveAccess(event),
-      waitlistEnabled: event.waitlistEnabled !== false,
+      access: event.access,
+      waitlistEnabled: event.waitlistEnabled,
     },
     data,
     pagination: buildPaginationMeta({ page, limit, total }),
@@ -309,52 +240,30 @@ export async function getRegistrationStatus(
   return res.status(STATUS_CODE.OK).json(status);
 }
 
-/**
- * Approves a request or promotes someone off the waitlist (PG-4, PG-14). The
- * person is emailed that their place is confirmed, in production only and best
- * effort; a failed email never undoes the approval.
- */
+/** Approves a request or promotes someone off the waitlist (PG-4, PG-14). */
 export async function approveAttendee(
   req: AuthenticatedRequest,
   res: Response,
 ) {
-  const { event, attendee, changed } = await eventService.approveRegistration(
+  const attendee = await eventService.approveRegistration(
     req.auth.email,
     req.params.uid,
     req.params.registrationId,
   );
 
-  if (changed) {
-    try {
-      await sendEventJoinConfirmation(attendee.email, attendee.name, event);
-    } catch (error) {
-      logger.error(
-        { error, eventUid: event.uid, attendeeEmail: attendee.email },
-        "Registration approved but confirmation email failed",
-      );
-    }
-  }
-
   return res.status(STATUS_CODE.OK).json({ attendee });
 }
 
-/**
- * Declines or removes a person (PG-4, PG-14) and tells them, unless they were
- * already declined.
- */
+/** Declines or removes a person (PG-4, PG-14). */
 export async function declineAttendee(
   req: AuthenticatedRequest,
   res: Response,
 ) {
-  const { event, attendee, previousStatus } =
-    await eventService.declineRegistration(
-      req.auth.email,
-      req.params.uid,
-      req.params.registrationId,
-    );
-  if (previousStatus) {
-    await notifyDeclined(event, attendee, previousStatus);
-  }
+  const attendee = await eventService.declineRegistration(
+    req.auth.email,
+    req.params.uid,
+    req.params.registrationId,
+  );
 
   return res.status(STATUS_CODE.OK).json({ attendee });
 }
@@ -363,24 +272,11 @@ export async function inviteAttendees(
   req: AuthenticatedRequest,
   res: Response,
 ) {
-  const { event, invited, skipped } = await eventService.inviteByEmail(
+  const { invited, skipped } = await eventService.inviteByEmail(
     req.auth.email,
     req.params.uid,
     (req.body as InviteBody).emails,
   );
-
-  // One email per new invite, best effort and production only.
-  const organizerName = event.hostName;
-  for (const address of invited) {
-    try {
-      await sendEventInvitation(address, event, organizerName);
-    } catch (error) {
-      logger.error(
-        { error, eventUid: event.uid, inviteeEmail: address },
-        "Invite saved but invitation email failed",
-      );
-    }
-  }
 
   return res.status(STATUS_CODE.CREATED).json({ invited, skipped });
 }

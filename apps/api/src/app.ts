@@ -3,7 +3,6 @@ import cookieParser from "cookie-parser";
 import cors from "cors";
 import express, { Express } from "express";
 import helmet from "helmet";
-import mongoose from "mongoose";
 import pinoHttp from "pino-http";
 import swaggerUi from "swagger-ui-express";
 import { isDatabaseConnected } from "./config/database";
@@ -12,10 +11,19 @@ import { logger } from "./config/logger";
 import { clearResetOutbox, getLastResetUrl } from "./config/mailer";
 import passport from "./config/passport";
 import { swaggerSpec } from "./config/swagger";
+import { resetDatabase } from "./db/reset";
 import { errorHandler, notFoundHandler } from "./middleware/error-handler";
 import { apiLimiter } from "./middleware/rate-limit";
 import { storageDriver, uploadsDir } from "./modules/uploads/upload.service";
 import routes from "./routes/index";
+import { asyncHandler } from "./utils/async-handler";
+
+/**
+ * Answers without touching the database, so frequent uptime checks do not keep
+ * a scale-to-zero database awake. `api/index.ts` skips its connection gate for
+ * this path too.
+ */
+export const LIVENESS_PATH = "/health/live";
 
 export function createApp(): Express {
   const app = express();
@@ -94,19 +102,26 @@ export function createApp(): Express {
     res.send("HELLO FROM API");
   });
 
+  app.get(LIVENESS_PATH, (_req, res) => {
+    res.json({ status: "ok" });
+  });
+
   // Reports the real database state. A down database answers 503, so a free
   // uptime monitor pointed at this URL alerts without any extra service (O-5).
-  app.get("/health", (_req, res) => {
-    const connected = isDatabaseConnected();
-    res.status(connected ? 200 : 503).json({
-      status: connected ? "ok" : "unavailable",
-      mongo: connected ? "connected" : "disconnected",
-    });
-  });
+  app.get(
+    "/health",
+    asyncHandler(async (_req, res) => {
+      const connected = await isDatabaseConnected();
+      res.status(connected ? 200 : 503).json({
+        status: connected ? "ok" : "unavailable",
+        postgres: connected ? "connected" : "disconnected",
+      });
+    }),
+  );
 
   /**
    * Test-only, gated behind NODE_ENV==="test" so it can never exist in a
-   * real deployment. Wipes every collection in the connected Mongo instance
+   * real deployment. Wipes every PostgreSQL table
    * — Playwright's global setup calls this between spec files instead of
    * restarting the whole e2e server, the same isolation Jest's own
    * `afterEach` gets for free from an in-process app. See
@@ -116,12 +131,7 @@ export function createApp(): Express {
    */
   if (env.NODE_ENV === "test") {
     app.post("/__test__/reset", async (_req, res) => {
-      const collections = mongoose.connection.collections;
-      await Promise.all(
-        Object.values(collections).map((collection) =>
-          collection.deleteMany({}),
-        ),
-      );
+      await resetDatabase();
       clearResetOutbox();
       res.status(204).end();
     });

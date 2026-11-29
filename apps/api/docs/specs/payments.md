@@ -17,16 +17,18 @@ razorpay.orders.create({
 
 Response: `200 { id, currency, amount }` — a deliberately narrowed subset of Razorpay's full order object. **Still writes nothing to this API's own database** — unlike the sponsorship flow below, this generic route has no caller today (`donate-shop-trending`'s `Donate.tsx` is unrouted and separately broken — see that feature's own spec) and was left as-is rather than retrofitted with persistence it has no consumer to exercise.
 
-## The organization sponsorship flow — `Order` model, September 2026
+## The organization sponsorship flow (September 2026)
 
-An organization can turn on `sponsorship.enabled` (see [organizations.md](./organizations.md)), which puts a real "Support {name}" button on its public profile. This is the first payment flow in the app backed by a persisted record — see [order.model.ts](../../src/modules/payments/order.model.ts):
+An organization can turn on `sponsorship.enabled` (see [organizations.md](./organizations.md)), which puts a real "Support {name}" button on its public profile.
+This is the one payment flow backed by a stored record: the `payment_orders` table ([order.model.ts](../../src/modules/payments/order.model.ts)).
+An order points at its organization with a restricting foreign key, so an organization with orders cannot be deleted.
 
 | Field | Notes |
 |---|---|
 | `organizationHandle` | Indexed. Which organization this order/payment is for. |
 | `amountPaise` | The amount actually sent to Razorpay, in paise. |
 | `currency` | `"INR"`, same hardcoded constant as the generic route. |
-| `razorpayOrderId` | Unique. What ties this document to Razorpay's own order. |
+| `razorpayOrderId` | Unique. What ties this row to Razorpay's own order. |
 | `razorpayPaymentId` | Set once verification succeeds. |
 | `status` | `"created" \| "paid" \| "failed"`. |
 | `supporterName` / `supporterEmail` | Optional, supplied by whoever is paying — no account is required to sponsor an organization. |
@@ -37,7 +39,7 @@ No auth — a supporter doesn't need a KarmaCircle account. `validate(organizati
 
 1. `404` if the handle isn't a **live** organization (`findLiveByHandle` — the same lookup `GET /organizations/{handle}` uses, so a draft can't be sponsored any more than it can be viewed).
 2. `403` (`SPONSORSHIP_NOT_ENABLED`) if the organization hasn't turned `sponsorship.enabled` on.
-3. Otherwise creates the Razorpay order exactly like the generic route does, **and** persists an `Order` document with `status: "created"`.
+3. Otherwise creates the Razorpay order exactly like the generic route does, **and** stores an order with `status: "created"`.
 
 Response: `200 { id, currency, amount, organizationName }`.
 
@@ -46,8 +48,8 @@ Response: `200 { id, currency, amount, organizationName }`.
 No auth. `validate(verifySponsorshipPaymentSchema)` — the three fields Razorpay Checkout's own success `handler` callback hands back: `razorpay_order_id`, `razorpay_payment_id`, `razorpay_signature`. `paymentService.verifySponsorshipPayment`:
 
 1. Looks up the `Order` by `razorpayOrderId` **and** `organizationHandle` together — a signature that's valid for one organization's order can't be replayed against a different handle in the URL. `404` (`PAYMENT_ORDER_NOT_FOUND`) if nothing matches.
-2. Recomputes the HMAC-SHA256 of `"{order_id}|{payment_id}"` keyed with `RAZORPAY_KEY_SECRET` — exactly Razorpay's own documented verification step — and compares it to the supplied signature with `crypto.timingSafeEqual`. A mismatch flips the order to `"failed"` and responds `400` (`PAYMENT_VERIFICATION_FAILED`).
-3. On a match, and only if the order wasn't already `"paid"` (re-verifying an already-paid order is a no-op, not a double credit), flips it to `"paid"` (a single atomic `findOneAndUpdate` conditioned on status not already paid, so two concurrent verify calls cannot both credit; only the call that wins the flip proceeds), stores `razorpayPaymentId`, and increments `Organization.raisedViaPlatformPaise` by exactly this order's amount via `$inc` — the *only* place in the codebase that field is ever written.
+2. Recomputes the HMAC-SHA256 of `"{order_id}|{payment_id}"` keyed with `RAZORPAY_KEY_SECRET` (Razorpay's documented verification step) and compares it to the supplied signature with `crypto.timingSafeEqual`. A mismatch marks an unpaid order `"failed"` and responds `400` (`PAYMENT_VERIFICATION_FAILED`); it never changes a paid one.
+3. On a match, one transaction flips an unpaid order to `"paid"`, stores `razorpayPaymentId`, and adds the amount to the organization's `raisedViaPlatformPaise`, the only place that column is written. Re-verifying a paid order changes nothing, and two concurrent calls credit it once.
 
 Response: `200 { status, raisedViaPlatform }` (`raisedViaPlatform` in rupees, for the frontend to show immediately without a second fetch).
 

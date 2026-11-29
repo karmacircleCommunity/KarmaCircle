@@ -1,6 +1,11 @@
 import { expect, test, type Page } from "@playwright/test";
 import { E2E_API_URL } from "../env";
-import { chooseFilter, chooseKind } from "./event-helpers";
+import {
+  chooseFilter,
+  chooseKind,
+  openCreateStep,
+  publishFromCreateForm,
+} from "./event-helpers";
 
 /**
  * Responsive/behavior coverage for `/events` (September 2026 rewrite —
@@ -463,7 +468,7 @@ test("an organization publishes an in-person event from the full-page form", asy
   await expect(
     page.getByRole("heading", { name: "Bring people together" }),
   ).toBeVisible();
-  await expect(page.getByText("Live preview")).toBeVisible();
+  await expect(page.getByText("Step 1 of 4")).toBeVisible();
   await expectNoHorizontalOverflow(page);
 
   const eventName = `Riverbank Cleanup ${stamp.slice(-8)}`;
@@ -494,9 +499,11 @@ test("an organization publishes an in-person event from the full-page form", asy
     ),
   });
   await chooseKind(page, "volunteering");
+  await openCreateStep(page, "When and where");
+  await expectNoHorizontalOverflow(page);
   await page.getByRole("button", { name: /Online/ }).click();
   await page.getByLabel("Meeting link").fill("zoom.example.com/j/123");
-  await page.getByRole("button", { name: "Publish event" }).click();
+  await publishFromCreateForm(page);
   await expect(
     page.getByText("Enter a complete link starting with http:// or https://", {
       exact: true,
@@ -506,6 +513,9 @@ test("an organization publishes an in-person event from the full-page form", asy
   await page.getByLabel("Street address").fill("12 River Road");
   await page.getByLabel("City").fill("Guwahati");
   await page.getByLabel("State or region").fill("Assam");
+  await openCreateStep(page, "Review and publish");
+  await expect(page.getByText("Live preview").first()).toBeVisible();
+  await expectNoHorizontalOverflow(page);
   await page.getByRole("button", { name: "Publish event" }).click();
 
   await expect(page).toHaveURL(new RegExp(`/events/${eventSlug}$`), {

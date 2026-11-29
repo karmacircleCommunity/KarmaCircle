@@ -4,7 +4,7 @@ import type { LeadershipMember, OrganizationSetupForm } from "../../types";
 const MAX_LEADERS = 8;
 
 const fieldInput =
-  "w-full rounded-lg border border-brand-secondary/15 bg-white px-3 py-2 font-poppins text-body text-ink outline-none transition-colors placeholder:text-ink/30 focus:border-brand";
+  "w-full rounded-lg border border-brand-secondary/15 bg-white px-3 py-2 font-poppins text-body text-ink outline-none transition-colors placeholder:text-ink/65 focus:border-brand";
 
 /**
  * The one "list" question in the setup flow — a repeating card editor for
@@ -52,7 +52,7 @@ const SetupLeadershipEditor = ({
   return (
     <div className="flex flex-col gap-4">
       {leaders.length === 0 && (
-        <p className="font-poppins text-body text-ink/50">
+        <p className="font-poppins text-body text-ink/65">
           Nobody added yet — this is optional.
         </p>
       )}
@@ -64,6 +64,7 @@ const SetupLeadershipEditor = ({
         >
           <input
             type="text"
+            aria-label={`Leader ${index + 1} name`}
             value={leader.name}
             onChange={(event) => update(index, { name: event.target.value })}
             placeholder="Name"
@@ -73,6 +74,7 @@ const SetupLeadershipEditor = ({
           />
           <input
             type="text"
+            aria-label={`Leader ${index + 1} title`}
             value={leader.title}
             onChange={(event) => update(index, { title: event.target.value })}
             placeholder="Title, e.g. Founder"
@@ -82,12 +84,14 @@ const SetupLeadershipEditor = ({
           />
           <input
             type="url"
+            aria-label={`Leader ${index + 1} photo URL`}
             value={leader.photo ?? ""}
             onChange={(event) => update(index, { photo: event.target.value })}
             placeholder="Photo URL (optional)"
             className={`${fieldInput} sm:col-span-2`}
           />
           <textarea
+            aria-label={`Leader ${index + 1} short bio`}
             value={leader.bio ?? ""}
             onChange={(event) => update(index, { bio: event.target.value })}
             placeholder="Short bio (optional)"

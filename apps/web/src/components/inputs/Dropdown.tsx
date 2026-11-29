@@ -364,7 +364,7 @@ const Dropdown = <T extends string = string>({
         className={`flex min-h-12 w-full items-center justify-between gap-3 rounded-lg border px-4 py-3 text-left font-outfit text-body transition outline-none ${triggerState} ${className}`}
       >
         <span
-          className={`min-w-0 flex-1 truncate ${selected ? "text-ink" : "text-ink/40"}`}
+          className={`min-w-0 flex-1 truncate ${selected ? "text-ink" : "text-ink/65"}`}
         >
           {selected?.label ?? placeholder}
         </span>
@@ -416,7 +416,7 @@ const Dropdown = <T extends string = string>({
                   autoCapitalize="none"
                   autoCorrect="off"
                   spellCheck={false}
-                  className="min-h-12 w-full min-w-0 border-none bg-transparent font-outfit text-body text-ink outline-none placeholder:text-ink/40"
+                  className="min-h-12 w-full min-w-0 border-none bg-transparent font-outfit text-body text-ink outline-none placeholder:text-ink/65"
                 />
               </div>
             )}
@@ -466,7 +466,7 @@ const Dropdown = <T extends string = string>({
                     <span className="min-w-0">
                       <span className="block break-words">{option.label}</span>
                       {option.description && (
-                        <span className="mt-0.5 block font-poppins text-caption font-normal text-ink/55">
+                        <span className="mt-0.5 block font-poppins text-caption font-normal text-ink/65">
                           {option.description}
                         </span>
                       )}
@@ -483,7 +483,7 @@ const Dropdown = <T extends string = string>({
             </ul>
 
             {visible.length === 0 && (
-              <p className="m-0 px-4 py-6 text-center font-poppins text-body text-ink/55">
+              <p className="m-0 px-4 py-6 text-center font-poppins text-body text-ink/65">
                 {emptyMessage}
                 {query.trim() ? ` for “${query.trim()}”` : ""}
               </p>

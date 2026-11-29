@@ -52,7 +52,7 @@ Do not leave it ambiguous.
 
 ---
 
-## D4 — Two Google Font faces loaded and never used — OPEN
+## D4 — Two Google Font faces loaded and never used — FIXED 2026-11-29
 
 [apps/web/index.html](../../../apps/web/index.html) loads **Ubuntu (400)** and **Open Sans (400)**.
 Neither has a `--font-*` token and neither appears in any `className`.

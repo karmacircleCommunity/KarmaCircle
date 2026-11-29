@@ -37,7 +37,7 @@ const Error404 = () => {
       {/* min-h keeps the footer at the bottom of the viewport on a page
           this short, instead of riding up under the copy. */}
       <main className="mx-auto flex min-h-[68vh] max-w-2xl flex-col items-start px-9 py-20 sm:px-10 sm:py-24 lg:px-12">
-        <span className="rounded-full border border-brand/20 bg-brand/5 px-3.5 py-1.5 font-outfit text-caption font-medium tracking-[0.16em] text-brand uppercase">
+        <span className="rounded-full border border-brand/20 bg-brand/5 px-3.5 py-1.5 font-outfit text-caption font-medium tracking-[0.16em] text-brand-hover uppercase">
           Error 404
         </span>
 
@@ -57,7 +57,7 @@ const Error404 = () => {
           <FiArrowLeft aria-hidden="true" /> Back to home
         </Button>
 
-        <p className="mt-6 font-poppins text-body text-ink/60">
+        <p className="mt-6 font-poppins text-body text-ink/65">
           Or browse{" "}
           <Link
             to="/organizations"

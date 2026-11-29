@@ -1,8 +1,8 @@
-import { MongoRateLimitStore } from "../src/middleware/mongo-rate-limit-store";
+import { PostgresRateLimitStore } from "../src/middleware/postgres-rate-limit-store";
 
-describe("MongoRateLimitStore (S-2)", () => {
+describe("PostgresRateLimitStore (S-2)", () => {
   function makeStore(windowMs = 60_000) {
-    const store = new MongoRateLimitStore();
+    const store = new PostgresRateLimitStore();
     store.init({ windowMs } as never);
     return store;
   }

@@ -8,6 +8,7 @@ import {
   signUpOrganization,
   TINY_PNG_BASE64,
   uniqueStamp,
+  openCreateStep,
 } from "./event-helpers";
 
 /**
@@ -57,6 +58,7 @@ async function fillBasics(page: Page, name: string) {
     mimeType: "image/png",
     buffer: Buffer.from(TINY_PNG_BASE64, "base64"),
   });
+  await openCreateStep(page, "When and where");
   await page.getByLabel("Street address").fill("12 River Road");
   await page.getByLabel("City").fill("Guwahati");
   await page.getByLabel("State or region").fill("Assam");

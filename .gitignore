@@ -20,6 +20,11 @@ node_modules
 .DS_Store
 *.pem
 
+# env files under any name, and database dumps. Only the examples are tracked.
+.env.*
+!.env.example
+*.dump
+
 # local env files
 .env*.local
 .env

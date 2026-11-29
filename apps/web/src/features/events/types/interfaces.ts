@@ -348,9 +348,9 @@ export interface JoinNoteDialogProps {
 }
 
 /**
- * One event exactly as `GET /events` returns it — the raw Mongoose
- * document. Mirrors `IEvent` in `apps/api/src/modules/events/event.model.ts`;
- * the two must change together.
+ * One event exactly as `GET /events` returns it. Mirrors `IEvent` in
+ * `apps/api/src/modules/events/event.model.ts` (the API sends its `id` as
+ * `_id`); the two must change together.
  */
 export interface ApiEvent {
   _id: string;

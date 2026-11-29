@@ -1,41 +1,23 @@
-import mongoose, { Document, Schema } from "mongoose";
+import { index, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
 
-export interface IReportProblem extends Document {
-  firstName: string;
-  lastName: string;
-  email: string;
-  reportmessage: string;
-  createdAt: Date;
-  updatedAt: Date;
-}
-
-const reportProblemSchema = new Schema<IReportProblem>(
+/** "Report a problem" submissions. */
+export const problemReports = pgTable(
+  "problem_reports",
   {
-    firstName: {
-      type: String,
-      required: true,
-    },
-    lastName: {
-      type: String,
-      required: true,
-    },
-    email: {
-      type: String,
-      required: true,
-    },
-    reportmessage: {
-      type: String,
-      required: true,
-    },
+    id: uuid("id").primaryKey().defaultRandom(),
+    firstName: text("first_name").notNull(),
+    lastName: text("last_name").notNull(),
+    email: text("email").notNull(),
+    reportmessage: text("report_message").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
   },
-  { timestamps: true },
-);
-
-// Backs hasReportedRecently's `{ email, createdAt: { $gte: cutoff } }` query
-// (report.service.ts) — without this, that lookup is a full collection scan.
-reportProblemSchema.index({ email: 1, createdAt: 1 });
-
-export const ReportProblem = mongoose.model<IReportProblem>(
-  "report",
-  reportProblemSchema,
+  // Backs the cooldown lookup (report.service.ts).
+  (table) => [
+    index("problem_reports_email_created_at_idx").on(
+      table.email,
+      table.createdAt,
+    ),
+  ],
 );

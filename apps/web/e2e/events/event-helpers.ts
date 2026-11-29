@@ -158,6 +158,26 @@ export interface SeedEventOptions {
 
 /** Publishes an event as the organization signed in on `page`. The API only
  *  accepts a start time in the future and an end after the start. */
+/** Opens one step of the create form from its stepper. */
+export async function openCreateStep(
+  page: Page,
+  step:
+    "The basics" | "Who can attend" | "When and where" | "Review and publish",
+) {
+  const button = page
+    .getByRole("navigation", { name: "Event steps" })
+    .getByRole("button", { name: new RegExp(step) });
+  await button.click();
+  await expect(button).toHaveAttribute("aria-current", "step");
+}
+
+/** Presses "Publish event" on the create form's last step. With something
+ *  missing, the form moves to the first step that needs it. */
+export async function publishFromCreateForm(page: Page) {
+  await openCreateStep(page, "Review and publish");
+  await page.getByRole("button", { name: "Publish event" }).click();
+}
+
 /**
  * Opens one section tab of the event edit form ("Basics", "Date & place",
  * "Attendance" or "More details"). The edit form shows one section at a time, so

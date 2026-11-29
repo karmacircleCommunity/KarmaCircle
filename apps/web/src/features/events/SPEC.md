@@ -32,7 +32,7 @@ specs passed on Chromium, Firefox and WebKit on 2026-11-16 (45 of 45), after
 `events-responsive.spec.ts` was changed to seed future events that end after they
 start and to backdate its past event. See
 [e2e/events/README.md](../../../e2e/events/README.md).
-`event-attendee-states.spec.ts` and `event-draft-minimum.spec.ts` were written on 2026-11-26, when `attendee-journey.spec.ts` and `event-access.spec.ts` were also changed; these have **not been run** since.
+The whole folder passed on Chromium, Firefox and WebKit on 2026-11-29 (273 of 273).
 
 ## What this feature is responsible for
 
@@ -90,9 +90,14 @@ and every read goes through `useSWR` with `eventEndpoints` from
 | `utils/inviteEmails.ts` | `parseInviteEmails`: splits the typed emails and folds case | ✅ used by `EventInvitePanel.tsx` |
 | `constants/eventAccess.ts` | The three access levels (slug, label, hint), `accessLabel` and `REGISTRATION_STATUS_LABELS`; mirrors the API | ✅ used by the form, card, hero, facts and My Events |
 | `components/ConfirmDialog.tsx` | Shared native `<dialog>` confirmation (safe answer focused first, Escape held while busy) | ✅ used by `CancelEventDialog.tsx`, `JoinNoteDialog.tsx`, `HostedEvents.tsx` and the leave confirmation in `DetailedEvent.tsx` |
-| `components/EventDetailsSection.tsx` | Section 04 of the event form (November 2026, PG-7): write-up, contact email, minimum age, fee, what to bring, languages, agenda editor and the mode's own notes | ✅ used by `CreateEvents.tsx` |
+| `components/EventStepper.tsx` | The create flow's four steps: a row above the form from `md`, bars below | ✅ used by `CreateEvents.tsx` |
+| `components/EventReview.tsx` | The create flow's review step: every value and what publishing still needs | ✅ used by `CreateEvents.tsx` |
+| `components/EventPreview.tsx` | The live preview card | ✅ used by `CreateEvents.tsx` |
+| `utils/currentErrors.ts` | Drops a message once its box changes | ✅ used by `CreateEvents.tsx` |
+| `utils/shiftEnd.ts` | Moves the end with the start, keeping the length | ✅ used by `CreateEvents.tsx` |
+| `components/EventDetailsSection.tsx` | "More details" on the edit form only (November 2026, PG-7): write-up, contact email, minimum age, fee, what to bring, languages, agenda editor and the mode's own notes | ✅ used by `CreateEvents.tsx` |
 | `components/EventFormParts.tsx` | `Field`, `FormSection` and the shared input classes of the event form; `FormSection` becomes a `role="tabpanel"` in edit mode | ✅ used by `CreateEvents.tsx` and `EventDetailsSection.tsx` |
-| `components/EditSectionTabs.tsx` | The four section tabs of the edit form (Basics, Date & place, Attendance, More details): underline tabs in the page flow, roving tabindex, arrow-key navigation, error dot | ✅ used by `CreateEvents.tsx` in edit mode |
+| `components/EditSectionTabs.tsx` | The four section tabs of the edit form (Basics, Attendance, Date & place, More details): underline tabs in the page flow, roving tabindex, arrow-key navigation, error dot | ✅ used by `CreateEvents.tsx` in edit mode |
 | `utils/eventDetailFields.ts` | Form text to API shape and back for the optional details: `normalizeDetails`, `detailPayloadForCreate`, `detailChanges`, `validateDetails`, limits (mirror the API) | ✅ used by `validateEvent.ts`, `buildEventChanges.ts`, `eventToFormState.ts` |
 | `utils/eventMode.ts` | `hasVenue`, `hasOnlineAccess`, `hasVenueContent`, `hasJoiningContent`, `MODE_LABELS` and `describeWhere` for the three formats (In person, Online, Hybrid; November 2026, PG-10) | ✅ used by the form, hero, card, lists and location panel |
 | `utils/eventTags.ts` | `parseTags`, `formatTags`, `validateTags` (comma separated, lower-cased, de-duplicated, up to 8; PG-9) | ✅ used by `validateEvent.ts`, `buildEventChanges.ts`, `eventToFormState.ts` |
@@ -276,10 +281,11 @@ for the schema.
 
 **Registration is saved.** Joining calls authenticated `POST /events/:uid/join`
 and saves one registration per account, which is going, pending (asked to join an
-approval event), waitlisted (the event was full) or declined. The API sends
-confirmation to the account email only in production, and only to a person who is
-going; development and test suppress delivery and report `emailSent: false` with
-`emailFailed: false`, and the page warns about email only when `emailFailed` is true. Events
+approval event), waitlisted (the event was full) or declined. The API queues a
+confirmation to the account email, only for a person who is going, and a worker
+sends it in production. `emailSent` is `true` when it was queued in production;
+`emailFailed` is always `false` since 2026-11-29, so the page's email warning no
+longer appears. Events
 that have started are rejected by the API, and so is a person who is not invited to an
 invite-only event. `going`/`spotsLeft` come from the event's capacity
 (`capacityCounts`); do not derive counts from registrations. See
@@ -361,7 +367,7 @@ values); `pages/EditEvent.tsx` renders the same `EventForm` with a stored event
 for `/organization/events/:eventId/edit`. In edit mode (`original` prop) the
 page address is read-only, the heading is "Edit your event", and `useEvent`
 sends only the changed fields to `PATCH /events/:uid`. Edit mode shows Basics,
-Date & place, Attendance, and More details as one section at a time, chosen from
+Attendance, Date & place, and More details as one section at a time, chosen from
 underline tabs (`components/EditSectionTabs.tsx`) that sit in the page flow and
 scroll away with the form rather than being pinned to the window. The tabs
 follow the ARIA tabs pattern (Left, Right, Home and End move between them), and
@@ -374,10 +380,9 @@ before discarding edits; closing or refreshing uses the browser's
 unsaved-changes prompt. The blank values are built by `createInitialEvent()`
 when the form opens, no longer once at module load.
 
-This is a page, not a modal. It uses a responsive form with four sections,
+This is a page, not a modal. Creating is a four-step flow (basics, who can attend, when and where, review; 2026-11-29, see [the events spec](../../../../../docs/specs/events.md#the-create-stepper-2026-11-29)), without the optional details. It uses
 native date/time controls, mode-specific location or meeting details,
-who can join (a dropdown) and an optional waitlist, image upload, and a live event preview. Edit mode shows one
-section at a time; event creation keeps the sections together. Event name and
+who can join (a dropdown) and an optional waitlist, image upload, and a live event preview. Event name and
 description character counts sit beside their field labels. The description
 includes a prompt for useful event details. The event page address is an
 editable URL-safe path ending generated from the event name; it is part of the
@@ -385,7 +390,7 @@ KarmaCircle page URL, not an external site. Online meeting URLs must be absolute
 HTTP or HTTPS URLs. Submit errors are shown inline and focus moves to the first
 invalid field. On success, the organizer lands on `/events/:uid`.
 
-**Local state, `event`** (`createInitialEvent()`, where `start` is a day and an hour from now and `end` is an hour later):
+**Local state, `event`** (`createInitialEvent()`, where `start` is the full hour about a day from now and `end` is an hour later):
 
 ```js
 {
@@ -424,12 +429,13 @@ country; `mode === "Online"` shows a video platform and meeting link. The API no
 longer requires the legacy `mapIframe` field; event detail builds a map search
 link from the saved address.
 
-**Submit:** the form's own submit (`handleSubmit`) is the publish intent, and the "Save as draft" button calls `submit("draft")`.
-Both validate for that intent, open the section of and focus the first invalid field, and prevent duplicate submission while the API call is in flight; only the pressed button shows its busy label.
-Fields the API refuses are marked the same way.
-`SaveRequirements` (`EventFormParts.tsx`) states beside the buttons what a draft needs and what publishing also needs.
+**Submit:** on the create flow, the form's submit is "Next" on steps 1 to 3 and "Publish event" on the review step; "Save as draft" calls `submit("draft")`.
+On a draft's edit form "Publish event" is a plain button, so Enter never publishes a draft.
+On a published event's edit form Enter saves the changes.
+A failed check opens the step or section of the first invalid field and focuses it; duplicate submission is blocked while the API call is in flight.
+Fields the API refuses are marked the same way, and a `409` marks the page address.
+`SaveRequirements` (`EventFormParts.tsx`) states on the review step and on a draft's edit form what a draft needs and what publishing also needs.
 After a publish the organizer lands on `/events/:uid`; after a draft save, on `/events/mine?tab=hosting&show=drafts`.
-Pressing Enter in a text box submits the form, so it publishes (see [known-issues.md](../../../../../docs/specs/known-issues.md#events---open-points-2026-11-26)).
 
 ## `hooks/useEvent.ts` - pairs with `CreateEvents` only
 
@@ -552,12 +558,13 @@ CreateEvents.tsx — full-page form at /organization/events/new
    ▼
 local `event` state (name/dates/mode/uid/description/coverImage/mode-specific fields/access/waitlistEnabled)
    ▼
-Publish (form submit) or Save as draft → validateEvent(intent) → submitCallback(event, onSuccess, errors, intent)
+Publish (review step) or Save as draft → validateEvent(intent) → submitCallback(event, onSuccess, errors, intent)
    ▼
 CreateEvent(buildCreatePayload(event, intent))   [KarmaCircleApi.ts, POST /events/create]
    ▼
 201 ──► toast, open event detail (a draft: back to My events, Drafts), revalidate current host list
 400 ──► toast the first field message, mark the refused fields
+409 ──► the page address is taken: mark that box
 ```
 
 ```

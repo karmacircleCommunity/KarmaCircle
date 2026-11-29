@@ -6,7 +6,8 @@ The root [`CI` workflow](../../.github/workflows/ci.yml) runs for every pull req
 It installs the pinned pnpm workspace, runs lint and type checks, builds both apps, installs Playwright browsers, and runs the API and frontend suites with `pnpm test`.
 The four deploy workflows (`api-production`, `api-production-dev`, `web-prodtest`, `web-production-dev`) call the same workflow with `browser-tests: false` (since 2026-11-19).
 They lint, type-check and build, then run only the API Jest suite and the frontend unit tests, and skip the Playwright install and browser suite, which took about 25 minutes of a 27 minute deploy.
-Pull requests, and the PR preview workflow `web-prtests`, still run the full suite.
+Pull requests still run the full suite.
+The PR preview workflow `web-prtests` was removed on 2026-11-29 ([security](./security.md#automation-abuse-protection-2026-11-29)).
 The workflow uses the `pull_request` event, read-only repository permissions, and no repository secrets, so fork contributions can run the same checks safely.
 The GitHub ruleset for `main` requires the `validate` check for pull requests and requires one approval with review threads resolved.
 Tamal's account is the only bypass actor, so he can push directly to `main`.
@@ -25,7 +26,7 @@ This suite is deliberately **full-stack**: a real browser (via Playwright) drive
 | [`e2e/landing-home/`](../../apps/web/e2e/landing-home/) | The marketing home page, hero CTA, footer newsletter | [README](../../apps/web/e2e/landing-home/README.md) |
 | [`e2e/onboarding-profile/`](../../apps/web/e2e/onboarding-profile/) | Individual editor navigation/save/exit and retired profile URLs; browser specs updated but not rerun for removal | [README](../../apps/web/e2e/onboarding-profile/README.md) |
 | [`e2e/organizations/`](../../apps/web/e2e/organizations/) | The organization signup→draft→live setup wizard | [README](../../apps/web/e2e/organizations/README.md) |
-| [`e2e/events/`](../../apps/web/e2e/events/) | Public event directory filtering and responsive layout, organizer publishing, the attendee journey, online-event publishing, and editing and cancelling an event, leaving, capacity, the attendee list and the optional details (on 2026-11-23 the folder (then 50 tests) ran on Chromium, Firefox and WebKit, 13 of the 150 results failed (a real My Events label bug and three stale test expectations), and after the fixes every one passed). `event-attendee-states.spec.ts` and `event-draft-minimum.spec.ts`, written 2026-11-26, have not been run | [README](../../apps/web/e2e/events/README.md) |
+| [`e2e/events/`](../../apps/web/e2e/events/) | Public event directory filtering and responsive layout, organizer publishing, the attendee journey, online-event publishing, and editing and cancelling an event, leaving, capacity, the attendee list and the optional details (on 2026-11-23 the folder (then 50 tests) ran on Chromium, Firefox and WebKit, 13 of the 150 results failed (a real My Events label bug and three stale test expectations), and after the fixes every one passed). on 2026-11-29 the whole folder, including `event-create-stepper.spec.ts`, passed 273 of 273 on the three browsers | [README](../../apps/web/e2e/events/README.md) |
 
 `e2e/smoke.spec.ts` stays at the top level — it's cross-cutting infrastructure (backend reachability, basic nav) rather than any one feature's own behavior. `e2e/env.ts` and `e2e/global-setup.ts` are shared plumbing, not tests.
 
@@ -37,18 +38,18 @@ Cypress runs *inside* the browser, which makes cross-origin flows (this app's Go
 
 ## The stack, and how it stays isolated from real local dev
 
-A developer's normal `pnpm dev` runs the web app on port 3000 and the API on port 5050, against whatever real MongoDB is configured (see [AGENTS.md](../../AGENTS.md) / the memory note on local dev startup). The Playwright suite must never collide with, or read/write, that real session — so it uses **entirely separate, dedicated infrastructure**:
+A developer's normal `pnpm dev` runs the web app on port 3000 and the API on port 5050, against whatever development database is configured (see [AGENTS.md](../../AGENTS.md) / the memory note on local dev startup). The Playwright suite must never collide with, or read/write, that real session - so it uses **entirely separate, dedicated infrastructure**:
 
 | | Local dev | Playwright e2e |
 |---|---|---|
 | Web port | 3000 | **3001** |
 | API port | 5050 | **5051** |
-| Database | a real MongoDB | `mongodb-memory-server`, fresh per run |
+| Database | `karmacircle_dev` | `karmacircle_e2e`, emptied each run |
 | Outgoing email | an in-memory development outbox, never a real send | an in-memory test outbox, never a real send |
 
 - [`apps/web/e2e/env.ts`](../../apps/web/e2e/env.ts) is the single source of truth for the two e2e ports — imported by `playwright.config.ts`, `global-setup.ts`, and every spec file that needs to call the API directly.
-- [`apps/web/playwright.config.ts`](../../apps/web/playwright.config.ts)'s `webServer` array starts **both** servers itself before any test runs, and tears them down after (locally, `reuseExistingServer: true` keeps them warm across repeated `pnpm test` runs in the same session) — a clean checkout needs nothing running beforehand beyond `pnpm install --frozen-lockfile` and `npx playwright install`.
-  - The API entry runs [`apps/api/tests/e2e/server.ts`](../../apps/api/tests/e2e/server.ts) - a real, listening instance of the API backed by `mongodb-memory-server`, distinct from how Jest drives the same `createApp()` in-process with nothing listening. See `apps/api`'s own testing spec for that file's details, including the test-only `POST /__test__/reset` route it exposes. Since November 2026 that server is an outer Express app that mounts [`tests/e2e/test-routes.ts`](../../apps/api/tests/e2e/test-routes.ts) in front of `createApp()`. It adds one E2E-only route, `POST /__test__/events/:uid/backdate` (body `{ daysAgo }`, a positive number, default 1), which moves an event into the past: `startTime` becomes `daysAgo` days before now, `endTime` two hours later, and `startDate`/`endDate` the matching UTC day starts. It returns `204`, `400` for a bad `daysAgo`, or `404` for an unknown uid, and leaves registrations untouched. It exists because the API refuses to create a past event and refuses to join one that has started, so browser tests publish a future event, optionally join it, then backdate it. It exists only on the isolated E2E server (port 5051), never in the real app.
+- [`apps/web/playwright.config.ts`](../../apps/web/playwright.config.ts)'s `webServer` array starts **both** servers itself before any test runs, and tears them down after (locally, `reuseExistingServer: true` keeps them warm across repeated `pnpm test` runs in the same session) - a clean checkout needs a running local PostgreSQL server, and beyond that only `pnpm install --frozen-lockfile` and `npx playwright install`.
+  - The API entry runs [`apps/api/tests/e2e/server.ts`](../../apps/api/tests/e2e/server.ts) - a real, listening instance of the API backed by its own PostgreSQL database, distinct from how Jest drives the same `createApp()` in-process with nothing listening. See `apps/api`'s own testing spec for that file's details, including the test-only `POST /__test__/reset` route it exposes. Since November 2026 that server is an outer Express app that mounts [`tests/e2e/test-routes.ts`](../../apps/api/tests/e2e/test-routes.ts) in front of `createApp()`. It adds one E2E-only route, `POST /__test__/events/:uid/backdate` (body `{ daysAgo }`, a positive number, default 1), which moves an event into the past: `startTime` becomes `daysAgo` days before now, `endTime` two hours later, and `startDate`/`endDate` the matching UTC day starts. It returns `204`, `400` for a bad `daysAgo`, or `404` for an unknown uid, and leaves registrations untouched. It exists because the API refuses to create a past event and refuses to join one that has started, so browser tests publish a future event, optionally join it, then backdate it. It exists only on the isolated E2E server (port 5051), never in the real app.
   - The web entry runs `vite --port 3001 --strictPort` with `VITE_API_URL` overridden to the e2e API's URL, so the dev server built for this run points at the isolated API, not local dev's 5050.
   - Both commands run via `npx <bin>` with an explicit `cwd`, not `pnpm --filter`/`pnpm exec` — pnpm itself isn't guaranteed to be on `PATH` in every environment (this repo's local dev has the same gap; pnpm is invoked via `npx pnpm@<version>` when it isn't installed globally). `npx` resolves each package's own local devDependency bin from its own `node_modules/.bin` regardless of what's on `PATH`.
 - [`apps/web/e2e/global-setup.ts`](../../apps/web/e2e/global-setup.ts) runs once, after the servers are up and before any test, and `POST`s the e2e API's `/__test__/reset` — guaranteeing the suite starts from an empty database every run.
@@ -88,7 +89,6 @@ From `apps/web`, or from the repo root with `--filter karmacircle-frontend`:
 From the repo root, plain `pnpm test` runs this suite **and** `apps/api`'s Jest suite together (Turborepo runs each workspace's own `test` script; neither depends on the other, so they run concurrently).
 
 The root CI workflow now runs the Playwright suite on every pull request.
-`web-prtests.yml` still has a disabled Cypress job commented out from before this migration; it is not the active test workflow.
 
 ## Known sharp edges (found while building this suite)
 

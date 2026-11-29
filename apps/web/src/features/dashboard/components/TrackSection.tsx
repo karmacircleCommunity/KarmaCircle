@@ -38,11 +38,11 @@ const TrackSection = ({ data }: { data: ViewPoint[] }) => {
         <div>
           <p className="m-0 font-outfit text-caption font-semibold tracking-[0.14em] text-brand uppercase">Profile reach</p>
           <h2 id="dashboard-analytics-title" className="mt-1 font-outfit text-2xl font-semibold tracking-tight text-brand-secondary">Profile views</h2>
-          <p className="mt-1 font-poppins text-caption text-ink/55">Daily views over the last {period} days</p>
+          <p className="mt-1 font-poppins text-caption text-ink/65">Daily views over the last {period} days</p>
         </div>
         <div className="flex rounded-full border border-brand-secondary/10 bg-surface-warm p-1" role="group" aria-label="Analytics date range">
           {([7, 30, 90] as const).map((days) => (
-            <button key={days} type="button" aria-pressed={period === days} onClick={() => setPeriod(days)} className={`min-h-9 rounded-full px-3 font-outfit text-caption font-medium transition-colors ${period === days ? "bg-brand text-white" : "text-ink/60 hover:text-brand"}`}>
+            <button key={days} type="button" aria-pressed={period === days} onClick={() => setPeriod(days)} className={`min-h-9 rounded-full px-3 font-outfit text-caption font-medium transition-colors ${period === days ? "bg-brand text-white" : "text-ink/65 hover:text-brand"}`}>
               {days}D
             </button>
           ))}
@@ -55,7 +55,7 @@ const TrackSection = ({ data }: { data: ViewPoint[] }) => {
         <Summary label="Busiest day" value={total ? peak.views.toLocaleString() : "—"} detail={total ? dateLabel(peak.date, { month: "short", day: "numeric" }) : "No visits yet"} />
       </div>
 
-      {total === 0 && <div className="mt-5 rounded-2xl bg-surface-warm px-4 py-3"><p className="m-0 font-outfit text-body font-semibold text-brand-secondary">Your reach starts here</p><p className="mt-1 mb-0 font-poppins text-caption leading-5 text-ink/55">Profile views appear after people visit your public organization page.</p></div>}
+      {total === 0 && <div className="mt-5 rounded-2xl bg-surface-warm px-4 py-3"><p className="m-0 font-outfit text-body font-semibold text-brand-secondary">Your reach starts here</p><p className="mt-1 mb-0 font-poppins text-caption leading-5 text-ink/65">Profile views appear after people visit your public organization page.</p></div>}
 
       <div className="relative mt-6 h-56" role="img" aria-labelledby="reach-chart-title" aria-describedby="reach-chart-description">
         <svg aria-hidden="true" className="absolute inset-0 size-full overflow-visible" viewBox="0 0 1000 272" preserveAspectRatio="none">
@@ -72,12 +72,12 @@ const TrackSection = ({ data }: { data: ViewPoint[] }) => {
         </svg>
         <span id="reach-chart-title" className="sr-only">Daily organization profile views</span>
         <span id="reach-chart-description" className="sr-only">Line chart for {period} days. {recordedTotal} recorded views and {demoTotal} sample views. Peak day had {total ? peak.views : 0} views.</span>
-        {yTicks.map((tick) => <span key={tick} aria-hidden="true" className="absolute left-0 w-[6%] -translate-y-1/2 pr-1 text-right font-poppins text-caption text-ink/50" style={{ top: `${(y(tick) / 272) * 100}%` }}>{tick}</span>)}
-        {xTickIndexes.map((index) => <span key={points[index].key} aria-hidden="true" className={`absolute bottom-0 font-poppins text-caption text-ink/50 ${index === 0 ? "translate-x-0" : index === period - 1 ? "-translate-x-full" : "-translate-x-1/2"}`} style={{ left: `${(x(index) / 1000) * 100}%` }}>{dateLabel(points[index].date, { month: "short", day: "numeric" })}</span>)}
+        {yTicks.map((tick) => <span key={tick} aria-hidden="true" className="absolute left-0 w-[6%] -translate-y-1/2 pr-1 text-right font-poppins text-caption text-ink/65" style={{ top: `${(y(tick) / 272) * 100}%` }}>{tick}</span>)}
+        {xTickIndexes.map((index) => <span key={points[index].key} aria-hidden="true" className={`absolute bottom-0 font-poppins text-caption text-ink/65 ${index === 0 ? "translate-x-0" : index === period - 1 ? "-translate-x-full" : "-translate-x-1/2"}`} style={{ left: `${(x(index) / 1000) * 100}%` }}>{dateLabel(points[index].date, { month: "short", day: "numeric" })}</span>)}
       </div>
       <div className="mt-2 flex flex-wrap items-center justify-between gap-3 border-t border-brand-secondary/8 pt-4">
-        <p className="m-0 font-poppins text-caption leading-5 text-ink/50">Views count profile loads. They do not represent unique people.</p>
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 font-poppins text-caption text-ink/60" aria-label="Chart legend">
+        <p className="m-0 font-poppins text-caption leading-5 text-ink/65">Views count profile loads. They do not represent unique people.</p>
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 font-poppins text-caption text-ink/65" aria-label="Chart legend">
           <span className="inline-flex items-center gap-2"><i className="h-0.5 w-4 rounded bg-brand" />Recorded ({recordedTotal.toLocaleString()})</span>
           {demoTotal > 0 && <span className="inline-flex items-center gap-2"><i className="h-0.5 w-4 rounded border-t-2 border-dashed border-info" />Sample ({demoTotal.toLocaleString()})</span>}
         </div>
@@ -88,9 +88,9 @@ const TrackSection = ({ data }: { data: ViewPoint[] }) => {
 
 const Summary = ({ label, value, detail }: { label: string; value: string; detail: string }) => (
   <div className="min-w-0 rounded-2xl bg-surface-warm px-3.5 py-3 sm:px-4">
-    <p className="m-0 truncate font-poppins text-caption text-ink/55">{label}</p>
+    <p className="m-0 truncate font-poppins text-caption text-ink/65">{label}</p>
     <p className="mt-1 mb-0 truncate font-outfit text-xl font-semibold tracking-tight text-brand-secondary sm:text-2xl">{value}</p>
-    <p className="mt-0.5 mb-0 truncate font-poppins text-caption text-ink/45">{detail}</p>
+    <p className="mt-0.5 mb-0 truncate font-poppins text-caption text-ink/65">{detail}</p>
   </div>
 );
 

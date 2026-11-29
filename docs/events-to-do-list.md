@@ -59,7 +59,7 @@ Missing: opening the detail page, joining, the "You are going" state, My Events,
 Result: `apps/web/e2e/events/attendee-journey.spec.ts` has 5 tests for these.
 Run on 2026-11-16: all 5 pass on Chromium, Firefox and WebKit.
 A signed-out visitor clicking Join is not covered, because the intended behavior is not decided.
-Superseded 2026-11-26: the visitor is sent to sign in and brought back to the event; `event-attendee-states.spec.ts` covers it and has not been run yet.
+Superseded 2026-11-26: the visitor is sent to sign in and brought back to the event; `event-attendee-states.spec.ts` covers it (passed 2026-11-29).
 
 ### T-4 No test for online event publishing in the browser
 Status: done (2026-11-16). Priority: P2.
@@ -124,6 +124,7 @@ Say plainly that visual review is still pending until it is done.
 Status: open. Priority: P1.
 Review the create form, the event detail page, and My Events in a browser, once Tamal says to test the UI.
 The 2026-11-26 additions (draft and publishing note, join note dialog, "Happening now", Invited tab, publish refusal row) have not been reviewed in a browser.
+2026-11-29: the create form was rebuilt as a four-step flow and reviewed in a browser at 320px to 1470px, then restyled with a horizontal stepper (steps, publish, draft save, draft publish refusal). My Events, the join note dialog, "Happening now", the Invited tab and the publish refusal row are still not reviewed.
 Spot-checked on 2026-11-16 while building PG-1 and PG-2, which is not the full review: the create page, the edit page, Your events with its Edit and Cancel buttons, the cancel dialog, and the cancelled card and detail page at 1024px, and the cancelled detail page, card and edit page messages at 375px.
 My Events was not looked at, and nothing was checked at 320px or on very wide screens.
 
@@ -205,6 +206,8 @@ What is left: `zod` 3 to 4 is a breaking upgrade that touches every schema in th
 The remaining critical `tar` and the npm tooling flaws live inside `semantic-release`'s bundled `npm`, which is development-only and never ships with the API.
 `apps/web` was not touched, and `vite` in the web app has open advisories of its own.
 `npm audit` also does not run in CI yet.
+Update (2026-11-29): the web app and worker advisories that have a patch or minor fix are applied, which supersedes the two lines above about `apps/web` and which lockfile counts.
+What is still open, and why, is in [security.md](./specs/security.md#alert-triage-2026-11-29).
 
 ### S-4 Large request bodies are accepted on every route
 Status: done (2026-11-19). Priority: P2.
@@ -347,3 +350,5 @@ Update them in the same change.
 - 2026-11-26: the remaining events findings of that review were fixed: two-line card titles, text contrast, phone filters, loading, empty and error states, one time style and a solid join bar. The contrast part of UI-4 and the states part of UI-3 are covered for the list and event page only.
 - 2026-11-26: meeting links only for the host or a going person; events are Completed by end time, with "Happening now" and Upcoming including running events; signed-out Join goes to sign-in and back; drafts need only name, address, format and dates (superseding full rules for drafts) while publishing needs everything; optional join note; Invited tab in My Events; emails for cancel, material edit, decline and new request (superseding no emails about edits and cancels). New Playwright specs are written but not yet run.
 - 2026-11-28: the three directory filters moved behind one "Filters" button (glass dialog on wide screens, bottom sheet on phones, active count, "Clear all"), choices now take effect only on "Apply filters" as one request, old cards stay up while the answer loads, and the "That's all N events." line under the directory was removed. The panel then got a liquid glass surface, and long filter lists now show 8 options with "Show all" and a search box above 15. Web unit tests (399) and the five affected Playwright specs on Chromium (20 tests) passed; the latest look has not been checked by eye.
+- 2026-11-29: create flow turned into four steps (basics, who can attend, when and where, review); optional details moved to the edit form; red asterisks on required labels; legible form and preview text; end follows start; Enter no longer publishes a draft; a taken page address is marked on its box. The Playwright specs were updated for the stepper.
+- 2026-11-29: Playwright events folder run on request, 273 of 273 passed on Chromium, Firefox and WebKit, with the new `event-create-stepper.spec.ts` (phone to very wide). Found and fixed: edit tabs hid off screen at 320px (now two rows), a refused save could fail to focus its box, the preview was oversized on tablets, and an uploaded cover now says "Change image". Unit and API tests were not run.

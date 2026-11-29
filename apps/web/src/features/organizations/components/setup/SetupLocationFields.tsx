@@ -199,7 +199,7 @@ const SetupLocationFields = ({
           role="status"
           data-cy={failure ? "org-locate-error" : "org-locate-filled"}
           className={`mt-4 mb-0 max-w-prose font-outfit text-caption leading-relaxed ${
-            failure ? "text-ink/55" : "text-ink/45"
+            failure ? "text-ink/65" : "text-ink/65"
           }`}
         >
           {failure

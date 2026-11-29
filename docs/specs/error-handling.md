@@ -18,7 +18,9 @@ The version it replaced was a full-bleed Freepik illustration (`error404.svg`) p
 
 ## API/network error feedback
 
-There is no error boundary (`componentDidCatch`/React error boundary) anywhere in the app — an uncaught render error in any component will produce a blank white screen with no fallback UI.
+[RouteErrorBoundary](../../apps/web/src/features/error-handling/components/RouteErrorBoundary.tsx) wraps the routes (2026-11-29).
+A page that throws while rendering, or whose chunk cannot be downloaded, shows "This page could not load" with a Reload button, and moving to another address clears it.
+Errors thrown outside the routes (providers, `SkipLink`, the toast container) are not caught.
 Network/API errors are instead surfaced per-call via toasts — see [Toasts.ts conventions](./api-integration.md#toast-conventions) and [checkInternetConnection.js](../../apps/web/src/utils/CheckInternetConnection.ts), which suppresses all toasts (success and error alike) whenever `navigator.onLine === false`, on the assumption that an offline banner would be more useful than a flood of failed-request toasts (no such offline banner currently exists, though — the user just sees nothing).
 
 ## `Test.tsx` (dev leftover, currently routed)

@@ -9,6 +9,8 @@ import {
   TINY_PNG_BASE64,
   uniqueStamp,
   dropdown,
+  openCreateStep,
+  publishFromCreateForm,
 } from "./event-helpers";
 
 /**
@@ -56,12 +58,9 @@ test("the form needs a kind, then the event page and the API carry the kind and 
     mimeType: "image/png",
     buffer: Buffer.from(TINY_PNG_BASE64, "base64"),
   });
-  await page.getByLabel("Street address").fill("12 River Road");
-  await page.getByLabel("City").fill("Guwahati");
-  await page.getByLabel("State or region").fill("Assam");
 
   // No kind chosen: nothing is published.
-  await page.getByRole("button", { name: "Publish event" }).click();
+  await publishFromCreateForm(page);
   await expect(
     page.getByText("Choose what kind of event this is"),
   ).toBeVisible();
@@ -73,11 +72,15 @@ test("the form needs a kind, then the event page and the API carry the kind and 
   // Too many tags are refused before anything is sent.
   await chooseKind(page, "fundraiser");
   await page.getByLabel("Tags (optional)").fill("a, b, c, d, e, f, g, h, i");
-  await page.getByRole("button", { name: "Publish event" }).click();
+  await publishFromCreateForm(page);
   await expect(page.getByText("Use at most 8 tags")).toBeVisible();
 
   await page.getByLabel("Tags (optional)").fill(" Beach , Clean-up, beach ");
-  await page.getByRole("button", { name: "Publish event" }).click();
+  await openCreateStep(page, "When and where");
+  await page.getByLabel("Street address").fill("12 River Road");
+  await page.getByLabel("City").fill("Guwahati");
+  await page.getByLabel("State or region").fill("Assam");
+  await publishFromCreateForm(page);
   await expect(page).toHaveURL(new RegExp(`/events/${uid}$`), {
     timeout: 15_000,
   });

@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { AuthenticatedRequest, requireAuth } from "../../middleware/auth";
+import { profileViewLimiter } from "../../middleware/rate-limit";
 import { validate } from "../../middleware/validate";
 import { asyncHandler } from "../../utils/async-handler";
 import * as organizationController from "./organization.controller";
@@ -104,6 +105,7 @@ router.patch(
  */
 router.post(
   "/:handle/analytics/profile-view",
+  profileViewLimiter,
   validate(organizationHandleParamSchema, "params"),
   asyncHandler(organizationController.trackProfileView),
 );
@@ -137,7 +139,9 @@ router.delete(
   "/:handle/follow",
   requireAuth,
   validate(organizationHandleParamSchema, "params"),
-  asyncHandler<AuthenticatedRequest>(organizationController.unfollowOrganization),
+  asyncHandler<AuthenticatedRequest>(
+    organizationController.unfollowOrganization,
+  ),
 );
 
 /**

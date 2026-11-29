@@ -1,119 +1,155 @@
-import { logger } from "../../config/logger";
+import { SQL, and, eq, ne } from "drizzle-orm";
+import { DbExecutor, db } from "../../config/database";
 import {
   EventRecipient,
-  sendEventCancellations,
-  sendEventDecline,
-  sendEventRequestOrganizerNotice,
-  sendEventUpdates,
+  renderEventCancellations,
+  renderEventDecline,
+  renderEventInvitation,
+  renderEventJoinConfirmation,
+  renderEventJoinOrganizerNotice,
+  renderEventRequestOrganizerNotice,
+  renderEventUpdates,
 } from "../../config/mailer";
-import { EventRegistration, IEvent } from "./event.model";
-import { EventChanges, GOING, findOrganizerEmail } from "./event.service";
+import { EmailMessage, enqueueEmail, wakeWorker } from "../jobs/job.service";
+import { findByHandle } from "../organizations/organization.service";
+import { IEvent, eventRegistrations } from "./event.model";
+import type { EventChanges } from "./event.service";
 import type { RegistrationStatus } from "./event.constants";
 
-/**
- * The emails that follow a change to an event or a registration. All of them are
- * best effort: the change is already saved, so nothing here throws, and a failed
- * send is logged and the rest still go out. The mailer itself sends in
- * production only.
- */
+interface Person {
+  email: string;
+  name: string;
+}
 
-async function bestEffort(
-  context: Record<string, unknown>,
-  failure: string,
-  send: () => Promise<unknown>,
-) {
-  try {
-    await send();
-  } catch (error) {
-    logger.error({ error, ...context }, failure);
+/**
+ * Every email that follows a change to an event or a registration, as plain
+ * data: what happened, to which event (as it was at that moment), and to whom.
+ */
+export type EventEmail = { event: IEvent } & (
+  | { kind: "join-confirmation"; attendee: Person }
+  | { kind: "organizer-joined"; attendeeName: string }
+  | {
+      kind: "organizer-request";
+      attendeeName: string;
+      status: "pending" | "waitlisted";
+    }
+  | { kind: "invitation"; to: string }
+  | { kind: "cancelled" }
+  | { kind: "changed"; changes: EventChanges }
+  | {
+      kind: "declined";
+      attendee: Person;
+      previousStatus: RegistrationStatus;
+    }
+);
+
+/** The registrations of an event that `condition` matches, as recipients. */
+async function findRecipients(
+  tx: DbExecutor,
+  uid: string,
+  condition: SQL,
+): Promise<EventRecipient[]> {
+  return tx
+    .select({
+      email: eventRegistrations.attendeeEmail,
+      name: eventRegistrations.attendeeName,
+    })
+    .from(eventRegistrations)
+    .where(and(eq(eventRegistrations.eventUid, uid), condition));
+}
+
+/** Where to send the organizer a notice about their event (PG-6). */
+async function findOrganizerEmail(tx: DbExecutor, event: IEvent) {
+  const organization = await findByHandle(event.organizerHandle, tx);
+  return organization?.ownerEmail ?? null;
+}
+
+/** The messages one `EventEmail` becomes. */
+async function render(
+  tx: DbExecutor,
+  email: EventEmail,
+): Promise<EmailMessage[]> {
+  const { event } = email;
+
+  switch (email.kind) {
+    case "join-confirmation":
+      return [
+        renderEventJoinConfirmation(
+          email.attendee.email,
+          email.attendee.name,
+          event,
+        ),
+      ];
+    case "organizer-joined": {
+      const to = await findOrganizerEmail(tx, event);
+      return to
+        ? [renderEventJoinOrganizerNotice(to, event, email.attendeeName)]
+        : [];
+    }
+    case "organizer-request": {
+      const to = await findOrganizerEmail(tx, event);
+      return to
+        ? [
+            renderEventRequestOrganizerNotice(
+              to,
+              event,
+              email.attendeeName,
+              email.status,
+            ),
+          ]
+        : [];
+    }
+    case "invitation":
+      return [renderEventInvitation(email.to, event, event.hostName)];
+    // Everyone going, waiting for an answer or waitlisted.
+    case "cancelled":
+      return renderEventCancellations(
+        await findRecipients(
+          tx,
+          event.uid,
+          ne(eventRegistrations.status, "declined"),
+        ),
+        event,
+      );
+    // The people going.
+    case "changed":
+      return renderEventUpdates(
+        await findRecipients(
+          tx,
+          event.uid,
+          eq(eventRegistrations.status, "going"),
+        ),
+        event,
+        email.changes,
+      );
+    case "declined":
+      return [
+        renderEventDecline(
+          email.attendee.email,
+          email.attendee.name,
+          event,
+          email.previousStatus === "going",
+        ),
+      ];
   }
 }
 
+export type QueueEventEmail = (email: EventEmail) => Promise<void>;
+
 /**
- * Hands everyone whose registration `filter` matches to `send`, which batches
- * the messages (see the mailer).
+ * The one way a change that people hear about is made: `work` runs in a
+ * transaction, and every email it queues is saved with the change or not at all
+ * (a transactional outbox). The worker is woken after the commit.
  */
-async function emailRegistrants(
-  event: IEvent,
-  filter: Record<string, unknown>,
-  failure: string,
-  send: (recipients: EventRecipient[]) => Promise<unknown>,
-) {
-  await bestEffort({ eventUid: event.uid }, failure, async () => {
-    const registrations = await EventRegistration.find({
-      ...filter,
-      eventUid: event.uid,
-    })
-      .select({ attendeeEmail: 1, attendeeName: 1 })
-      .lean();
-
-    await send(
-      registrations.map(({ attendeeEmail, attendeeName }) => ({
-        email: attendeeEmail,
-        name: attendeeName,
-      })),
-    );
-  });
-}
-
-/** Tells everyone going, waiting for an answer or waitlisted. */
-export async function notifyEventCancelled(event: IEvent) {
-  await emailRegistrants(
-    event,
-    { status: { $ne: "declined" } },
-    "Event cancelled but the cancellation emails failed",
-    (recipients) => sendEventCancellations(recipients, event),
+export async function transactionWithEmails<T>(
+  work: (tx: DbExecutor, queueEmail: QueueEventEmail) => Promise<T>,
+): Promise<T> {
+  let queued = 0;
+  const result = await db.transaction((tx) =>
+    work(tx, async (email) => {
+      queued += await enqueueEmail(tx, await render(tx, email));
+    }),
   );
-}
-
-/** Tells the people going what moved. */
-export async function notifyEventChanged(event: IEvent, changes: EventChanges) {
-  await emailRegistrants(
-    event,
-    GOING,
-    "Event updated but the update emails failed",
-    (recipients) => sendEventUpdates(recipients, event, changes),
-  );
-}
-
-/** Tells a person the organizer turned them down, or removed them. */
-export async function notifyDeclined(
-  event: IEvent,
-  attendee: { email: string; name: string },
-  previousStatus: RegistrationStatus,
-) {
-  await bestEffort(
-    { eventUid: event.uid, attendeeEmail: attendee.email },
-    "Registration declined but the email failed",
-    () =>
-      sendEventDecline(
-        attendee.email,
-        attendee.name,
-        event,
-        previousStatus === "going",
-      ),
-  );
-}
-
-/** Tells the organizer someone is waiting on them (a request or the waitlist). */
-export async function notifyOrganizerOfRequest(
-  event: IEvent,
-  attendeeName: string,
-  status: "pending" | "waitlisted",
-) {
-  await bestEffort(
-    { eventUid: event.uid },
-    "Request saved but the organizer notice failed",
-    async () => {
-      const organizerEmail = await findOrganizerEmail(event);
-      if (organizerEmail) {
-        await sendEventRequestOrganizerNotice(
-          organizerEmail,
-          event,
-          attendeeName,
-          status,
-        );
-      }
-    },
-  );
+  if (queued > 0) await wakeWorker();
+  return result;
 }

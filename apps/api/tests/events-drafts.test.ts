@@ -1,16 +1,11 @@
 import request from "supertest";
 import { buildTestApp } from "./helpers/test-app";
-import { Event, EventRegistration } from "../src/modules/events/event.model";
-
-jest.mock("../src/config/mailer", () => ({
-  sendPasswordResetEmail: jest.fn().mockResolvedValue(undefined),
-  sendEventJoinConfirmation: jest.fn().mockResolvedValue(true),
-  sendEventJoinOrganizerNotice: jest.fn().mockResolvedValue(true),
-  sendEventCancellations: jest.fn().mockResolvedValue(1),
-  sendEventUpdates: jest.fn().mockResolvedValue(1),
-  sendEventDecline: jest.fn().mockResolvedValue(true),
-  sendEventRequestOrganizerNotice: jest.fn().mockResolvedValue(true),
-}));
+import {
+  changeEvent,
+  countEvents,
+  countRegistrations,
+  storedEvent,
+} from "./helpers/records";
 
 const app = buildTestApp();
 
@@ -64,7 +59,7 @@ const as = (
   if (cookie) req.set("Cookie", cookie);
   return req;
 };
-const stored = async (uid: string) => (await Event.findOne({ uid }).lean())!;
+const stored = storedEvent;
 const uidsOf = (res: request.Response) =>
   res.body.data.map((e: { uid: string }) => e.uid).sort();
 
@@ -202,7 +197,7 @@ describe("Drafts and unpublishing (PG-15)", () => {
       expect(
         (await as(person, "delete", "/events/act-draft/registration")).status,
       ).toBe(404);
-      expect(await EventRegistration.countDocuments({})).toBe(0);
+      expect(await countRegistrations()).toBe(0);
     });
 
     it("is not counted on the organization dashboard", async () => {
@@ -265,14 +260,11 @@ describe("Drafts and unpublishing (PG-15)", () => {
       const host = await signupHost();
       await draft(host, "publish-stale").expect(201);
       const past = new Date(Date.now() - 2 * HOUR_MS);
-      await Event.updateOne(
-        { uid: "publish-stale" },
-        {
-          startTime: past,
-          startDate: past,
-          endTime: new Date(Date.now() + HOUR_MS),
-        },
-      );
+      await changeEvent("publish-stale", {
+        startTime: past,
+        startDate: past,
+        endTime: new Date(Date.now() + HOUR_MS),
+      });
 
       const res = await as(host, "post", "/events/publish-stale/publish");
       expect(res.status).toBe(400);
@@ -365,15 +357,12 @@ describe("Drafts and unpublishing (PG-15)", () => {
 
       await create(host, "unpub-ended").expect(201);
       const longAgo = new Date(Date.now() - 2 * DAY_MS);
-      await Event.updateOne(
-        { uid: "unpub-ended" },
-        {
-          startTime: longAgo,
-          startDate: longAgo,
-          endTime: new Date(longAgo.getTime() + HOUR_MS),
-          endDate: longAgo,
-        },
-      );
+      await changeEvent("unpub-ended", {
+        startTime: longAgo,
+        startDate: longAgo,
+        endTime: new Date(longAgo.getTime() + HOUR_MS),
+        endDate: longAgo,
+      });
       const ended = await as(host, "post", "/events/unpub-ended/unpublish");
       expect(ended.status).toBe(409);
       expect(ended.body.message).toBe(
@@ -404,7 +393,7 @@ describe("Drafts and unpublishing (PG-15)", () => {
       const res = await as(host, "delete", "/events/del-ok");
       expect(res.status).toBe(200);
       expect(res.body.message).toBe("Draft Deleted");
-      expect(await Event.exists({ uid: "del-ok" })).toBeNull();
+      expect(await countEvents("del-ok")).toBe(0);
       // The page address is free to use again.
       await create(host, "del-ok").expect(201);
     });
@@ -423,7 +412,7 @@ describe("Drafts and unpublishing (PG-15)", () => {
       expect((await as(host, "delete", "/events/del-cancelled")).status).toBe(
         409,
       );
-      expect(await Event.countDocuments({})).toBe(2);
+      expect(await countEvents()).toBe(2);
     });
 
     it("is host only", async () => {
@@ -440,7 +429,7 @@ describe("Drafts and unpublishing (PG-15)", () => {
       );
       expect((await as(rival, "delete", "/events/del-guard")).status).toBe(403);
       expect((await as(host, "delete", "/events/no-such")).status).toBe(404);
-      expect(await Event.exists({ uid: "del-guard" })).not.toBeNull();
+      expect(await countEvents("del-guard")).toBe(1);
     });
   });
 

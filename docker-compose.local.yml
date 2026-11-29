@@ -1,22 +1,29 @@
 name: karmacircle-local
 
-# Local development infra for the monorepo — currently just MongoDB, so
-# apps/api has something to connect to without needing a MongoDB Atlas
-# account. Not used in CI or production; apps/web and apps/api still run
-# as plain `npm run dev` processes on the host, not in containers here.
+# The local development database, for anyone who would rather not install
+# PostgreSQL. Not used in CI or production; apps/web and apps/api still run as
+# plain processes on the host.
 #
 # Usage: docker compose -f docker-compose.local.yml up -d
+# With this file, set in apps/api/.env:
+#   DATABASE_URL="postgresql://karmacircle:karmacircle@localhost:5432/karmacircle_dev"
+# Stop a locally installed PostgreSQL first: it uses the same port.
 # See docs/LocalDevSetup.md for the full walkthrough.
 
 services:
-  mongo:
-    image: mongo:7
-    container_name: karmacircle-local-mongo
+  postgres:
+    image: postgres:17
+    container_name: karmacircle-local-postgres
     restart: unless-stopped
+    environment:
+      # Local-only credentials, reachable from this computer only.
+      POSTGRES_USER: karmacircle
+      POSTGRES_PASSWORD: karmacircle
+      POSTGRES_DB: karmacircle_dev
     ports:
-      - "27017:27017"
+      - "127.0.0.1:5432:5432"
     volumes:
-      - karmacircle-mongo-data:/data/db
+      - karmacircle-postgres-data:/var/lib/postgresql/data
 
 volumes:
-  karmacircle-mongo-data:
+  karmacircle-postgres-data:

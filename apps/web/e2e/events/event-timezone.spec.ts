@@ -10,6 +10,8 @@ import {
   uniqueStamp,
   chooseOption,
   dropdown,
+  openCreateStep,
+  publishFromCreateForm,
 } from "./event-helpers";
 
 /**
@@ -80,6 +82,7 @@ test("the form reads its times in the chosen timezone, and the page shows that c
       mimeType: "image/png",
       buffer: Buffer.from(TINY_PNG_BASE64, "base64"),
     });
+    await openCreateStep(page, "When and where");
     await page.getByLabel("Street address").fill("12 River Road");
     await page.getByLabel("City").fill("Tokyo");
     await page.getByLabel("State or region").fill("Kanto");
@@ -92,7 +95,7 @@ test("the form reads its times in the chosen timezone, and the page shows that c
     // The preview names the zone.
     await expect(page.getByText(/10:00 AM GMT\+9/)).toBeVisible();
 
-    await page.getByRole("button", { name: "Publish event" }).click();
+    await publishFromCreateForm(page);
     await expect(page).toHaveURL(new RegExp(`/events/${uid}$`), {
       timeout: 15_000,
     });

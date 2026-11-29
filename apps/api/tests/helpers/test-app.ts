@@ -7,8 +7,8 @@ import { createApp } from "../../src/app";
  *
  * Why not hand Supertest the bare Express app: it would call `listen(0)` itself,
  * which binds the wildcard address, and then connect to `127.0.0.1:<port>`. On
- * macOS another process can already hold that same port on 127.0.0.1 only (each
- * `mongodb-memory-server` does, and so can a local proxy or dev server), the
+ * macOS another process can already hold that same port on 127.0.0.1 only (a
+ * local database, proxy or dev server can), the
  * kernel allows the wildcard bind anyway, and the request lands on the wrong
  * process. That shows up as an occasional `404`, `501` or a foreign JSON error
  * body in a random test, more often the more test files run in parallel. Binding

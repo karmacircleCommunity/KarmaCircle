@@ -1,27 +1,9 @@
-import mongoose from "mongoose";
 import request from "supertest";
+import { pool } from "../src/config/database";
+import { presentEvent } from "../src/modules/events/event.presenter";
 import { buildTestApp } from "./helpers/test-app";
-import {
-  DAY_MS,
-  MEETING_LINK,
-  eventApi,
-  eventBody,
-  eventTimes,
-  venue,
-} from "./helpers/events";
-import { Event, EventRegistration } from "../src/modules/events/event.model";
-
-jest.mock("../src/config/mailer", () => ({
-  sendPasswordResetEmail: jest.fn().mockResolvedValue(undefined),
-  sendOrganizationSetupReminder: jest.fn().mockResolvedValue(true),
-  sendEventJoinConfirmation: jest.fn().mockResolvedValue(true),
-  sendEventJoinOrganizerNotice: jest.fn().mockResolvedValue(true),
-  sendEventInvitation: jest.fn().mockResolvedValue(true),
-  sendEventCancellations: jest.fn().mockResolvedValue(1),
-  sendEventUpdates: jest.fn().mockResolvedValue(1),
-  sendEventDecline: jest.fn().mockResolvedValue(true),
-  sendEventRequestOrganizerNotice: jest.fn().mockResolvedValue(true),
-}));
+import { DAY_MS, MEETING_LINK, eventApi, venue } from "./helpers/events";
+import { storedEvent, insertEvent as seedEvent } from "./helpers/records";
 
 const app = buildTestApp();
 const api = eventApi(app);
@@ -94,10 +76,14 @@ async function seedEveryStanding(uid = "private-link") {
 }
 
 describe("Meeting link privacy", () => {
-  it("never serializes the link unless it is asked for", async () => {
-    const event = new Event({ uid: "plain", platformLink: MEETING_LINK });
-    expect(event.toJSON()).not.toHaveProperty("platformLink");
-    expect(JSON.stringify(event)).not.toContain(MEETING_LINK);
+  it("leaves the link out of a response unless the viewer may read it", async () => {
+    const host = await api.signupHost();
+    await api.create(host, "plain").expect(201);
+
+    const presented = await presentEvent(await storedEvent("plain"));
+
+    expect(presented).not.toHaveProperty("platformLink");
+    expect(JSON.stringify(presented)).not.toContain(MEETING_LINK);
   });
 
   it("hides the link on every public read from everyone but the host and the people going", async () => {
@@ -193,20 +179,6 @@ describe("Meeting link privacy", () => {
     expect(row(list, "other-one")).not.toHaveProperty("platformLink");
   });
 
-  it("counts a registration saved before statuses existed as going", async () => {
-    const host = await api.signupHost();
-    await api.create(host, "legacy-going").expect(201);
-    const person = await api.signup("legacy@example.com", "Legacy Person");
-    await api.join(person, "legacy-going").expect(201);
-    await EventRegistration.collection.updateMany(
-      {},
-      { $unset: { status: 1 } },
-    );
-
-    const res = await api.as(person, "get", "/events?uid=legacy-going");
-    expect(res.body.platformLink).toBe(MEETING_LINK);
-  });
-
   it("takes the link away again when the person leaves or is removed", async () => {
     const host = await api.signupHost();
     await api.create(host, "come-and-go").expect(201);
@@ -231,18 +203,6 @@ describe("Meeting link privacy", () => {
     await api.as(host, "get", "/auth/logout");
 
     expectHidden(await api.as(host, "get", "/events?uid=old-cookie"));
-  });
-
-  it("matches a legacy event to its host by hostUsername", async () => {
-    const host = await api.signupHost();
-    await api.create(host, "legacy-host").expect(201);
-    await Event.collection.updateOne(
-      { uid: "legacy-host" },
-      { $unset: { organizerHandle: 1 } },
-    );
-
-    const res = await api.as(host, "get", "/events?uid=legacy-host");
-    expect(res.body.platformLink).toBe(MEETING_LINK);
   });
 
   it("hides the link from someone invited who has not joined, then shows it", async () => {
@@ -307,25 +267,23 @@ describe("Meeting link privacy", () => {
     const host = await api.signupHost();
     const person = await api.signup("busy@example.com", "Busy Person");
     const addJoinedEvent = async (uid: string) => {
-      await Event.create({
-        ...eventBody(uid, eventTimes(DAY_MS)),
-        hostUsername: "someone",
-        hostName: "Someone",
+      await seedEvent({
+        uid,
+        startTime: new Date(Date.now() + DAY_MS),
         organizerHandle: "someone",
+        platform: "Zoom Meeting",
+        platformLink: MEETING_LINK,
       });
       await api.join(person, uid).expect(201);
     };
     const countQueries = async (url: string, cookie: string) => {
-      let queries = 0;
-      mongoose.set("debug", () => {
-        queries += 1;
-      });
+      const queries = jest.spyOn(pool, "query");
       try {
         await api.as(cookie, "get", url).expect(200);
+        return queries.mock.calls.length;
       } finally {
-        mongoose.set("debug", false);
+        queries.mockRestore();
       }
-      return queries;
     };
 
     await addJoinedEvent("count-1");

@@ -1,6 +1,6 @@
 import type { Server } from "node:http";
 import request from "supertest";
-import { Event, EventRegistration } from "../../src/modules/events/event.model";
+import { findRegistration, storedEvent } from "./records";
 
 export const HOUR_MS = 3_600_000;
 export const DAY_MS = 24 * HOUR_MS;
@@ -90,17 +90,10 @@ export function eventApi(app: Server) {
       email: string,
       action: "approve" | "decline",
     ) => {
-      const row = await EventRegistration.findOne({
-        eventUid: uid,
-        attendeeEmail: email,
-      });
+      const row = await findRegistration({ uid, email });
       if (!row) throw new Error(`no registration for ${email} on ${uid}`);
       return as(host, "post", `/events/${uid}/attendees/${row.id}/${action}`);
     },
-    stored: async (uid: string) => {
-      const event = await Event.findOne({ uid }).lean();
-      if (!event) throw new Error(`no event ${uid}`);
-      return event;
-    },
+    stored: storedEvent,
   };
 }

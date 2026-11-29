@@ -23,6 +23,11 @@ process.env.PORT = process.env.PORT ?? "5051";
 // allows it.
 process.env.ORIGIN_URL = "http://localhost:3001";
 
+// Its own database, so a browser run and the Jest suite, which the root
+// `test` script starts together, never empty each other's tables.
+process.env.DATABASE_URL =
+  process.env.E2E_DATABASE_URL ?? "postgresql://localhost:5432/karmacircle_e2e";
+
 // Event cover uploads land on disk in the e2e API (no Blob token), so they go
 // to a throwaway folder instead of the working tree.
 process.env.UPLOADS_DIR =

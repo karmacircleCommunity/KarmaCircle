@@ -1,11 +1,16 @@
 import crypto from "crypto";
+import { SQL, and, desc, eq, ne, sql } from "drizzle-orm";
 import Razorpay from "razorpay";
 import { STATUS_CODE, STATUS_MESSAGE } from "../../constants/http-status";
+import { db } from "../../config/database";
 import { env } from "../../config/env";
 import { AppError } from "../../middleware/error-handler";
-import { Organization } from "../organizations/organization.model";
-import { findLiveByHandle } from "../organizations/organization.service";
-import { ORDER_STATUS, Order } from "./order.model";
+import {
+  creditPlatformRaised,
+  findByHandle,
+  findLiveByHandle,
+} from "../organizations/organization.service";
+import { ORDER_STATUS, paymentOrders } from "./order.model";
 
 const CURRENCY = "INR";
 const PAYMENT_CAPTURE = 1;
@@ -97,7 +102,7 @@ export async function createSponsorshipOrder(
   };
   const razorpayOrder = await getRazorpayClient().orders.create(options);
 
-  await Order.create({
+  await db.insert(paymentOrders).values({
     organizationHandle: organization.handle,
     amountPaise,
     currency: CURRENCY,
@@ -120,16 +125,16 @@ export async function createSponsorshipOrder(
  * of `"{order_id}|{payment_id}"`, keyed with the account's key secret,
  * must equal the signature Razorpay sent. This is the only step that
  * turns "the browser said it worked" into a payment this API actually
- * trusts — a client can claim anything over the wire, but cannot forge
+ * trusts: a client can claim anything over the wire, but cannot forge
  * this signature without the secret.
  *
- * On a match, the matching `Order` (looked up by `razorpayOrderId`, the
- * one value that can't be spoofed usefully since it's what the signature
- * itself covers) flips to `paid` and the organization's counted total
- * grows by exactly this order's amount — done here, atomically, and
- * nowhere else, so `raisedViaPlatformPaise` can never move without a
- * verified signature behind it. Re-verifying an already-paid order is a
- * no-op rather than double-crediting it.
+ * On a match, the matching order (looked up by `razorpayOrderId`, the one
+ * value that can't be spoofed usefully since it's what the signature itself
+ * covers) flips to `paid` and the organization's counted total grows by exactly
+ * this order's amount, both in one transaction and nowhere else, so
+ * `raisedViaPlatformPaise` can never move without a verified signature behind
+ * it. Re-verifying an already-paid order is a no-op rather than double-crediting
+ * it, and a bad signature never takes a paid order back.
  */
 export async function verifySponsorshipPayment(
   handle: string,
@@ -139,10 +144,16 @@ export async function verifySponsorshipPayment(
     razorpay_signature: string;
   },
 ) {
-  const order = await Order.findOne({
-    razorpayOrderId: input.razorpay_order_id,
-    organizationHandle: handle,
-  });
+  const [order] = await db
+    .select()
+    .from(paymentOrders)
+    .where(
+      and(
+        eq(paymentOrders.razorpayOrderId, input.razorpay_order_id),
+        eq(paymentOrders.organizationHandle, handle),
+      ),
+    )
+    .limit(1);
 
   if (!order) {
     throw new AppError(
@@ -163,40 +174,85 @@ export async function verifySponsorshipPayment(
       Buffer.from(input.razorpay_signature),
     );
 
+  const unpaid = and(
+    eq(paymentOrders.id, order.id),
+    ne(paymentOrders.status, ORDER_STATUS.Paid),
+  );
+
   if (!signaturesMatch) {
-    order.status = ORDER_STATUS.Failed;
-    await order.save();
+    await db
+      .update(paymentOrders)
+      .set({ status: ORDER_STATUS.Failed })
+      .where(unpaid);
     throw new AppError(
       STATUS_CODE.BAD_REQUEST,
       STATUS_MESSAGE.PAYMENT_VERIFICATION_FAILED,
     );
   }
 
-  // Atomic claim: two concurrent verify calls for the same order used to
-  // both read a non-Paid status and both $inc the organization's total.
-  // Only the call that flips the status wins the right to credit it.
-  const claimed = await Order.findOneAndUpdate(
-    { _id: order._id, status: { $ne: ORDER_STATUS.Paid } },
-    { status: ORDER_STATUS.Paid, razorpayPaymentId: input.razorpay_payment_id },
-    { new: true },
-  );
+  await db.transaction(async (tx) => {
+    // Only the call that flips the status wins the right to credit it, so two
+    // verify calls for the same order cannot both count it.
+    const claimed = await tx
+      .update(paymentOrders)
+      .set({
+        status: ORDER_STATUS.Paid,
+        razorpayPaymentId: input.razorpay_payment_id,
+      })
+      .where(unpaid)
+      .returning({ id: paymentOrders.id });
 
-  if (claimed) {
-    order.status = claimed.status;
-    await Organization.updateOne(
-      { handle: order.organizationHandle },
-      { $inc: { raisedViaPlatformPaise: order.amountPaise } },
-    );
-  }
-
-  const organization = await Organization.findOne({
-    handle: order.organizationHandle,
+    if (claimed.length > 0) {
+      await creditPlatformRaised(
+        order.organizationHandle,
+        order.amountPaise,
+        tx,
+      );
+    }
   });
 
+  const organization = await findByHandle(order.organizationHandle);
+
   return {
-    status: order.status,
+    status: ORDER_STATUS.Paid,
     raisedViaPlatform: Math.floor(
       (organization?.raisedViaPlatformPaise ?? 0) / 100,
     ),
   };
+}
+
+/** The support (payments) half of the organization owner dashboard. */
+export async function findSupportSummary(handle: string, listSize: number) {
+  const paid = and(
+    eq(paymentOrders.organizationHandle, handle),
+    eq(paymentOrders.status, ORDER_STATUS.Paid),
+  );
+  const sumOf = (rows: SQL) =>
+    sql<number>`coalesce(sum(${paymentOrders.amountPaise}) filter (where ${rows}), 0)`.mapWith(
+      Number,
+    );
+  const countOf = (rows: SQL) =>
+    sql<number>`count(*) filter (where ${rows})`.mapWith(Number);
+  const real = sql`not ${paymentOrders.isDemo}`;
+  const demo = sql`${paymentOrders.isDemo}`;
+
+  const [latest, [totals]] = await Promise.all([
+    db
+      .select()
+      .from(paymentOrders)
+      .where(paid)
+      .orderBy(desc(paymentOrders.createdAt))
+      .limit(listSize),
+    db
+      .select({
+        verifiedCount: countOf(real),
+        verifiedPaise: sumOf(real),
+        demoCount: countOf(demo),
+        demoPaise: sumOf(demo),
+      })
+      .from(paymentOrders)
+      .where(paid),
+  ]);
+
+  return { latest, ...totals };
 }

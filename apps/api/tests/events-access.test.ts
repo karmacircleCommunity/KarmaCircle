@@ -1,22 +1,6 @@
 import request from "supertest";
 import { buildTestApp } from "./helpers/test-app";
-import {
-  Event,
-  EventInvite,
-  EventRegistration,
-} from "../src/modules/events/event.model";
-import { sendEventInvitation } from "../src/config/mailer";
-
-jest.mock("../src/config/mailer", () => ({
-  sendPasswordResetEmail: jest.fn().mockResolvedValue(undefined),
-  sendEventJoinConfirmation: jest.fn().mockResolvedValue(true),
-  sendEventJoinOrganizerNotice: jest.fn().mockResolvedValue(true),
-  sendEventCancellations: jest.fn().mockResolvedValue(1),
-  sendEventUpdates: jest.fn().mockResolvedValue(1),
-  sendEventDecline: jest.fn().mockResolvedValue(true),
-  sendEventRequestOrganizerNotice: jest.fn().mockResolvedValue(true),
-  sendEventInvitation: jest.fn().mockResolvedValue(true),
-}));
+import { MISSING_ID, addressesOf, changeEvent, countInvites, countRegistrations, emailsOf, findInvite, insertInvite, storedEvent } from "./helpers/records";
 
 const app = buildTestApp();
 
@@ -99,7 +83,7 @@ const invite = (cookie: string, uid: string, emails: string[]) =>
     .post(`/events/${uid}/invites`)
     .set("Cookie", cookie)
     .send({ emails });
-const stored = async (uid: string) => (await Event.findOne({ uid }))!;
+const stored = storedEvent;
 
 /** The id of the one registration the host's list shows for `status`. */
 async function registrationId(
@@ -112,10 +96,6 @@ async function registrationId(
   expect(res.status).toBe(200);
   return res.body.data[index].id as string;
 }
-
-beforeEach(() => {
-  jest.clearAllMocks();
-});
 
 describe("Access levels (PG-4)", () => {
   it("defaults a new event to open with the waitlist on", async () => {
@@ -157,9 +137,6 @@ describe("Access levels (PG-4)", () => {
     expect(retired.status).toBe(201);
     expect(retired.body.savedEvent.access).toBe("open");
     expect(retired.body.savedEvent.inviteOnly).toBeUndefined();
-    expect(
-      (await Event.collection.findOne({ uid: "access-retired" }))?.inviteOnly,
-    ).toBeUndefined();
   });
 
   it("filters the directory by level", async () => {
@@ -178,32 +155,6 @@ describe("Access levels (PG-4)", () => {
 
     const bad = await request(app).get("/events?access=secret");
     expect(bad.status).toBe(400);
-  });
-
-  it("reads an event saved with the old inviteOnly flag as approval", async () => {
-    const host = await signupHost();
-    await createEvent(host, "legacy-flag");
-    await Event.collection.updateOne(
-      { uid: "legacy-flag" },
-      { $unset: { access: "" }, $set: { inviteOnly: true } },
-    );
-
-    const res = await request(app).get("/events?uid=legacy-flag");
-    expect(res.body.access).toBe("approval");
-    expect(res.body.inviteOnly).toBeUndefined();
-
-    const listed = await request(app).get("/events?access=approval");
-    expect(listed.body.data.map((e: { uid: string }) => e.uid)).toContain(
-      "legacy-flag",
-    );
-    const asOpen = await request(app).get("/events?access=open");
-    expect(asOpen.body.data.map((e: { uid: string }) => e.uid)).not.toContain(
-      "legacy-flag",
-    );
-
-    const person1 = await signupPerson(1);
-    const joined = await join(person1, "legacy-flag");
-    expect(joined.body.status).toBe("pending");
   });
 });
 
@@ -346,7 +297,7 @@ describe("Approval events (PG-4, PG-14)", () => {
 
     const res = await leave(asker, "approval-withdraw");
     expect(res.status).toBe(200);
-    expect(await EventRegistration.countDocuments({})).toBe(0);
+    expect(await countRegistrations()).toBe(0);
     // A pending request never held a spot, so nothing is given back.
     expect((await stored("approval-withdraw")).registrationCount).toBe(0);
   });
@@ -370,7 +321,7 @@ describe("Approval events (PG-4, PG-14)", () => {
       ).status,
     ).toBe(401);
     expect(
-      (await decide(host, "approval-owner", "a".repeat(24), "approve")).status,
+      (await decide(host, "approval-owner", MISSING_ID, "approve")).status,
     ).toBe(404);
   });
 
@@ -446,7 +397,7 @@ describe("Waitlist (PG-14)", () => {
     const res = await join(second, "wait-off");
     expect(res.status).toBe(409);
     expect(res.body.message).toBe("This event is full.");
-    expect(await EventRegistration.countDocuments({})).toBe(1);
+    expect(await countRegistrations()).toBe(1);
   });
 
   it("moves a waitlisted person up by hand, past the capacity", async () => {
@@ -520,7 +471,7 @@ describe("Invitations (PG-4)", () => {
     const res = await join(stranger, "invite-closed");
     expect(res.status).toBe(403);
     expect(res.body.message).toMatch(/invite-only/);
-    expect(await EventRegistration.countDocuments({})).toBe(0);
+    expect(await countRegistrations()).toBe(0);
   });
 
   it("lets an invited email join, and emails the invitation", async () => {
@@ -535,7 +486,7 @@ describe("Invitations (PG-4)", () => {
     ]);
     expect(sent.status).toBe(201);
     expect(sent.body.invited).toEqual([person(1), person(2)]);
-    expect(sendEventInvitation).toHaveBeenCalledTimes(2);
+    expect(await addressesOf("invitation")).toEqual([person(1), person(2)]);
 
     expect((await standing(guest, "invite-open-door")).body).toEqual({
       joined: false,
@@ -548,7 +499,7 @@ describe("Invitations (PG-4)", () => {
     expect(res.body.status).toBe("going");
     expect((await standing(guest, "invite-open-door")).body.joined).toBe(true);
 
-    const used = await EventInvite.findOne({ email: person(1) });
+    const used = await findInvite({ email: person(1) });
     expect(used?.usedAt).toBeTruthy();
   });
 
@@ -613,7 +564,7 @@ describe("Invitations (PG-4)", () => {
     expect(skipped.body.skipped).toEqual([
       { email: person(1), reason: "already-registered" },
     ]);
-    await EventInvite.create({
+    await insertInvite({
       eventUid: "invite-settles",
       email: person(1),
       invitedBy: "host@example.com",
@@ -678,7 +629,7 @@ describe("Invitations (PG-4)", () => {
       .delete(`/events/invite-manage/invites/${id}`)
       .set("Cookie", host);
     expect(removed.status).toBe(200);
-    expect(await EventInvite.countDocuments({})).toBe(0);
+    expect(await countInvites()).toBe(0);
 
     const missing = await request(app)
       .delete(`/events/invite-manage/invites/${id}`)
@@ -693,7 +644,7 @@ describe("Invitations (PG-4)", () => {
     await invite(host, "invite-used", [person(1)]).expect(201);
     await join(guest, "invite-used").expect(201);
 
-    const id = (await EventInvite.findOne({ eventUid: "invite-used" }))!.id;
+    const id = (await findInvite({ uid: "invite-used" }))!.id;
     const res = await request(app)
       .delete(`/events/invite-used/invites/${id}`)
       .set("Cookie", host);
@@ -708,13 +659,10 @@ describe("Invitations (PG-4)", () => {
     async (_label, startsInMs, endsInMs) => {
       const host = await signupHost();
       await createEvent(host, "invite-late", { access: "invite" });
-      await Event.updateOne(
-        { uid: "invite-late" },
-        {
+      await changeEvent("invite-late", {
           startTime: new Date(Date.now() + startsInMs),
           endTime: new Date(Date.now() + endsInMs),
-        },
-      );
+        });
 
       const res = await invite(host, "invite-late", [person(1)]);
 
@@ -722,8 +670,8 @@ describe("Invitations (PG-4)", () => {
       expect(res.body.message).toBe(
         "This event has already started, so you can no longer invite people.",
       );
-      expect(await EventInvite.countDocuments({})).toBe(0);
-      expect(sendEventInvitation).not.toHaveBeenCalled();
+      expect(await countInvites()).toBe(0);
+      expect(await emailsOf("invitation")).toEqual([]);
     },
   );
 

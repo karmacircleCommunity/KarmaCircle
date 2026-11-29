@@ -1,13 +1,7 @@
 import request from "supertest";
 import { buildTestApp } from "./helpers/test-app";
-import { Event } from "../src/modules/events/event.model";
 import { isValidTimeZone } from "../src/modules/events/event.validation";
-
-jest.mock("../src/config/mailer", () => ({
-  sendPasswordResetEmail: jest.fn().mockResolvedValue(undefined),
-  sendEventJoinConfirmation: jest.fn().mockResolvedValue(true),
-  sendEventJoinOrganizerNotice: jest.fn().mockResolvedValue(true),
-}));
+import { storedEvent } from "./helpers/records";
 
 const app = buildTestApp();
 
@@ -55,7 +49,7 @@ const patch = (cookie: string, uid: string, body: unknown) =>
     .patch(`/events/${uid}`)
     .set("Cookie", cookie)
     .send(body as object);
-const stored = async (uid: string) => (await Event.findOne({ uid }).lean())!;
+const stored = storedEvent;
 
 describe("isValidTimeZone", () => {
   it("accepts real IANA zones", () => {

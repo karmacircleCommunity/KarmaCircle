@@ -25,7 +25,6 @@ This directory (`docs/specs/`) covers `apps/web` only; there is no server-side c
 - **Redux Toolkit + redux-persist** for the logged-in user's profile/session data (persisted to `localStorage`).
 - **Zustand** for one small piece of ephemeral UI state — a global `isLoading` flag (see [state-management.md](./state-management.md)).
 - **SWR** (`useSWR`) for server-state fetching/caching in most read paths; a few older call sites use raw `axios` in `useEffect` instead.
-- **`@tanstack/react-query`**'s `QueryClientProvider` wraps the whole app but is not actually used by any query hooks yet — see [known-issues.md](./known-issues.md).
 - **MUI** (`@mui/material`, `@mui/x-date-pickers`) for the event-creation date/time pickers and a few form controls.
 - **Tailwind CSS v4** for all component styling (via `@tailwindcss/vite`), plus a small amount of hand-written global CSS in `apps/web/src/styles/index.css` for things Tailwind's class scanner can't reach — react-select/MUI-generated class names, a `<input type="radio">`-driven pseudo-element toggle switch, and Bootstrap's `.container` replicated for a few not-yet-Tailwind files. See [design-system/04-spacing-layout.md](./design-system/04-spacing-layout.md).
 - **Playwright** for end-to-end tests (`e2e/smoke.spec.ts`, `e2e/organizations/organization-setup.spec.ts`, and feature-first suites under `e2e/<feature>/`), replacing Cypress (September 2026) — see [testing.md](./testing.md).
@@ -75,6 +74,7 @@ The sibling-`.d.ts`-bridge pattern this doc used to describe (`Constants.d.ts`, 
 | [authentication.md](./authentication.md) | Sign in, sign up, Google OAuth, logout, route guarding, password/email validation |
 | [onboarding-profile.md](./onboarding-profile.md) | Individual editor, legacy completion components, unrouted UserProfile prototype |
 | [dashboard.md](./dashboard.md) | The logged-in organization/org dashboard |
+| [worker.md](./worker.md) | The Go background worker in `apps/worker`: PostgreSQL job queue, queued emails and the profile view rollup |
 | [organizations.md](./organizations.md) | The Organizations directory, `OrganizationCard`, and the public organization profile at `/organization/:userName` |
 | [organization-editing-plan.md](./organization-editing-plan.md) | Shipped owner-edit flow, remaining profile gaps, market patterns, and phased roadmap |
 | [events.md](./events.md) | Events listing, shared event creation flow, event cards |

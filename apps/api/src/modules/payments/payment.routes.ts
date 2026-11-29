@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { orderLimiter } from "../../middleware/rate-limit";
 import { validate } from "../../middleware/validate";
 import { asyncHandler } from "../../utils/async-handler";
 import * as paymentController from "./payment.controller";
@@ -29,7 +30,12 @@ const router = Router();
  *     responses:
  *       200: { description: Order created }
  */
-router.post("/razorpay", validate(createOrderSchema), asyncHandler(paymentController.createOrder));
+router.post(
+  "/razorpay",
+  orderLimiter,
+  validate(createOrderSchema),
+  asyncHandler(paymentController.createOrder),
+);
 
 /**
  * @openapi
@@ -60,6 +66,7 @@ router.post("/razorpay", validate(createOrderSchema), asyncHandler(paymentContro
  */
 router.post(
   "/organizations/:handle/order",
+  orderLimiter,
   validate(organizationOrderParamSchema, "params"),
   validate(createSponsorshipOrderSchema),
   asyncHandler(paymentController.createSponsorshipOrder),

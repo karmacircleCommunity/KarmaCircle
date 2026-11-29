@@ -9,6 +9,8 @@ import {
   uniqueStamp,
   chooseOption,
   dropdown,
+  openCreateStep,
+  publishFromCreateForm,
 } from "./event-helpers";
 
 /**
@@ -52,6 +54,7 @@ async function fillOnlineEventBasics(page: Page, name: string) {
     mimeType: "image/png",
     buffer: Buffer.from(TINY_PNG_BASE64, "base64"),
   });
+  await openCreateStep(page, "When and where");
   await page.getByRole("button", { name: /^Online/ }).click();
   await expect(dropdown(page, "Video platform")).toBeVisible();
   return slug;
@@ -91,7 +94,7 @@ test("an organization publishes an online event with a platform and a meeting li
   await chooseOption(page, "Video platform", "Google Meet");
 
   // No link at all.
-  await page.getByRole("button", { name: "Publish event" }).click();
+  await publishFromCreateForm(page);
   await expect(
     page.getByText(MEETING_LINK_MISSING, { exact: true }),
   ).toBeVisible();
@@ -99,7 +102,7 @@ test("an organization publishes an online event with a platform and a meeting li
 
   // A link with no scheme.
   await page.getByLabel("Meeting link").fill("meet.google.com/abc-defg-hij");
-  await page.getByRole("button", { name: "Publish event" }).click();
+  await publishFromCreateForm(page);
   await expect(
     page.getByText(MEETING_LINK_INVALID, { exact: true }),
   ).toBeVisible();
@@ -107,7 +110,7 @@ test("an organization publishes an online event with a platform and a meeting li
 
   // A complete link, but not http or https.
   await page.getByLabel("Meeting link").fill("ftp://meet.example.com/room");
-  await page.getByRole("button", { name: "Publish event" }).click();
+  await publishFromCreateForm(page);
   await expect(
     page.getByText(MEETING_LINK_INVALID, { exact: true }),
   ).toBeVisible();
@@ -116,7 +119,7 @@ test("an organization publishes an online event with a platform and a meeting li
   // A complete https link publishes.
   const meetingLink = "https://meet.google.com/abc-defg-hij";
   await page.getByLabel("Meeting link").fill(meetingLink);
-  await page.getByRole("button", { name: "Publish event" }).click();
+  await publishFromCreateForm(page);
 
   await expect(page).toHaveURL(new RegExp(`/events/${slug}$`), {
     timeout: 15_000,
@@ -170,7 +173,7 @@ test("an online event published with the default platform is saved as a Zoom mee
   );
   const meetingLink = "https://zoom.example.com/j/987654321";
   await page.getByLabel("Meeting link").fill(meetingLink);
-  await page.getByRole("button", { name: "Publish event" }).click();
+  await publishFromCreateForm(page);
 
   await expect(page).toHaveURL(new RegExp(`/events/${slug}$`), {
     timeout: 15_000,

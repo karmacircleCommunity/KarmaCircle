@@ -6,6 +6,7 @@ import {
   signUpOrganization,
   TINY_PNG_BASE64,
   uniqueStamp,
+  openCreateStep,
 } from "./event-helpers";
 
 /**
@@ -37,6 +38,7 @@ async function signedInHost(page: Page, stamp: number) {
 async function openNewForm(page: Page, name: string, day: string) {
   await page.goto("/organization/events/new");
   await page.getByLabel("Event name").fill(name);
+  await openCreateStep(page, "When and where");
   await page.locator("#startDate").fill(day);
   await page.locator("#startTime").fill("10:00");
   await page.locator("#endDate").fill(day);
@@ -103,6 +105,7 @@ test("a draft needs only a name and dates, reloads as saved, and publishes once 
   await signedInHost(page, stamp);
   await openNewForm(page, name, day);
 
+  await openCreateStep(page, "Review and publish");
   await expect(page.getByText("A draft needs")).toBeVisible();
   await expect(page.getByText("Publishing also needs")).toBeVisible();
   await page.getByRole("button", { name: "Save as draft" }).click();
@@ -204,9 +207,11 @@ test("a draft may have a short description, but what is filled in must be valid"
   await signedInHost(page, stamp);
   await openNewForm(page, name, futureDay());
   await page.getByRole("button", { name: /^Online/ }).click();
+  await openCreateStep(page, "Review and publish");
   await expect(
     page.getByText(/a video platform and meeting link/),
   ).toBeVisible();
+  await openCreateStep(page, "When and where");
 
   await page.getByLabel("Meeting link").fill("meet.example.com/room");
   await page.getByRole("button", { name: "Save as draft" }).click();
@@ -217,6 +222,7 @@ test("a draft may have a short description, but what is filled in must be valid"
   expect(missing.status()).toBe(404);
 
   await page.getByLabel("Meeting link").fill("");
+  await openCreateStep(page, "The basics");
   await page.getByLabel("About this event").fill("Soon");
   await page.getByRole("button", { name: "Save as draft" }).click();
   await expect(page.getByText(/Draft saved/)).toBeVisible();

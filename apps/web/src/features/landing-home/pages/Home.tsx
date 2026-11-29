@@ -52,16 +52,18 @@ const Home = () => {
           name="description"
           content="Welcome to the homepage of KarmaCircle, a hub for Users to collaborate with NGOs, Charities and more."
         />
-        <link rel="canonical" href="/" />
+        <link rel="canonical" href="https://www.karmacircle.org/" />
       </Helmet>
 
-      <Landing />
+      <main>
+        <Landing />
 
-      <HowItWorks />
+        <HowItWorks />
 
-      <DrivesRail />
+        <DrivesRail />
 
-      <OpenSource />
+        <OpenSource />
+      </main>
 
       <Footer />
     </>

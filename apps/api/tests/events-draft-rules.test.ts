@@ -1,12 +1,7 @@
 import request from "supertest";
 import { buildTestApp } from "./helpers/test-app";
 import { eventApi, eventBody, eventTimes, venue } from "./helpers/events";
-import { Event } from "../src/modules/events/event.model";
-
-jest.mock("../src/config/mailer", () => ({
-  sendPasswordResetEmail: jest.fn().mockResolvedValue(undefined),
-  sendOrganizationSetupReminder: jest.fn().mockResolvedValue(true),
-}));
+import { changeEvent, countEvents } from "./helpers/records";
 
 const app = buildTestApp();
 const api = eventApi(app);
@@ -146,7 +141,7 @@ describe("Draft and publishing rules", () => {
       expect(res.body.message).toBe("Validation failed");
       expect(res.body.errors[0].path).toBe(field);
       expect(res.body.errors[0].message).toEqual(expect.any(String));
-      expect(await Event.countDocuments({})).toBe(0);
+      expect(await countEvents()).toBe(0);
     });
 
     it.each(["uid", "name", "mode", "startTime", "endTime"])(
@@ -177,7 +172,7 @@ describe("Draft and publishing rules", () => {
           errors: issuesFor(mode),
         });
       }
-      expect(await Event.countDocuments({})).toBe(0);
+      expect(await countEvents()).toBe(0);
     });
 
     it("reports a short description with the length message", async () => {
@@ -322,10 +317,7 @@ describe("Draft and publishing rules", () => {
 
     it("lets an older published event without a cover or a long description fix other things", async () => {
       await api.create(host, "older").expect(201);
-      await Event.collection.updateOne(
-        { uid: "older" },
-        { $set: { description: "Old", coverImage: "" }, $unset: { status: 1 } },
-      );
+      await changeEvent("older", { description: "Old", coverImage: "" });
 
       const res = await api.patch(host, "older", {
         name: "A corrected event name",

@@ -28,9 +28,29 @@ This repo holds both apps that make up KarmaCircle:
 | App | Path | What it is |
 |---|---|---|
 | Frontend | [`apps/web`](./apps/web) | `karmacircle-frontend` - React 19 + Vite SPA |
-| Backend | [`apps/api`](./apps/api) | `karmacircle-api` - Express + TypeScript + MongoDB API |
+| Worker | [`apps/worker`](./apps/worker) | Go service that sends queued email and rolls up profile views |
+| Backend | [`apps/api`](./apps/api) | `karmacircle-api` - Express + TypeScript API on PostgreSQL |
 
-They're independently deployed (two separate Vercel projects) but share this repo, CI, and contribution workflow. See [CLAUDE.md](./CLAUDE.md) and [AGENTS.md](./AGENTS.md) for the fuller architecture/agentic-workflow notes, and each app's own `docs/specs/README.md` for its feature/module map.
+The web app and the API deploy to Vercel and the worker to Render; all three share this repo, CI, and contribution workflow.
+Each app's `docs/specs/README.md` maps its features and modules, and [AGENTS.md](./AGENTS.md) holds the agentic-workflow notes.
+
+## How it works
+
+```mermaid
+flowchart LR
+    web["React web app"] --> api["Express API"]
+    api --> db[("PostgreSQL")]
+    api -.->|wake| worker["Go worker"]
+    worker --> db
+    worker --> email["Email"]
+```
+
+- **No overbooking:** joining locks the event row, so two people cannot take the last place.
+- **No lost email:** the email job is saved in the same transaction as the change it reports.
+- **A queue without a broker:** the worker claims jobs with `FOR UPDATE SKIP LOCKED` and retries with backoff.
+- **Measured indexes:** the upcoming events query went from about 19 ms to under 1 ms on 100,000 events ([numbers](./docs/db-performance.md)).
+
+The decisions and their trade-offs are in [How KarmaCircle works](./docs/Architecture.md).
 
 # Tech Stack 💻
 
@@ -39,7 +59,7 @@ They're independently deployed (two separate Vercel projects) but share this rep
     <a href="https://vitejs.dev/"><img alt="Vite" src="https://img.shields.io/badge/vite-%23646CFF.svg?style=for-the-badge&logo=vite&logoColor=white"></a>
     <a href="https://nodejs.org/it/docs"><img alt="Node.js" src="https://img.shields.io/badge/node.js-%2343853D.svg?style=for-the-badge&logo=node.js&logoColor=white"></a>
     <a href="https://expressjs.com/"><img alt="Express" src="https://img.shields.io/badge/express.js-%23404d59.svg?style=for-the-badge"></a>
-    <a href="https://www.mongodb.com/docs/"><img alt="MongoDB" src="https://img.shields.io/badge/MongoDB-%234ea94b.svg?style=for-the-badge&logo=mongodb&logoColor=white"></a>
+    <a href="https://www.postgresql.org/docs/"><img alt="PostgreSQL" src="https://img.shields.io/badge/PostgreSQL-%234169E1.svg?style=for-the-badge&logo=postgresql&logoColor=white"></a>
     <a href="https://www.typescriptlang.org/"><img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-3178C6?style=for-the-badge&logo=typescript&logoColor=white"></a>
     <a href="https://tailwindcss.com/"><img alt="Tailwind" src="https://img.shields.io/badge/Tailwind-%2338B2AC.svg?style=for-the-badge&logo=tailwind-css&logoColor=white"></a>
     <a href="https://turborepo.com/"><img alt="Turborepo" src="https://img.shields.io/badge/Turborepo-%23EF4444.svg?style=for-the-badge&logo=turborepo&logoColor=white"></a>
@@ -53,6 +73,19 @@ New contributors can start by browsing [open issues](https://github.com/karmacir
 KarmaCircle uses conventional commit messages and pull request titles.
 The contribution guide explains how to claim issues, set up the project, run checks, and prepare a pull request.
 
+## Web performance
+
+Lighthouse 12.8.2, median of three runs against a local production build with a local API and demo data (2026-11-29).
+A deployed site will measure differently.
+
+| Page | Performance (mobile / desktop) | Accessibility | Best practices | SEO | LCP (mobile / desktop) |
+| --- | --- | --- | --- | --- | --- |
+| Home | 87 / 99 | 100 | 96 | 100 | 3.5 s / 0.9 s |
+| Events | 77 / 94 | 100 | 96 | 100 | 5.1 s / 1.6 s |
+| Event page | 73 / 92 | 100 | 96 | 100 | 6.1 s / 1.8 s |
+
+Best practices loses points locally because the Vercel analytics scripts answer 404 outside Vercel.
+
 ## Using AI on this project
 
 AI coding tools can help explain the codebase, plan changes, write code and documentation, and identify gaps.
@@ -61,7 +94,8 @@ Read the [AI-assisted development guide](./docs/AI-assisted-development.md) for 
 
 ## 1. Setting up the project locally
 
-- [Full local dev setup (frontend, backend, and MongoDB)](./docs/LocalDevSetup.md)
+- [Full local dev setup (frontend, backend, and database)](./docs/LocalDevSetup.md)
+- [Database hosting, migrations and backups](./docs/DatabaseHosting.md)
 - [Forking + Cloning Guide](./docs/CloneSetup.md)
 - [Setting up the Frontend](./docs/FrontendSetup.md)
 - [Setting up the Backend](./apps/api/docs/BackendSetup.md)

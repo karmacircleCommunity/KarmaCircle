@@ -85,7 +85,6 @@ const EventDetailsSection = ({
 
   return (
     <FormSection
-      number="04"
       title="More about the event"
       description="All optional. Anything you leave empty stays off the event page."
       sectionKey="details"
@@ -115,7 +114,7 @@ const EventDetailsSection = ({
             role="group"
             className="rounded-xl border border-brand-secondary/12 bg-white p-4"
           >
-            <p className="mt-0 mb-3 font-outfit text-caption font-semibold tracking-wide text-ink/50 uppercase">
+            <p className="mt-0 mb-3 font-outfit text-sm font-semibold tracking-wide text-ink/65 uppercase">
               Preview
             </p>
             <RichText
@@ -346,7 +345,7 @@ const EventDetailsSection = ({
           <legend className="mb-1.5 font-outfit text-body font-medium text-ink/75">
             How the day runs
           </legend>
-          <p className="mt-0 mb-3 font-poppins text-caption text-ink/50">
+          <p className="mt-0 mb-3 font-poppins text-sm text-ink/65">
             A simple schedule. Times are shown as you write them, in the event’s
             own time.
           </p>
@@ -394,7 +393,7 @@ const EventDetailsSection = ({
                       type="button"
                       onClick={() => removeAgendaRow(index)}
                       aria-label={`Remove row ${index + 1}`}
-                      className="inline-flex size-12 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-brand-secondary/15 bg-white text-ink/60 transition hover:border-error/40 hover:text-error"
+                      className="inline-flex size-12 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-brand-secondary/15 bg-white text-ink/65 transition hover:border-error/40 hover:text-error"
                     >
                       <FiTrash2 aria-hidden="true" />
                     </button>
@@ -406,7 +405,7 @@ const EventDetailsSection = ({
           {errors.agenda && (
             <p
               role="alert"
-              className="mt-0 mb-3 font-poppins text-caption text-error"
+              className="mt-0 mb-3 font-poppins text-sm text-error"
             >
               {errors.agenda}
             </p>
