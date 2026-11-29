@@ -26,7 +26,7 @@ Section 9 is a roll-up of completed first-pass work, so it is excluded to avoid 
 Score completed items in sections 1-3 and 5-8 as 1, partial items as 0.5, and open or external items as 0, divided by all scored items.
 After changing checklist statuses, run `pnpm readiness:score` to regenerate the score and item counts from those statuses.
 
-`[█████████░] 93%` (57 done, 3 partial, 3 open or external; 63 scored items).
+`[█████████░] 92%` (56 done, 4 partial, 3 open or external; 63 scored items).
 
 ## Current readiness summary
 
@@ -45,7 +45,7 @@ The `main` ruleset requires pull requests, one approval, resolved review threads
 - The production CSS contains the intended `leading-[1.05]`, `leading-[1.1]`, and `leading-[1.12]` rules; the unsupported bare classes are absent.
 - The isolated API test suite passes.
 - GitHub confirms every pinned action SHA resolves to a commit object.
-- Browser E2E passed in PR CI; local visual review remains pending because it needs Tamal's explicit authorization.
+- Browser E2E passed in PR CI at the time of this audit; pull requests currently skip it (see section 5). Local visual review remains pending because it needs Tamal's explicit authorization.
 - Pull request #1380 passed the full GitHub Actions validation workflow and Vercel preview on 2026-11-01.
 
 ## 1. Shared Claude and Codex instructions
@@ -55,7 +55,7 @@ The `main` ruleset requires pull requests, one approval, resolved review threads
 - [x] Use one Git rule across both tools: Tamal works directly on `main`; everyone else uses pull requests for changes to `main`.
 - [x] Use one communication-style rule across both tools.
 - [x] Point both tools to the same UI quality checklist, app maps, and known-issue docs.
-- [x] Link a project-specific AI-assisted development guide from the README.
+- [x] Link a project-specific AI-assisted development guide from the contribution guide (the README link was removed on 2026-11-30).
 - [x] Review shared instructions for conflicts; keep model-specific setup limited to tool-specific entry points.
 - [~] Verify both tools load root instructions from an isolated temporary repository; Codex read `AGENTS.md`, while Claude Code's runtime check awaits reauthentication. Its documented `@AGENTS.md` import is present.
 
@@ -122,7 +122,7 @@ It is a reusable quality guide, not a requirement for general agentic-coding rea
 ## 5. Automated validation and CI
 
 - [x] Keep API Jest/Supertest and frontend Playwright suites documented and isolated.
-- [x] Run workspace lint, API and frontend type checks, builds, and both test suites in `.github/workflows/ci.yml` for pull requests.
+- [~] Run workspace lint, API and frontend type checks, builds, and both test suites in `.github/workflows/ci.yml` for pull requests; since 2026-11-19 a condition bug skips the browser tests, so pull requests run the API tests and web unit tests only (noted 2026-11-30).
 - [x] Use the `pull_request` event, read-only permissions, no repository secrets, and full-SHA-pinned actions for PR validation.
 - [x] Upload browser failure artifacts for debugging.
 - [x] Confirm CI passes on a pull request; PR #1380 passed the full validation workflow.
@@ -151,7 +151,7 @@ It is a reusable quality guide, not a requirement for general agentic-coding rea
 ## 7. Reproducible development environment
 
 - [x] Pin pnpm in the root package manifest and document supported Node.js versions.
-- [x] Document local frontend, backend, and MongoDB setup.
+- [x] Document local frontend, backend, worker, and PostgreSQL setup ([local development guide](./LocalDevSetup.md), updated 2026-11-30).
 - [x] Provide root scripts for build and test execution.
 - [x] Verify every root script maps to a real workspace script and behaves consistently on a clean checkout; all root scripts were exercised on 2026-11-02.
 - [x] Document environment variables without copying real secrets into tracked files; examples use local-only placeholders and no longer include a shared Geoapify key.
@@ -161,7 +161,7 @@ It is a reusable quality guide, not a requirement for general agentic-coding rea
 ### Priority 2 follow-up evidence (2026-11-01 to 2026-11-02)
 
 - Root `dev`, `build`, `lint`, `type-check`, and `test` tasks map to scripts present in both workspace apps.
-- Local setup examples target only `localhost` MongoDB; no preloaded records or real credentials are needed for startup. Docker is documented as an optional way to run MongoDB.
+- Local setup examples targeted only `localhost` MongoDB; no preloaded records or real credentials were needed for startup, and Docker was documented as an optional way to run it. Superseded, 2026-11-29: the database is now PostgreSQL.
 - On 2026-11-02, `pnpm install --frozen-lockfile` completed with Node.js 22.23.4 and the pinned pnpm 11.22.0.
 - The clean-checkout root `build`, `lint`, `type-check`, and `test` scripts passed; lint reported existing conditional-assertion warnings. API and browser test suites passed across Chromium, Firefox, and WebKit; consult the recorded CI run for exact counts.
 - Clean-checkout root `dev` started both apps using temporary ports 3100 and 5150 and a separate `karmacircle_script_check` database; `/health` returned `{"status":"ok","mongo":"connected"}`.

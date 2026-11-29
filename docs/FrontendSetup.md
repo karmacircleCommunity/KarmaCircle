@@ -1,40 +1,67 @@
 # Frontend setup
 
-The frontend lives in `apps/web` and uses React, TypeScript, and Vite.
-For the complete local stack, including the API and databases, follow the [local development guide](./LocalDevSetup.md).
+The web app lives in `apps/web` and uses React, TypeScript, Vite and Tailwind CSS.
+Install and environment steps are in the [local development guide](./LocalDevSetup.md), which is the one place they are kept.
 
-## Requirements
+## Set up
 
-- Node.js 20.19+ or 22.12+, matching the frontend tooling's supported versions.
-- pnpm 11.22.0, pinned by the repository root `package.json`.
+1. [Check the prerequisites and install dependencies](./LocalDevSetup.md#0-prerequisites).
+2. [Create `apps/web/.env`](./LocalDevSetup.md#web-app-appswebenv).
+3. For anything beyond static pages, run the local API as well, which needs [PostgreSQL](./LocalDevSetup.md#2-start-postgresql) and the [demo data](./LocalDevSetup.md#4-create-the-tables-and-load-demo-data).
 
-## Install dependencies
+## Commands
 
-Install the pinned pnpm version and workspace dependencies from the repository root:
+Run these from the repository root.
 
-```bash
-npm install --global pnpm@11.22.0
-pnpm install --frozen-lockfile
-```
-
-Copy `apps/web/.env.example` to `apps/web/.env`.
-Set `VITE_API_URL` to the local API URL when you want the frontend to use a local backend.
-The local stack guide documents the matching API URL and remaining environment settings.
-
-## Run and check the frontend
+Start the development server at `http://localhost:3000`:
 
 ```bash
 pnpm --filter karmacircle-frontend dev
-pnpm --filter karmacircle-frontend lint
-pnpm --filter karmacircle-frontend build
-pnpm type-check
 ```
 
-The development server runs at `http://localhost:3000/`.
-The Playwright end-to-end suite can run with `pnpm --filter karmacircle-frontend test` and starts isolated test services.
+```bash
+pnpm --filter karmacircle-frontend lint
+```
 
-## Code conventions
+```bash
+pnpm --filter karmacircle-frontend type-check
+```
 
-Follow the existing feature-first structure and React patterns.
-Keep TypeScript types accurate and run the relevant checks before opening a pull request.
-The root pre-commit hook currently has `lint-staged` disabled. The separate API hook runs `lint-staged` for API files; frontend files are not automatically linted or formatted by the root hook.
+```bash
+pnpm --filter karmacircle-frontend build
+```
+
+Serve the production build locally:
+
+```bash
+pnpm --filter karmacircle-frontend preview
+```
+
+The preview server uses its own port, which the API does not allow by default.
+Add the printed address to `CORS_ORIGINS` in `apps/api/.env` if the preview needs the local API.
+
+## Tests
+
+Run the unit tests for pure helpers:
+
+```bash
+pnpm --filter karmacircle-frontend test:unit
+```
+
+Run the unit tests and then the browser tests:
+
+```bash
+pnpm --filter karmacircle-frontend test
+```
+
+The browser tests start their own web and API servers and need PostgreSQL running.
+Install the browsers first, as described in [Running tests](./LocalDevSetup.md#running-tests).
+
+## Where to read next
+
+- [Frontend spec map](./specs/README.md) for features, routes and folder layout.
+- [Design system](./specs/design-system/README.md) before changing any UI.
+- [Known issues](./specs/known-issues.md) before touching related code.
+
+Follow the existing feature-first structure, keep types accurate and run the checks before opening a pull request.
+Git hooks are not installed automatically, so lint your changes yourself.

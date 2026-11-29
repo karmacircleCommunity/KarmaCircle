@@ -68,7 +68,7 @@ For a warning state, swap for `border-warning/30 bg-warning/10 text-warning`.
 ```
 
 Emphasis inside a heading is `<span className="text-brand">`, never a weight change.
-`leading-[1.1]` in brackets, never `leading-1.1`. See [03-typography.md](./03-typography.md#leading-is-a-trap).
+`leading-[1.1]` in brackets, never `leading-1.1`. See [03-typography.md](./03-typography.md#leading-decimal-is-a-trap).
 
 ---
 

@@ -71,13 +71,12 @@ Rendered as `linear-gradient(135deg, ${from}, ${to})` ([OrganizationCard.tsx:67]
 | --- | --- | --- |
 | `#faf8f5` | [SplitPanelLayout.tsx:95](../../../apps/web/src/components/layouts/SplitPanelLayout.tsx#L95) | **Tokenize on next touch.** The focused-flow form surface, a soft cream chosen because pure white next to 15px body text read as glare. It is a distinct role from `--color-surface` (`#fffcf7`) and deserves its own token, e.g. `--color-surface-form`. |
 | `#4a11030e` | [TrackSection.tsx:18](../../../apps/web/src/features/dashboard/components/TrackSection.tsx#L18) | Drift. An 8-digit hex, i.e. a near-transparent maroon tint. Replace with `bg-brand/5`. |
-| `#e1e2e7` | [CreateEvent.tsx:358,391](../../../apps/web/src/features/events/components/CreateEvent.tsx#L358) | Drift. Near `--color-border-muted` (`#e0e0e0`). Use `border-border-muted`. |
-| `#646a79` | [CreateEvent.tsx:369,402](../../../apps/web/src/features/events/components/CreateEvent.tsx#L369) | Drift. A mid gray for helper text. Use `text-gray-500` or `text-ink/60`. |
-| `#e8e8e8` | [CreateEvent.tsx:358,391](../../../apps/web/src/features/events/components/CreateEvent.tsx#L358) | Drift, inside a `shadow-[0px_3px_5px_0px_#e8e8e8]`. |
 | `#e26959` | [styles/App.css:2](../../../apps/web/src/styles/App.css#L2) | **Stale.** The pre-rebrand saturated orange, in the `::selection` rule. It exists nowhere else in the palette. |
 | `#ff5b31` | `apps/web/index.html` (`theme-color` and three vendor variants) | **Stale.** Pre-rebrand orange in the browser/PWA chrome color. |
 | `#fbfbfb`, `#28183b` | `features/onboarding-profile/pages/UserProfile.css` | Legacy page CSS. `#28183b` duplicates `--color-heading`. |
 | `#2e8e83`, `#000000` | `features/donate-shop-trending/pages/Donate.css` | Legacy page CSS. `#2e8e83` (teal) is in no palette. |
+
+Superseded, 2026-11-30: three rows that pointed at `CreateEvent.tsx` were removed, because that file no longer exists.
 | `#000000` | [Button.tsx:70](../../../apps/web/src/components/buttons/Button.tsx#L70) | The `ClipLoader` spinner color prop. A JS prop, not a class, so it cannot be a utility; acceptable, but `var(--color-brand-secondary)` would be better. |
 | `#ffffff` | `index.css` toastify override (`--toastify-toast-background`), autofill `-webkit-box-shadow` | Legal. |
 | `#000000` variants (`#000000eb`, `#0000`, `#000`) | `index.css` `.custom-checkbox`, `.loader` | Legal within hand-written global CSS. |

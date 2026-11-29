@@ -10,13 +10,14 @@ This directory mirrors the structure of the frontend's own `docs/specs/` (see be
 ## What this project is
 
 This is `karmacircle-api`, the Express/TypeScript/PostgreSQL backend for **KarmaCircle**, a platform that connects NGOs, charities, organizations, and individual users.
-It's one of two apps in this monorepo — its consumer is [apps/web](../../../web) (package name `karmacircle-frontend`), a Vite + React SPA.
+It's one of three apps in this monorepo - its consumer is [apps/web](../../../web) (package name `karmacircle-frontend`), a Vite + React SPA.
 There is no server-rendered UI in this repo — it is a pure JSON API.
 See [../../../../CLAUDE.md](../../../../CLAUDE.md) for how the two apps relate and how to read the frontend's own graph/specs when a change touches both sides.
 
 ## Tech stack
 
 - **Express 4** on **Node** (`>=18`), written in **TypeScript** (`strict: true`), compiled with `tsc` for production and run via `tsx watch` in dev.
+  The Go worker in `apps/worker` sends the email this API queues ([jobs.md](./jobs.md)).
 - **PostgreSQL** via **Drizzle ORM** and `pg` for everything stored; SQL migrations in `apps/api/migrations/`.
 - **Zod** for request validation (`src/middleware/validate.ts` + one `<module>.validation.ts` per module) — also used to parse/validate `process.env` at startup (`src/config/env.ts`), so a missing/malformed env var fails fast with a readable error instead of `undefined` propagating into runtime code.
 - **JWT (`jsonwebtoken`) + a browser cookie named `Token`** for session auth — not sessions/Redis, not `express-session`. See [auth.md](./auth.md).
@@ -26,7 +27,7 @@ See [../../../../CLAUDE.md](../../../../CLAUDE.md) for how the two apps relate a
 - **Helmet, compression, cors, express-rate-limit, pino/pino-http** for the standard middleware stack — see [architecture.md](./architecture.md).
 - **swagger-jsdoc + swagger-ui-express** — every route file carries `@openapi` JSDoc blocks; the generated spec is served at `/docs`. Treat a route's JSDoc block as documentation of intent, not as a guarantee it matches the Zod schema next to it — cross-check both when in doubt.
 - **Jest + ts-jest + Supertest** for tests against a local PostgreSQL test database. A separate standalone e2e server (`tests/e2e/server.ts`) serves `apps/web`'s Playwright suite. See [testing.md](./testing.md).
-- **Vercel serverless** is the production deploy target (`api/index.ts` wraps `createApp()` as a handler, `vercel.json` rewrites everything to it); `npm start` (plain `node dist/src/server.js` after `npm run build`) is the non-Vercel path. Both boot the exact same `createApp()` from `src/app.ts`. See [architecture.md](./architecture.md).
+- **Vercel serverless** is the production deploy target (`api/index.ts` wraps `createApp()` as a handler, `vercel.json` rewrites everything to it); `pnpm start` (plain `node dist/src/server.js` after `pnpm build`) is the non-Vercel path. Both boot the exact same `createApp()` from `src/app.ts`. See [architecture.md](./architecture.md).
 
 ## Folder structure
 
@@ -42,7 +43,7 @@ Every module folder follows the same file-per-concern pattern (not every module 
 | `<name>.model.ts` | The module's own Drizzle tables, only in modules that own data; `directory` and `auth` own none |
 
 `src/config/` (env, database, logger, passport, swagger), `src/middleware/` (auth, error-handler, rate-limit, validate), `src/constants/` (`STATUS_CODE`/`STATUS_MESSAGE`), and `src/utils/` (`asyncHandler`, `pagination`) hold everything shared across modules - see [architecture.md](./architecture.md) for what each does.
-`src/routes/index.ts` mounts every module's router onto its base path; `src/app.ts` assembles the whole Express app (middleware stack + mounted routes); `src/server.ts` and `api/index.ts` are the two ways that app actually gets served (see [architecture.md](./architecture.md#two-entry-points)).
+`src/routes/index.ts` mounts every module's router onto its base path; `src/app.ts` assembles the whole Express app (middleware stack + mounted routes); `src/server.ts` and `api/index.ts` are the two ways that app actually gets served (see [architecture.md](./architecture.md#two-entry-points-one-app)).
 
 ## Module map
 

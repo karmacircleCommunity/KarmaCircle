@@ -681,12 +681,12 @@ changing together.
   `DetailedEvent.tsx`, `capacity` in the form and `capacityCounts` in
   `toDisplayEvent.ts`, `EventAttendees.tsx`, and `EventDetailsSection.tsx` with
   `eventDetailFields.ts`. Going and spots left are shown only for an event with a
-  capacity. See [apps/api/docs/specs/events.md](../../../../apps/api/docs/specs/events.md).
+  capacity. See [apps/api/docs/specs/events.md](../../../../api/docs/specs/events.md).
 - **"Edit an event" / "cancel an event"** → both exist (November 2026): edit is
   `EditEvent.tsx` + `EventForm` + `buildEventChanges`, cancel is
   `CancelEventDialog` in `HostedEvents.tsx`. The page address cannot change, a
   cancelled event cannot be edited, and the API emails the people affected (2026-11-26, superseding "nobody is emailed"); see
-  [apps/api/docs/specs/events.md](../../../../apps/api/docs/specs/events.md).
+  [apps/api/docs/specs/events.md](../../../../api/docs/specs/events.md).
 - **"Add event creation" / "fix the create event button"** → both `/events` and
   the Hosting view of My events link to `CreateEvents.tsx` + `useEvent.ts`, which
   submit to `POST /events/create`. The old `CreateEvent.tsx` profile-editor copy

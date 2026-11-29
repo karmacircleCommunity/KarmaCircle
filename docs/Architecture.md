@@ -21,7 +21,7 @@ flowchart LR
     api -->|"pooled connection"| db
     api -.->|"POST /wake after commit"| worker
     worker -->|"claim jobs, roll up views"| db
-    worker -->|"send in production"| resend
+    worker -->|"send when APP_ENV is production"| resend
     api -->|"password reset only"| resend
 ```
 
@@ -30,6 +30,10 @@ flowchart LR
 | Web | [`apps/web`](../apps/web) | Directory, events, organization profiles and the owner dashboard |
 | API | [`apps/api`](../apps/api) | Rules, authorization and every database write apart from the worker's own |
 | Worker | [`apps/worker`](../apps/worker) | Sends queued email and totals profile views per day |
+
+As of 2026-11-30 production runs from `main`: the web app and API on Vercel, PostgreSQL on Neon and the worker on Render.
+The production worker runs with `APP_ENV=development`, so queued email is not sent yet.
+The dev environment has no worker.
 
 ## Decisions
 
@@ -50,7 +54,8 @@ A payment is verified and credited in one transaction, so a repeated confirmatio
 ### Email goes through a transactional outbox
 
 The email job is inserted into the `jobs` table in the same transaction as the change it reports.
-Either both are saved or neither is, so there is no registration without its email and no email for a change that rolled back.
+Either both are saved or neither is, so a crash cannot save a registration and lose its email, or send an email for a change that rolled back.
+The daily email budgets are the deliberate exception: mail over the limit is not queued ([limits](../apps/api/docs/specs/architecture.md#limits-against-abuse)).
 After the commit the API pokes the worker and waits about 1.5 seconds at most; a missed poke only delays the email.
 
 ```mermaid

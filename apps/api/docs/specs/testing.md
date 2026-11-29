@@ -3,14 +3,14 @@
 This backend has two separate, independent test setups, for two different jobs:
 
 1. **Jest + Supertest** (`tests/*.test.ts` and `tests/smoke/*.test.ts`): fast, in-process, against a real local PostgreSQL.
-   This is what `npm test` / `pnpm --filter karmacircle-api test` runs.
+   This is what `pnpm --filter karmacircle-api test` runs.
 2. **A standalone e2e server** (`tests/e2e/server.ts`): a real, listening instance of this API that exists so `apps/web`'s Playwright suite has something to drive a browser against.
    Jest never uses this, and Playwright never uses Jest's harness.
    See [apps/web's testing spec](../../../../docs/specs/testing.md) for how the two fit together.
 
-> **Moved to PostgreSQL on 2026-11-29 and not yet run.**
-> The suites type check, but neither Jest, the e2e server nor Playwright has been run since the move.
-> Expect to fix test or code faults on the first run.
+> **Moved to PostgreSQL on 2026-11-29.**
+> The Jest suite passed on PostgreSQL in CI, in the production API deploy from `main` on 2026-11-29.
+> No run of the e2e server or of Playwright is recorded since the move.
 
 ## Jest + Supertest
 

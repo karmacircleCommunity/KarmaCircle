@@ -318,7 +318,7 @@ the backend side.
 
 **Not built in this pass, on purpose:** a webhook endpoint. Verification is
 entirely client-callback-driven; see
-[apps/api/docs/specs/payments.md](../../../../api/docs/specs/payments.md#the-organization-sponsorship-flow--order-model-september-2026)
+[apps/api/docs/specs/payments.md](../../../../api/docs/specs/payments.md#the-organization-sponsorship-flow-september-2026)
 for the one real gap that leaves (a payment that succeeds after the browser
 closes before `.../verify` fires).
 

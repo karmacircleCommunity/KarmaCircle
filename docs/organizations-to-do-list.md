@@ -219,8 +219,10 @@ The versions are behind, and most real limits are operational and data-model iss
 
 ### ST-1 Consider moving from MongoDB to PostgreSQL
 
-Decided and done 2026-11-29: moved to PostgreSQL with Drizzle; see `apps/api/docs/specs/architecture.md`. ST-3 (upgrading Mongoose) is superseded.
-Status: needs decision. Priority: P2.
+Decided and done 2026-11-29: moved to PostgreSQL with Drizzle; see `apps/api/docs/specs/architecture.md`.
+ST-3 (upgrading Mongoose) is superseded.
+Status: done (2026-11-29). Priority: P2.
+The reasoning below is kept as it was written before the move.
 The data is relational: users, organizations, events, registrations, orders and follows.
 Several open items are race conditions that SQL constraints and transactions prevent more naturally.
 Examples: unique usernames (DB-6), not overselling the last event spot (PG-5), and one registration per person and event.
@@ -238,7 +240,7 @@ Fix: upgrade, review the breaking changes, and check that `asyncHandler` is stil
 Run the full API suite afterwards.
 
 ### ST-3 Upgrade Mongoose 7 to Mongoose 8
-Status: open. Priority: P2.
+Status: superseded by ST-1 (2026-11-29). Priority: P2.
 The API depends on `mongoose` `^7.5`, and Mongoose 8 is current.
 Fix: upgrade and run the suite.
 If ST-1 goes ahead, this becomes a stop-gap, so mark it superseded by ST-1 in that case.
@@ -261,7 +263,7 @@ It is repeated here because it belongs with the upgrades above and is the first 
 Fix: update the packages, rerun the audit, and add the audit to CI.
 
 ### ST-7 Fix the operational limits that hold back scale
-Status: open. Priority: P1.
+Status: done (noted 2026-11-30; see `apps/api/docs/specs/architecture.md`). Priority: P1.
 These already exist in the events list and apply to the whole API.
 They are the real scalability limits, and a rewrite in any language would keep them:
 1. S-1, the session cookie is written to the logs.
@@ -280,7 +282,7 @@ Fastify and NestJS are the usual next steps in TypeScript, adding built-in valid
 Fix: decide whether the extra structure is worth the move, or whether upgrading Express (ST-2) is enough.
 
 ### ST-9 Optional: one small service in another language
-Status: needs decision. Priority: P3.
+Status: done (2026-11-29): the Go worker in `apps/worker` runs the email queue; see `docs/specs/worker.md`. Priority: P3.
 If Tamal wants a polyglot story, add one bounded service in Go or .NET and do not rewrite the API.
 Good candidates: the reminder and notification worker (PG-18, OG-15) or event check-in.
 It shows choosing a language for a problem, and the main API keeps working.
@@ -314,9 +316,9 @@ Replaced by: ST-1 (PostgreSQL), ST-2 to ST-5 (upgrades) and ST-9 (one small serv
 4. Handle change, unpublish and delete: decide each (OG-13).
 5. Money model: how support money reaches the organization (OG-17).
 6. Receipts: which receipts the product can honestly issue (OG-18).
-7. Database: stay on MongoDB, or move to PostgreSQL (ST-1).
+7. Database: decided 2026-11-29, PostgreSQL (ST-1).
 8. Framework: upgrade Express, or move to Fastify or NestJS (ST-8).
-9. Another language: add one small service in Go or .NET, or keep one language (ST-9).
+9. Another language: decided 2026-11-29, a Go worker (ST-9).
 
 ## 11. Done
 

@@ -256,7 +256,7 @@ precisely so a host with more events than one page still sees all of them (see
 the frontend's [events.md](../../../../docs/specs/events.md)). The `slug` alias
 exists because the frontend's `eventEndpoints`/route naming uses "slug" in some
 places and "uid" in others for what is the same field on this side — see
-[api-contract.md](./api-contract.md#get-events) before assuming which query
+[api-contract.md](./api-contract.md#event-responses) before assuming which query
 param name a given frontend call site actually sends.
 
 **Directory filters (November 2026).** All optional, all combinable with `host`

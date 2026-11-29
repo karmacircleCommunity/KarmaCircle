@@ -85,15 +85,15 @@ From `apps/api`, against a local PostgreSQL.
 The scripts refuse any database other than a local `karmacircle_perf`, and they empty it first.
 
 ```bash
-npm run perf:seed -- --baseline
+pnpm perf:seed --baseline
 ```
 
 ```bash
-npm run perf:explain -- --record=/tmp/queries.json --out=/tmp/before.json
+pnpm perf:explain --record=/tmp/queries.json --out=/tmp/before.json
 ```
 
 ```bash
-DATABASE_URL=postgresql://localhost:5432/karmacircle_perf npm run db:migrate
+DATABASE_URL=postgresql://localhost:5432/karmacircle_perf pnpm db:migrate
 ```
 
 ```bash
@@ -101,5 +101,5 @@ psql -d karmacircle_perf -c "vacuum (analyze)"
 ```
 
 ```bash
-npm run perf:explain -- --replay=/tmp/queries.json --out=/tmp/after.json
+pnpm perf:explain --replay=/tmp/queries.json --out=/tmp/after.json
 ```

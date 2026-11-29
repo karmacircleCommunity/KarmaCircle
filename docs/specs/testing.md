@@ -3,10 +3,15 @@
 ## Continuous integration
 
 The root [`CI` workflow](../../.github/workflows/ci.yml) runs for every pull request.
-It installs the pinned pnpm workspace, runs lint and type checks, builds both apps, installs Playwright browsers, and runs the API and frontend suites with `pnpm test`.
+It installs the pinned pnpm workspace, runs lint and type checks, builds both apps, and runs the API Jest suite and the frontend unit tests.
+**Pull requests currently skip the browser tests.**
+The workflow is meant to install the Playwright browsers and run `pnpm test` on pull requests, but its condition `inputs.browser-tests != false` is false when there is no input, as on a pull request, so those two steps are skipped.
+The same happens on a manual run of the workflow.
+This is a known bug that has not been fixed (noted 2026-11-30).
+CI does not build or check `apps/worker`.
 The four deploy workflows (`api-production`, `api-production-dev`, `web-prodtest`, `web-production-dev`) call the same workflow with `browser-tests: false` (since 2026-11-19).
 They lint, type-check and build, then run only the API Jest suite and the frontend unit tests, and skip the Playwright install and browser suite, which took about 25 minutes of a 27 minute deploy.
-Pull requests still run the full suite.
+Superseded, 2026-11-30: this section said that pull requests still run the full suite; see the condition bug above.
 The PR preview workflow `web-prtests` was removed on 2026-11-29 ([security](./security.md#automation-abuse-protection-2026-11-29)).
 The workflow uses the `pull_request` event, read-only repository permissions, and no repository secrets, so fork contributions can run the same checks safely.
 The GitHub ruleset for `main` requires the `validate` check for pull requests and requires one approval with review threads resolved.
@@ -70,7 +75,7 @@ Playwright runs spec files in parallel across workers by default (`fullyParallel
 Added November 2026 for pure functions (no DOM, no components). Vitest `^5.1.0` is an `apps/web` devDependency; the config is [`apps/web/vitest.config.mjs`](../../apps/web/vitest.config.mjs), deliberately separate from `vite.config.mjs` (no PWA, SVGR, React or Tailwind plugins) and from `playwright.config.ts`. It includes only `src/**/*.test.ts` (tests sit next to the helper they test) and excludes `e2e/**`, so neither runner can pick up the other's files. The environment is `node`, and the config pins `TZ=UTC` and `LC_ALL`/`LANG=en_US.UTF-8` so date and currency assertions are deterministic on every machine and in CI. Its path aliases mirror `vite.config.mjs` and `tsconfig.json`; keep all three in sync when an alias is added.
 
 - `pnpm test:unit` (`vitest run`) - run once. `pnpm test:unit:watch` - watch mode.
-- The `test` script is now `vitest run && playwright test`, so `pnpm test` from `apps/web`, root `pnpm test` (Turborepo) and the CI step all run the unit tests before Playwright.
+- The `test` script is now `vitest run && playwright test`, so `pnpm test` from `apps/web` and root `pnpm test` (Turborepo) run the unit tests before Playwright. CI currently runs `test:unit` on its own, without Playwright (see [Continuous integration](#continuous-integration)).
 - Last run, 2026-11-23: 17 test files passed, 244 tests passed and no todo (the `formatDuration` and `fundedPercent` bad-input cases are now real tests), adding `calendarLinks.test.ts` (6) and removing `getFormattedDate.test.ts` with the unused code it covered. Earlier run, 2026-11-16: 13 test files passed, 196 tests passed and 2 todo (198 total), adding `eventMode.test.ts`, `eventTags.test.ts`, `eventTimezone.test.ts`, `richText.test.ts`, `components/RichText.test.ts` and `constants/eventTypes.test.ts` to the files below (`RichText.test.ts` renders with `react-dom/server`, so it needs no DOM). Before those, 7 files and 121 tests. The files are `formatEventFacts.test.ts` (including `formatSpotsLeft`), `toDisplayEvent.test.ts` (which also covers the cancelled mapping and the capacity counts), `eventToFormState.test.ts`, `buildEventChanges.test.ts` and `eventDetailFields.test.ts` under `src/features/events/utils/`, and `src/utils/formatMoney.test.ts`.
 - Added 2026-11-26: `validateEvent.test.ts`, `joinLinkNote.test.ts` and `myEvents.test.ts` under `src/features/events/utils/`, and `src/features/authentication/utils/returnPath.test.ts`.
 - Not covered: `convertToBase64` (needs a browser `FileReader`; it would need jsdom or happy-dom), components and hooks.
@@ -79,7 +84,7 @@ Added November 2026 for pure functions (no DOM, no components). Vitest `^5.1.0` 
 
 From `apps/web`, or from the repo root with `--filter karmacircle-frontend`:
 
-- `pnpm test` - runs the Vitest unit tests, then Playwright headless on all configured browser projects; matches CI.
+- `pnpm test` - runs the Vitest unit tests, then Playwright headless on all configured browser projects.
 - `pnpm test:ui` — Playwright's interactive UI mode (time-travel through a run, pick a single test).
 - `pnpm test:headed` — headed (visible) browser windows.
 - `pnpm test:report` — reopen the last run's HTML report.
@@ -88,7 +93,8 @@ From `apps/web`, or from the repo root with `--filter karmacircle-frontend`:
 
 From the repo root, plain `pnpm test` runs this suite **and** `apps/api`'s Jest suite together (Turborepo runs each workspace's own `test` script; neither depends on the other, so they run concurrently).
 
-The root CI workflow now runs the Playwright suite on every pull request.
+CI does not currently run the Playwright suite (see [Continuous integration](#continuous-integration)), so run it locally.
+No Playwright run is recorded since the move to PostgreSQL.
 
 ## Known sharp edges (found while building this suite)
 

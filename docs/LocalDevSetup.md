@@ -1,43 +1,52 @@
-<!-- TOC -->
+# Local development setup
 
-- [Local dev setup (frontend + backend + database)](#local-dev-setup-frontend--backend--database)
-  - [0. Prerequisites](#0-prerequisites)
-  - [1. Install dependencies](#1-install-dependencies)
-  - [2. Start the database](#2-start-the-database)
-  - [3. Set up the backend (`apps/api`)](#3-set-up-the-backend-appsapi)
-  - [4. Set up the frontend (`apps/web`)](#4-set-up-the-frontend-appsweb)
-  - [5. Run both](#5-run-both)
-  - [6. Verify it's actually working](#6-verify-its-actually-working)
-  - [Stopping / cleaning up](#stopping--cleaning-up)
-  - [Known gotchas](#known-gotchas)
+This is the main guide for running KarmaCircle on your own computer: the web app, the API, PostgreSQL and the Go worker.
+The app-specific guides link back here instead of repeating these steps.
+You do not need a hosted database, production credentials or personal data.
 
-<!-- /TOC -->
+| Part | Folder | Local address |
+| --- | --- | --- |
+| Web app (React and Vite) | [`apps/web`](../apps/web) | `http://localhost:3000` |
+| API (Express and TypeScript) | [`apps/api`](../apps/api) | `http://localhost:5050` |
+| Database (PostgreSQL 17) | schema in [`apps/api/migrations`](../apps/api/migrations) | `localhost:5432` |
+| Worker (Go) | [`apps/worker`](../apps/worker) | `http://localhost:8080` |
 
-# Local dev setup (frontend + backend + database)
-
-This guide starts both apps against a PostgreSQL server running on your computer.
-To use a hosted database instead, or to set up one for a deployment, see [DatabaseHosting.md](./DatabaseHosting.md).
-It does not need a hosted database account, production credentials, or personal data.
+The commands below are for macOS with Homebrew.
+On another system, install the same tools with your own package manager and adjust the PostgreSQL paths.
 
 ## 0. Prerequisites
 
-- Node.js 20.19+ or 22.12+, and pnpm 11.22.0 as pinned in the root package manifest.
-- PostgreSQL 17, installed locally (for example with Homebrew), or the optional Docker shortcut below.
+- Git.
+- Node.js 22.22.1 or newer.
+  CI uses Node.js 22.
+- pnpm 11.22.0, as pinned in the root `package.json`.
+- PostgreSQL 17, installed locally or run in a container ([Docker setup](./DockerSetup.md)).
+- Go 1.26, only for the worker.
+  `apps/worker/go.mod` names the exact minimum version, and a default Go install downloads it when yours is older.
 
-## 1. Install dependencies
+## 1. Clone and install
 
-From the repository root, install the pinned pnpm version and workspace dependencies:
+Clone the repository, or [your fork of it](./CloneSetup.md):
+
+```bash
+git clone https://github.com/karmacircleCommunity/KarmaCircle.git
+```
+
+```bash
+cd KarmaCircle
+```
+
+Run every command in this guide from the repository root unless a step says otherwise.
 
 ```bash
 npm install --global pnpm@11.22.0
+```
+
+```bash
 pnpm install --frozen-lockfile
 ```
 
-## 2. Start the database
-
-It does not need existing records.
-
-With Homebrew:
+## 2. Start PostgreSQL
 
 ```bash
 brew install postgresql@17
@@ -51,116 +60,242 @@ brew services start postgresql@17
 /opt/homebrew/opt/postgresql@17/bin/createdb karmacircle_dev
 ```
 
-Confirm it answers:
+Check that the server answers:
 
 ```bash
 /opt/homebrew/opt/postgresql@17/bin/pg_isready
 ```
 
-Or use Docker as a shortcut if you have a Docker-compatible runtime (such as OrbStack) installed and running:
+Intel Macs use `/usr/local/opt` in place of `/opt/homebrew/opt`.
 
-```bash
-docker compose -f docker-compose.local.yml up -d
-```
+A Homebrew install lets your macOS user connect without a password.
+If you prefer a container, follow the [Docker setup](./DockerSetup.md#postgresql-in-a-container) and use the connection string given there.
+To use a hosted database instead, see [Database hosting](./DatabaseHosting.md).
 
-This starts `postgres:17` on `localhost:5432` (user and password `karmacircle`, database `karmacircle_dev`) with a named volume so your local data survives restarts.
-Set `DATABASE_URL` in step 3 to `postgresql://karmacircle:karmacircle@localhost:5432/karmacircle_dev` if you use it.
-This local-only database is not used in CI or production.
-
-## 3. Set up the backend (`apps/api`)
+## 3. Create the environment files
 
 ```bash
 cp apps/api/.env.example apps/api/.env
 ```
 
-The example file contains working local defaults for the API and the local database.
-It contains development-only placeholder secrets, not credentials for a real account or deployment.
-Keep these values local and use a separate development database.
-Never point `DATABASE_URL` at production or a database containing important personal data.
-
-| Variable | Local setting | Notes |
-|---|---|---|
-| `DATABASE_URL` | `postgresql://localhost:5432/karmacircle_dev` | Local PostgreSQL from step 2. |
-| `PORT` | `5050` | API port; keep callback and frontend URLs in sync if changed. |
-| `WORKER_URL`, `WORKER_WAKE_SECRET` | `http://localhost:8080`, empty | Optional. Where the Go worker listens ([apps/worker](../apps/worker/README.md)). Without a worker, queued email waits in the `jobs` table; locally nothing is sent either way. |
-| `JWT_SECRET`, `SECRET_KEY` | Local-only placeholders in example | Required to boot. Replace with random local values before using real accounts; never reuse in production. |
-| `CLIENT_ID`, `CLIENT_SECRET` | Local placeholders in example | Required to boot, but Google sign-in works only with your own Google Cloud OAuth credentials and registered callback. |
-| `CALLBACK_URL` | `http://localhost:5050/auth/google/callback` | Must match API port and Google Cloud callback when using OAuth. |
-| `successURL` | `http://localhost:3000/` | OAuth redirect destination. |
-| `ORIGIN_URL` | `http://localhost:3000` | Frontend origin, CORS origin, and password-reset link base. Keep `http` for local auth cookies. |
-| `CORS_ORIGINS` | Empty | Optional comma-separated extra browser origins. Leave empty for the default local setup. |
-| `ORIGIN_DOMAIN` | Empty | Keep empty for localhost so the browser accepts auth cookies. |
-| `BLOB_READ_WRITE_TOKEN` | Empty | Keep empty locally. Event cover images are then saved to `apps/api/.uploads` and served by the API itself, so image upload works offline. Deployments set a Vercel Blob token. |
-| `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET` | Empty | Optional. Add test-account keys only when testing payments. |
-| `RESEND_API_KEY`, `RESEND_FROM_EMAIL` | Empty | Not needed locally. Development captures reset links and does not send email. |
-| `NODE_ENV` | Defaults to `development` | Do not set to `production` for local development. |
-
-If you want real Google sign-in, set `CLIENT_ID` and `CLIENT_SECRET` from your own Google Cloud project and register the exact `CALLBACK_URL` there.
-Never use production OAuth credentials for local development.
-
-Create the PostgreSQL tables, then load demo data (run both from `apps/api`):
-
-```bash
-pnpm db:migrate
-```
-
-```bash
-pnpm db:seed
-```
-
-`pnpm db:seed` writes demo accounts, organizations, events, products and reports.
-The demo accounts share one published password, written in the seed scripts, so keep them on local or throwaway databases.
-Run `pnpm db:migrate` again after pulling a change that adds a file under `apps/api/migrations/`.
-
-## 4. Set up the frontend (`apps/web`)
-
 ```bash
 cp apps/web/.env.example apps/web/.env
 ```
 
-The example file sets `VITE_API_URL` to the local API.
-Keep it in sync with the API `PORT` if you change that port.
+The example files work as they are with a Homebrew database.
+Their secrets are local placeholders, not credentials for a real account.
+Never commit a `.env` file, and never point `DATABASE_URL` at production or at a database holding important personal data.
 
+### API (`apps/api/.env`)
+
+| Variable | Local value | Notes |
+| --- | --- | --- |
+| `DATABASE_URL` | `postgresql://localhost:5432/karmacircle_dev` | Required. The database from step 2. |
+| `PORT` | `5050` | API port. Defaults to `5000` when unset. |
+| `WORKER_URL`, `WORKER_WAKE_SECRET` | `http://localhost:8080`, empty | Optional. Where the worker listens. Without a worker, queued email waits in the `jobs` table. |
+| `JWT_SECRET`, `SECRET_KEY` | placeholders | Required to start. Use random values if you use real accounts, and never reuse them in production. |
+| `CLIENT_ID`, `CLIENT_SECRET` | placeholders | Required to start. Google sign-in works only with your own Google Cloud OAuth credentials. |
+| `CALLBACK_URL` | `http://localhost:5050/auth/google/callback` | Required. Must match the API port and the callback registered in Google Cloud. |
+| `successURL` | `http://localhost:3000/` | Required. Where Google sign-in redirects. |
+| `ORIGIN_URL` | `http://localhost:3000` | Required. Web app address, used for CORS, redirects and email links. Keep `http` so local cookies work. |
+| `CORS_ORIGINS` | empty | Optional extra browser origins, comma separated. |
+| `ORIGIN_DOMAIN` | empty | Keep empty on localhost, or the browser rejects the session cookie. |
+| `BLOB_READ_WRITE_TOKEN` | empty | Keep empty. Cover images are then saved to `apps/api/.uploads` and served by the API. |
+| `UPLOADS_DIR` | not set | Optional. Changes the folder for local uploads. |
+| `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET` | empty | Optional. Use test keys only, when working on payments. |
+| `RESEND_API_KEY`, `RESEND_FROM_EMAIL` | empty | Not used locally, because development never sends email. |
+| `NODE_ENV` | not set | Defaults to `development`. Do not set it to `production` locally. |
+
+If you change the API port, change `PORT`, `CALLBACK_URL` and `VITE_API_URL` together.
+
+### Web app (`apps/web/.env`)
+
+| Variable | Local value | Notes |
+| --- | --- | --- |
+| `VITE_API_URL` | `http://localhost:5050` | Required. No trailing slash. |
+| `VITE_RAZORPAY_KEY_ID` | empty | Optional. A Razorpay test key ID, when working on payments. |
+| `VITE_GEOAPIFY_API_KEY` | empty | Optional address autocomplete. Empty gives a plain text field. |
+
+Every `VITE_` value is built into public JavaScript, so never put a secret in one.
+
+## 4. Create the tables and load demo data
+
+```bash
+pnpm --filter karmacircle-api db:migrate
 ```
-VITE_API_URL="http://localhost:5050"
+
+```bash
+pnpm --filter karmacircle-api db:seed
 ```
 
-`VITE_RAZORPAY_KEY_ID` can stay empty unless testing payments.
-`VITE_GEOAPIFY_API_KEY` is optional and client-visible; use your own provider key with suitable restrictions, or leave it empty to use plain text address input.
+The migration command applies the SQL files in `apps/api/migrations/` that the database does not have yet.
+Run it again after pulling a change that adds one.
 
-## 5. Run both
+The seed writes demo individuals, organizations, events, products and problem reports.
+Running it again updates the same records.
+It refuses a database that is not on your computer unless you pass `--allow-remote`.
 
-Run both apps from the repository root:
+The demo accounts share one password, written in [`seed-demo-data.ts`](../apps/api/scripts/seed-demo-data.ts).
+For example, `contact@greenearth.example.com` is an organization and `aditi.rao@example.com` is an individual.
+Because that password is public, keep demo data on local or throwaway databases.
+
+Event dates are set relative to the day you run the seed.
+When the demo events are all in the past, refresh only the events:
+
+```bash
+pnpm --filter karmacircle-api db:seed --events-only
+```
+
+### Optional: sample dashboard activity
+
+This fills one published organization's dashboard with sample events, followers, views and contributions.
+It also replaces that organization's logo, cover and contact details.
+It writes only to a local database named `karmacircle_dev`.
+Run it from `apps/api`:
+
+```bash
+DEMO_ORGANIZATION_HANDLE=green_earth_ngo pnpm exec tsx scripts/seed-organization-dashboard-demo.ts --confirm-demo-data
+```
+
+## 5. Run the web app and the API
 
 ```bash
 pnpm dev
 ```
 
-The root command runs each app's `dev` script through Turborepo.
-The API uses port `5050`; the frontend uses port `3000`.
+This runs the `dev` script of the web app and the API through Turborepo.
 Stop both with `Ctrl-C`.
+To run one at a time, use `pnpm --filter karmacircle-frontend dev` or `pnpm --filter karmacircle-api dev`.
 
-## 6. Verify it's actually working
+## 6. Run the worker
+
+The worker sends queued email and totals organization profile views per day.
+The rest of the app works without it.
+It is not part of `pnpm dev`, so start it in a second terminal.
+
+```bash
+cd apps/worker
+```
+
+```bash
+DATABASE_URL="postgresql://localhost:5432/karmacircle_dev" go run .
+```
+
+The worker reads environment variables only and does not read any `.env` file.
+With no `WORKER_WAKE_SECRET` it listens on your computer only.
+Unless `APP_ENV` is `production`, it sends no email: it logs each email job and marks it done.
+All settings are in the [worker README](../apps/worker/README.md#settings).
+
+## 7. Check that it works
 
 ```bash
 curl http://localhost:5050/health
-# {"status":"ok","postgres":"connected"}
 ```
 
-This confirms the API and its database connection.
-`GET /health/live` answers without touching the database.
-The frontend development server reports `http://localhost:3000/` when ready.
-No browser account or real email is needed for this startup check.
-`http://localhost:5050/docs` provides Swagger UI when you want to inspect API routes.
+The answer is `{"status":"ok","postgres":"connected"}`.
 
-## Stopping / cleaning up
+If the worker is running, this returns status `200`:
 
-- Stop the dev servers: `Ctrl-C` in each terminal.
-- If using Docker, stop the database while keeping its data: `docker compose -f docker-compose.local.yml stop`.
-- Remove the Docker container and volume only when you intend to erase its data: `docker compose -f docker-compose.local.yml down -v`.
+```bash
+curl -i http://localhost:8080/healthz
+```
 
-## Known gotchas
+Then open:
 
-- **Port 5000 is often already taken on macOS** by the system's AirPlay Receiver (`ControlCenter` process) - you'll get `EADDRINUSE` even though nothing in this repo is using it. Easiest fix: run the backend on a different port (this guide uses `5050`), rather than disabling AirPlay Receiver. Check what's squatting on a port with `lsof -i :5000 -sTCP:LISTEN`.
-- Google OAuth placeholders in `apps/api/.env.example` let the API boot but cannot authenticate users. Use your own Google Cloud OAuth credentials only if you want to test Google sign-in.
-- Razorpay keys are optional in `src/config/env.ts`; local development and tests can run without them.
+- `http://localhost:3000` for the web app.
+- `http://localhost:5050/docs` for the interactive API documentation.
+
+To follow a password reset without email, request a reset in the web app and then open `http://localhost:5050/__dev__/last-reset-url?email=` followed by the account's address.
+This route exists only in development and answers only requests from your own computer.
+
+To look at the job queue:
+
+```bash
+psql karmacircle_dev -c "select id, kind, status, attempts from jobs order by id desc limit 10"
+```
+
+## Everyday commands
+
+| Command | What it does |
+| --- | --- |
+| `pnpm lint` | ESLint for the web app and the API |
+| `pnpm type-check` | TypeScript checks for both |
+| `pnpm build` | Production builds of both |
+| `pnpm test` | API tests, web unit tests and browser tests |
+| `pnpm --filter karmacircle-api db:generate` | Writes a migration after a schema change |
+
+The Turborepo commands do not include the Go worker.
+Check it from `apps/worker`:
+
+```bash
+go vet ./...
+```
+
+```bash
+go build ./...
+```
+
+To change the database schema, follow [Changing the schema](./DatabaseHosting.md#changing-the-schema).
+
+## Running tests
+
+The tests need a running PostgreSQL server.
+They create and empty their own databases, `karmacircle_test` and `karmacircle_e2e`, and never use `karmacircle_dev`.
+Browser tests use ports `3001` and `5051`, so they do not collide with `pnpm dev`.
+
+Install the browsers once:
+
+```bash
+pnpm --filter karmacircle-frontend exec playwright install
+```
+
+```bash
+pnpm test
+```
+
+With the containerized database, give both test addresses:
+
+```bash
+TEST_DATABASE_URL="postgresql://karmacircle:karmacircle@localhost:5432/karmacircle_test" E2E_DATABASE_URL="postgresql://karmacircle:karmacircle@localhost:5432/karmacircle_e2e" pnpm test
+```
+
+See the [testing guide](./specs/testing.md) and the [API testing guide](../apps/api/docs/specs/testing.md) for coverage and for what CI runs.
+
+## Stop or reset
+
+Stop the web app, the API and the worker with `Ctrl-C`.
+
+```bash
+brew services stop postgresql@17
+```
+
+To erase your local data and start again, stop the apps, then drop and recreate the database and repeat step 4:
+
+```bash
+/opt/homebrew/opt/postgresql@17/bin/dropdb karmacircle_dev
+```
+
+```bash
+/opt/homebrew/opt/postgresql@17/bin/createdb karmacircle_dev
+```
+
+## Common problems
+
+- **`Invalid environment configuration` when the API starts.**
+  A required variable is missing.
+  Check that `apps/api/.env` exists and compare it with the example file.
+- **Port 5000 is taken on macOS.**
+  The AirPlay Receiver uses it, which is why the example file sets `PORT` to `5050`.
+  Find what holds a port with `lsof -i :5000 -sTCP:LISTEN`.
+- **Port 3000 is taken.**
+  The web dev server does not pick another port, so stop the other process first.
+- **Port 5432 is taken.**
+  A local PostgreSQL and the containerized one use the same port, so run only one.
+- **Google sign-in fails.**
+  The example credentials are placeholders.
+  Use your own Google Cloud OAuth credentials and register the exact `CALLBACK_URL`.
+- **No email arrives.**
+  This is expected, because local development never sends email.
+- **An old checkout used MongoDB.**
+  The API no longer uses it.
+  Replace `MONGO_URI` with `DATABASE_URL` by copying the current example file.

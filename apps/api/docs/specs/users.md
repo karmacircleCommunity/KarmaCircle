@@ -46,7 +46,7 @@ No auth. `validate(listUsersQuerySchema, "query")` - `{ userName?: string, page?
 
 ## `GET /user/profile` — the authenticated user's own profile record
 
-`requireAuth` → `userController.profile`. Looks the caller up by `req.auth.email` (`userService.findByEmail`) → `404 PROFILE_FETCH_FAILED` if it doesn't resolve (shouldn't normally happen, same reasoning as `GET /organizations/dashboard`'s equivalent check — see [organizations.md](./organizations.md#get-organizationsdashboard)) → `200` with `{ user: userService.sanitize(user) }`. The `{ user }` wrapper (rather than returning the sanitized object bare, like `GET /organizations/dashboard` does) matches what `Dashboard.tsx`'s `useSWR(userEndpoints.profile, fetcher)` call already reads (`profileData?.user`) on the frontend. **This route didn't exist until this was fixed** — see the "resolved" note in [known-issues.md](./known-issues.md#cross-repo-contract-breaks).
+`requireAuth` → `userController.profile`. Looks the caller up by `req.auth.email` (`userService.findByEmail`) → `404 PROFILE_FETCH_FAILED` if it doesn't resolve (shouldn't normally happen, same reasoning as `GET /organizations/dashboard`'s equivalent check - see [organizations.md](./organizations.md#owner-dashboard-metrics)) → `200` with `{ user: userService.sanitize(user) }`. The `{ user }` wrapper (rather than returning the sanitized object bare, like `GET /organizations/dashboard` does) matches what `Dashboard.tsx`'s `useSWR(userEndpoints.profile, fetcher)` call already reads (`profileData?.user`) on the frontend. **This route didn't exist until this was fixed** - see the "resolved" note in [known-issues.md](./known-issues.md#cross-repo-contract-breaks).
 
 ## `PATCH /user/update` — the authenticated user's own profile update
 

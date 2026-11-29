@@ -3,6 +3,9 @@
 Audit of the whole monorepo (CI, `apps/api`, `apps/web`, dependencies), started September 2026 after a private report of a pull-request-target pwn request and refreshed November 2026.
 This repo is open source, so everything here assumes the attacker has read the code.
 
+The API moved from MongoDB to PostgreSQL on 2026-11-29, and production has run on PostgreSQL from `main` since 2026-11-30.
+Entries that mention MongoDB or Atlas record the setup before that move.
+
 ## Scope and honest scoring
 
 There is no meaningful "percent safe" number for a codebase, and a made-up one would mislead more than it helps.
@@ -80,6 +83,7 @@ Still open against abuse:
 GitHub raised these on `main`, which still holds the MongoDB code.
 Each one was checked against the PostgreSQL branch before its release.
 Alerts close on GitHub only after the code and lockfiles reach `main` and are scanned again.
+Superseded, 2026-11-30: the PostgreSQL code has since reached `main`; the alert list was not rechecked.
 
 ### Dependencies
 
@@ -238,6 +242,7 @@ The credential value is deliberately not copied into this document or terminal o
 - Every active action reference across the workflows is pinned to a full commit SHA, including the welcome action that previously tracked `main`.
 - `.github/workflows/ci.yml` runs on `pull_request` with read-only permissions and no repository secrets.
   It runs lint, type checks, builds, and both test suites before a pull request can be considered ready.
+  As of 2026-11-30 the browser suite is skipped on pull requests because of a condition bug in the workflow ([testing](./testing.md#continuous-integration)).
 
 ### Medium: signup mass assignment (`auth.service.ts`)
 The signup schema is `.passthrough()` and the service spread the rest of the body into the model.
@@ -279,6 +284,7 @@ Still unauthenticated, see open items.
 Ordered by what I would do first.
 
 1. **Review MongoDB Atlas access logs and restrict network access.**
+   The API no longer connects to MongoDB; this item concerns the old clusters, whose current state has not been rechecked.
    GitHub alert #1 is resolved as revoked, but its validity remains unknown and both Atlas projects still allow `0.0.0.0/0`.
    Both clusters are Free tier, which does not provide Atlas Database Access History or downloadable cluster logs.
    That prevents reviewing the exposed credential's use unless the cluster tier is changed.

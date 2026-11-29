@@ -10,6 +10,7 @@ The worker was checked by hand against a local database on 2026-11-29, with a lo
 It runs on Render from `main` against the production database since 2026-11-30, and the dev environment has no worker.
 Before that it ran against the dev database, where on 2026-11-29 a join on the dev site woke it and its jobs were processed within seconds.
 It runs with `APP_ENV=development`, so it sends no email yet, and sending through the real Resend service has not been tried.
+In this mode email jobs are marked done, so they are not sent later.
 The hourly wake call ([workflow](../../.github/workflows/worker-wake.yml)) runs from `main`.
 
 ## Tables
