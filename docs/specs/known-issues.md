@@ -98,17 +98,19 @@ Also built in November 2026: an event has a **timezone** (PG-11): the form reads
 - **Events Playwright specs: fixed and run (2026-11-16).** `events-responsive.spec.ts` now creates future events that end after they start and moves the past one with the E2E-only backdate route, and `attendee-journey.spec.ts`, `online-event-publishing.spec.ts` and the new `event-management.spec.ts` (edit and cancel) were run for the first time. All 15 events specs pass on Chromium, Firefox and WebKit (45 of 45). Two specs needed their hosted-list link anchored (`^<name>`) because each row's "Edit <name>" link also contains the event name.
 - **Lint warnings (2, 0 errors) as of 2026-11-26:** both in `e2e/organizations/organizations-responsive.spec.ts` (conditional logic in a test).
 - **Occasional Playwright failures in full-suite runs (2026-11-26).** Across two full runs, these failed once and passed when repeated on their own: the "You are going" check in `event-access.spec.ts` and `event-attendees.spec.ts` (Firefox), the type-filter test in `events-responsive.spec.ts` (Firefox), and `organization-setup.spec.ts` (WebKit, where `getByText("Guwahati").first()` matched a hidden element). Cause not established.
+  On 2026-11-29 the "meeting link appears on joining" check in `event-attendee-states.spec.ts` timed out once on Firefox in a full events run and passed 8 of 8 when repeated.
 
 ## Events - open points (2026-11-26)
 
 Found by reading the code; none was reproduced in a browser.
 
+- **The create stepper has no browser history.**
+  Browser Back on any step leaves the form (after the unsaved-changes question) instead of returning to the previous step (2026-11-29).
+- **Form text uses the 10px `text-caption` token elsewhere in the app.**
+  The event form and its preview moved to 12 to 14px on 2026-11-29; other pages were not changed.
 - **An organizer cannot set a fundraiser or the government badge.**
   The form has no field and the API accepts neither (`fundraiser`, `isGovernmentSponsored`), so only seed data and test-only routes write them.
   Waiting on a product decision; until then the badge stays server and seed set on purpose.
-- **Pressing Enter in a text box of the create form publishes.**
-  "Publish event" is the form's only submit button and "Save as draft" is `type="button"`, so implicit submission takes the publish intent.
-  The same applies to a draft's edit form, where Enter can make a complete draft public.
 - **Event emails are sent inside the request, with no queue and only a narrow retry.**
   Cancel and edit use Resend's batch API in chunks of 100 and retry only a rate-limited chunk, so a very large event makes the request slow.
   Invitations go one by one, and invitation, decline, request and join emails are not retried.

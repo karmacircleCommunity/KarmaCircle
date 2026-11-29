@@ -89,7 +89,7 @@ validates the event, verifies the account is an organization, stores the record
 with the authenticated organization's identity, and returns `201`. Organization
 owners can create events from the public `/events` directory or the hosted-event
 view at `/events/mine?tab=hosting`. Both actions navigate to the full-page form
-at `/organization/events/new`; no event-creation modal remains in the live flow.
+at `/organization/events/new` (a four-step flow since 2026-11-29, see "The create stepper" below); no event-creation modal remains in the live flow.
 The dashboard's create/manage action opens the hosted-event workspace, where the
 create action opens that same page. The public directory shows its creation
 action from Redux's authenticated organization state, without trying to read the
@@ -97,10 +97,10 @@ HTTP-only `Token` cookie in browser JavaScript. The shared page submits to
 authenticated `POST /events/create` through `useEvent.ts`, then opens the
 published event detail page. The current organization's hosted-event list cache
 is revalidated after success, and the public directory refetches when `/events`
-is next opened. The form covers event
-basics, date/time, online or in-person details, who can join, an
-optional maximum number of attendees, a section of optional details (below), and
-a live preview. The old `CreateEvent.tsx` component (which called
+is next opened. The create flow covers event
+basics, who can join and an optional maximum number of attendees, date, time and
+place or joining details, and a review, with a live preview. The optional details
+(below) are on the edit form only. The old `CreateEvent.tsx` component (which called
 `PATCH /user/update` instead of creating an event) was deleted in November 2026.
 
 **Editing and cancelling (November 2026, PG-1 and PG-2).** Each event in the
@@ -119,7 +119,7 @@ While the edit is dirty, leaving through an in-app link or browser Back asks for
 confirmation, and closing or refreshing uses the browser's unsaved-changes prompt.
 The published-event Save changes action appears in a fixed bottom bar only while
 there are unsaved changes.
-Edit mode presents Basics, Date & place, Attendance, and More details one at a
+Edit mode presents Basics, Attendance, Date & place, and More details one at a
 time; switching sections preserves current values, and validation opens the
 section containing the first invalid field.
 On success the page revalidates that event and the host list, shows "Event
@@ -189,7 +189,7 @@ flowchart TD
     OR -->|Decline| DEC[Declined person emailed]
     P[Organization owner opens dashboard or events] --> Q[Dashboard opens /organization/events; directory and hosted workspace can start creation]
     Q --> R[Navigate to /organization/events/new]
-    R --> R2[Full-page form: basics, schedule, mode, access and preview]
+    R --> R2[Stepper: basics, who can attend, when and where, review]
     R2 --> S{Save as draft or Publish?}
     S -->|Draft| SD{Draft rules pass?}
     S -->|Publish| SP{Publishing rules pass?}
@@ -452,7 +452,8 @@ formatted write-up test in `event-details.spec.ts` added, all 45 passed on Chrom
 picks the form's required "Kind of event" first (`chooseKind` in
 `event-helpers.ts`). Pure
 helpers have Vitest unit tests (see [testing.md](./testing.md)).
-`e2e/events/event-attendee-states.spec.ts` and `e2e/events/event-draft-minimum.spec.ts` were written on 2026-11-26, and `attendee-journey.spec.ts` and `event-access.spec.ts` were changed then; these have **not been run** since.
+`e2e/events/event-create-stepper.spec.ts` covers the create flow from 320px to 2560px.
+The whole folder passed on Chromium, Firefox and WebKit on 2026-11-29 (273 of 273).
 
 `event-management.spec.ts` (4 tests): an organization edits an event from Your
 events (the page address is locked, the form starts as stored, the change shows
@@ -537,16 +538,39 @@ November 2026.
 ### `CreateEvents` (full-page organizer publishing flow)
 
 [apps/web/src/features/events/components/CreateEvents.tsx](../../apps/web/src/features/events/components/CreateEvents.tsx).
-A responsive page with a live preview, event name, date/time, mode, KarmaCircle
-event-page address, description, cover upload, who can join (and the waitlist), and
-mode-specific location or meeting details. The event-page address is an internal
+A responsive page with a live preview. The event-page address is an internal
 `/events/:uid` path, not an external website link; online meeting URLs require
 HTTP or HTTPS. It is routed at `/organization/events/new` for signed-in
 organization accounts, with or without a live profile.
-A blank form starts a day and an hour from now and lasts an hour.
+A blank form starts on a full hour about a day from now and lasts an hour.
+Moving the start date or time moves the end with it, keeping the length (`utils/shiftEnd.ts`, in create and edit).
 Validation and submission go through
 [useEvent](../../apps/web/src/features/events/hooks/useEvent.ts), which calls
 the real `POST /events/create` API function (or, in edit mode, `PATCH /events/:uid`).
+
+### The create stepper (2026-11-29)
+
+This supersedes the single scrolling form with sections 01 to 04.
+
+- Steps: **1 The basics**, **2 Who can attend**, **3 When and where**, **4 Review and publish**.
+  Who can attend comes before When and where, on the edit tabs too.
+- `components/EventStepper.tsx` is one horizontal row above the form: numbered steps with their names from `md` up, and "Step N of 4" over four bars below that.
+  A vertical list beside the form was tried the same day and replaced, because it crowded a small laptop screen.
+- Any step opens from the stepper, so a draft can be filled in any order.
+  **Next** (and Enter in a text box) stays on the step until everything publishing needs on it is filled in.
+- The last step (`components/EventReview.tsx`) lists every value with what is still missing, flags unfinished steps in the stepper, and holds **Publish event**.
+  Publishing with something missing opens that step and focuses the field.
+- **Save as draft** is on every step and keeps the draft rules below; a draft still does not need the venue.
+- Labels of everything publishing needs carry a red asterisk (`RequiredMark`), on the create and edit forms.
+- A message under a box disappears as soon as that box changes (`utils/currentErrors.ts`).
+- A taken page address (`409`) is shown under the address box.
+- The create form asks for no optional details ("More details"); they are added on the edit form after publishing or saving a draft.
+- Leaving with something typed asks for confirmation, as the edit form does.
+  Browser Back leaves the form, not the step.
+- The live preview (`components/EventPreview.tsx`) sits beside the form from `lg` up and on the review step below that.
+  Only the edit form adds a line under it about who sees the event.
+- The page uses the navbar's width and side padding, and each step is one white card with a title.
+  The edit tabs sit in two rows of two on a phone.
 
 ### Timezone and the formatted write-up (November 2026, PG-11 and PG-12)
 
@@ -604,16 +628,16 @@ or row (Online: "Online · Zoom Meeting", In person: "Guwahati, India", Hybrid:
 joining card, either or both, and the detail section is titled "Where it is and how
 to join" for Hybrid.
 
-**Kind and tags.** Section 01 has a **Kind of event** select (required to publish, not for a draft) and an
+**Kind and tags.** The basics step has a **Kind of event** select (required to publish, not for a draft) and an
 optional **Tags** box (comma separated, up to eight, lower-cased and de-duplicated
 the same way the API does; `utils/eventTags.ts`). The kinds live in
 `constants/eventTypes.ts` as slugs with labels (no Hackathon: that is PG-27). A
 published legacy event with no kind must be given one in the edit form before it can be
 saved.
 
-**Drafts.** A new event has two buttons: **Save as draft** (sends `status: "draft"`,
+**Drafts.** A new event can be saved with **Save as draft** (sends `status: "draft"`,
 shows "Draft saved. Only you can see it until you publish it." and goes back to Your
-events, since the page is not public) and **Publish event**. A draft opens at the
+events, since the page is not public) or published from the last step. A draft opens at the
 same edit route with the heading "Edit your draft", **Save draft** (stays a draft,
 back to the list) and **Publish event** (saves the changes first, then
 `POST /events/:uid/publish`; if the publish step is refused the changes stay saved
@@ -636,7 +660,7 @@ The checks live in `utils/validateEvent.ts` (`validateEventForm(form, intent, or
   The API is looser here (it lets an older event without a cover, or with a short description, have other things edited), so the web asks for those first.
 
 A note beside the two buttons (`SaveRequirements` in `EventFormParts.tsx`) says this in plain words.
-It shows on the create form and on a draft's edit form, and both buttons point at it with `aria-describedby`.
+It shows on the create flow's review step and on a draft's edit form, and the save buttons beside it point at it with `aria-describedby`.
 
 `buildCreatePayload` sends only what was filled in and only the chosen format's venue or joining fields.
 When editing, `buildEventChanges` sends `null` for a description or location field that was emptied, and leaves out a field that was empty and still is.
@@ -646,10 +670,10 @@ On the event page the location section, and each half of its title, appears only
 
 ### Capacity and the details section (November 2026, PG-5 and PG-7)
 
-Section 03 ("Who can attend?") has an optional **Maximum attendees** number
+Step 2 ("Who can attend") has an optional **Maximum attendees** number
 (`capacity`, a whole number 1 to 100000; empty means no limit; on edit it cannot go
 below the people already registered, and emptying it sends `null` to remove the
-limit). A new **section 04, "More about the event"**
+limit). The edit form's **"More about the event"** section
 ([EventDetailsSection.tsx](../../apps/web/src/features/events/components/EventDetailsSection.tsx))
 collects everything the event page can show, all optional: a **full write-up**
 (paragraphs separated by a blank line), **contact email**, **minimum age**, a
@@ -747,7 +771,8 @@ On success (`response.status === 201`) it shows a success toast, runs the succes
 The public directory is not revalidated here; `Events.tsx` refetches all loaded pages itself.
 
 **API refusals (2026-11-26).** On a refused create, edit or publish, the toast shows the first field's message, or the API's message, and the hook resolves with the refused fields as form errors (`formErrorsFromApi`).
-The form marks those boxes, opens the section holding the first one and focuses it.
+The form marks those boxes, opens the step or section holding the first one and focuses it.
+A `409` on create is shown on the page address box.
 
 **Edit mode (November 2026).** `useEvent(event, original?)`: pass the stored
 `ApiEvent` as `original` to edit. The page address checks are skipped (the

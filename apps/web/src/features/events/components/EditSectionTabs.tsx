@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useRef } from "react";
 import type { KeyboardEvent } from "react";
 import {
   sectionPanelId,
@@ -37,14 +37,6 @@ const EditSectionTabs = <K extends string>({
 }: EditSectionTabsProps<K>) => {
   const refs = useRef<Partial<Record<K, HTMLButtonElement | null>>>({});
 
-  // On a narrow screen the row scrolls sideways; keep the open tab in view.
-  useEffect(() => {
-    refs.current[active]?.scrollIntoView({
-      block: "nearest",
-      inline: "nearest",
-    });
-  }, [active]);
-
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     const index = tabs.findIndex((tab) => tab.key === active);
     let next = -1;
@@ -67,7 +59,8 @@ const EditSectionTabs = <K extends string>({
       role="tablist"
       aria-label="Event sections"
       onKeyDown={onKeyDown}
-      className="flex gap-1 overflow-x-auto border-b border-brand-secondary/12 [&::-webkit-scrollbar]:hidden"
+      // Two rows of two on a phone, so no section hides off screen.
+      className="grid grid-cols-2 gap-x-1 border-b border-brand-secondary/12 sm:flex"
     >
       {tabs.map((tab, index) => {
         const selected = tab.key === active;
@@ -92,7 +85,7 @@ const EditSectionTabs = <K extends string>({
           >
             <span
               aria-hidden="true"
-              className={`font-poppins text-caption tabular-nums ${selected ? "text-brand" : "text-ink/35"}`}
+              className={`font-poppins text-sm tabular-nums ${selected ? "text-brand" : "text-ink/65"}`}
             >
               0{index + 1}
             </span>

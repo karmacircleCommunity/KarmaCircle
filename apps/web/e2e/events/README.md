@@ -24,6 +24,18 @@ verifies the description prompt and character count, rejects a meeting address
 without HTTP or HTTPS, then checks the published detail page and hosted-events
 list.
 
+The create form is a stepper (2026-11-29).
+Specs open a step with `openCreateStep` and publish with `publishFromCreateForm` (`event-helpers.ts`).
+Optional details are filled on the edit form.
+The whole folder passed on Chromium, Firefox and WebKit on 2026-11-29 (273 of 273).
+
+`event-create-stepper.spec.ts` (13 tests, 2026-11-29):
+
+- At 320, 390, 430, 844 (a phone on its side), 768, 1280, 1470 and 2560px: the stepper is one row with thumb-sized buttons, nothing is wider than the page, Next holds on missing required fields and focuses the first, required labels carry an asterisk, an open dropdown stays on screen, and the event publishes. Phone sizes run with touch input.
+- On a phone: a draft saves without a venue and its edit tabs fit 320px; any step opens from the stepper and the review lists what is missing; Enter moves on, the end follows the start and old messages clear; leaving asks first; a taken page address is marked on its box.
+
+Phone sizes are emulated in desktop browser engines; no real device or iOS Simulator run is covered.
+
 ## Attendee journey and online publishing
 
 `attendee-journey.spec.ts` (5 tests) and `online-event-publishing.spec.ts` (2
@@ -81,7 +93,7 @@ hours after the start, and moves the past one with the E2E-only
 
 ## Editing and cancelling an event
 
-`event-management.spec.ts` (4 tests, November 2026, plus 2 written 2026-11-26 that have **not been run**, below). Each test signs its own
+`event-management.spec.ts` (4 tests, November 2026, plus 2 written 2026-11-26, below). Each test signs its own
 organization up through the UI, publishes the profile and an event through the API
 (`event-helpers.ts`), and uses unique names.
 
@@ -238,11 +250,10 @@ The full-event refusal test in `event-attendees.spec.ts` now creates its event w
 
 `event-access.spec.ts` was changed on 2026-11-26: a request and a waitlist join
 now go through the note dialog ("Send request", "Join waitlist").
-That change has **not been run**.
 
 ## Attendee states and draft minimum
 
-Both files were written on 2026-11-26 and have **not been run** (UI tests wait for Tamal's go-ahead), so nothing below is verified in a browser.
+Both files were written on 2026-11-26 and first run on 2026-11-29.
 
 `event-attendee-states.spec.ts`:
 
@@ -266,16 +277,16 @@ Google sign-in's return path is not covered here because it needs a real Google 
 ## Cover uploads (DB-1)
 
 Since 2026-11-19 an event keeps only the https link of its cover. The specs that pick a cover with `setInputFiles` on `#coverImage` now go through the real upload: the form asks `POST /uploads/event-covers`, the e2e API has no Blob token so it answers with the local driver, the browser `PUT`s the file to a signed URL on the API, and the form keeps the returned link (files go to a temp folder, see `apps/api/tests/e2e/env.setup.ts`). `createEvent` in `event-helpers.ts` posts a plain https cover link instead of a data URL, because the API now refuses data URLs.
-These specs have **not been run** since that change (UI tests wait for Tamal's go-ahead), so treat the upload path in them as written but unverified.
+These specs passed with the real upload path on 2026-11-29.
 
 ## My events tabs
 
-`my-events-tabs.spec.ts` (2 tests, written 2026-11-27, **not run**).
+`my-events-tabs.spec.ts` (2 tests, written 2026-11-27).
 
 - An organization that hosts and attends sees only its own events under Hosting (drafts under Drafts) and only the joined event under Attending, with no "Create event" there. The tab survives a reload and moves with the arrow keys.
 - At 320px wide the page with both tab rows does not scroll sideways.
 
-The other specs that opened `/organization/events` now open `/events/mine?tab=hosting` (`&show=drafts` for drafts); those edits are not run either.
+The other specs that opened `/organization/events` now open `/events/mine?tab=hosting` (`&show=drafts` for drafts).
 
 ## A brand-new organization
 
