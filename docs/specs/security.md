@@ -37,6 +37,11 @@ Changes to workflow files take effect on `main` only after they are merged there
 | Review of automation | `CODEOWNERS` names the owner for `.github/` and both `vercel.json` files |
 | No untrusted text in shell | No pull request title, branch name or issue text reaches a `run` script |
 
+**Access, as of 2026-11-29.**
+Only the repository owner has write access.
+The retired `KarmaCircle-BE` repository has GitHub Actions disabled and its deploy secrets deleted, so it can no longer deploy.
+This supersedes the notes below about its production workflows.
+
 Removed on 2026-11-29:
 
 - `web-prtests` (preview deployments), because it built pull request code with `VERCEL_TOKEN`.
