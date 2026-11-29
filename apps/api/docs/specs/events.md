@@ -265,7 +265,10 @@ and with each other:
 - **`search`** - trimmed, at most 100 characters; a blank value is ignored. A
   case-insensitive literal match (regex characters are escaped) on `name`,
   `city`, `hostName` or a tag (`ILIKE`, with `%` and `_` taken literally). It is an unindexed scan.
-- **Indexes (was DB-3):** `(start_time, created_at, id)` serves the directory's order; `(end_time)` keeps the upcoming list and its count to the events that have not ended; `(host_username, start_time, created_at, id)` and `(organizer_handle, start_time, created_at, id)` serve a host's list; `uid` is unique.
+- **Indexes (was DB-3):** `(start_time, created_at, id)` serves ordering for queries that include drafts or join from registrations.
+  Public lists use a copy that also holds `end_time` and leaves drafts out, and count their totals from the partial `(end_time)` index.
+  `(host_username, start_time, created_at, id)` and `(organizer_handle, start_time, created_at, id)` serve a host's list; `uid` is unique.
+  Measurements and the reason there are two sort indexes: [db-performance.md](../../../../docs/db-performance.md).
   Pagination stays page and limit based, so lists use offset, not keyset, pagination.
 - **`period`** - `upcoming` (`endTime >= now`, server clock, so a running event is included) or `past` (`endTime < now`).
   Left out, every event is returned.

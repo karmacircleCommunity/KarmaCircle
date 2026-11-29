@@ -13,6 +13,8 @@
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
     "db:seed": "tsx scripts/seed-demo-data.ts",
+    "perf:seed": "tsx scripts/perf/seed.ts",
+    "perf:explain": "tsx scripts/perf/explain.ts",
     "test": "jest",
     "test:e2e-server": "tsx tests/e2e/server.ts",
     "type-check": "tsc --noEmit",

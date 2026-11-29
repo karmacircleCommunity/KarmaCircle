@@ -259,6 +259,8 @@ export const organizationAnalyticsEvents = pgTable(
     index("organization_analytics_handle_occurred_at_idx").on(
       table.organizationHandle,
       table.occurredAt.desc(),
+      // Lets the dashboard totals be counted from the index alone.
+      table.isDemo,
     ),
     index("organization_analytics_occurred_at_idx").on(table.occurredAt),
     check(
@@ -287,6 +289,8 @@ export const organizationViewDaily = pgTable(
   },
   (table) => [
     primaryKey({ columns: [table.organizationHandle, table.day] }),
+    // The latest rolled-up day, asked for on every dashboard load.
+    index("organization_view_daily_day_idx").on(table.day),
   ],
 );
 
