@@ -161,22 +161,26 @@ describe("asking for an upload ticket (DB-1)", () => {
 
   it("is not offered in production without a Blob token", async () => {
     expect(storageDriver()).toBe("local");
-    mutableEnv.NODE_ENV = "production";
-    expect(storageDriver()).toBe("none");
+    await signupOrganization();
 
-    const org = await signupOrganization();
+    // Switched back here: the shared database reset runs before this file's own
+    // `afterEach`, and only in the test environment.
     mutableEnv.NODE_ENV = "production";
-    await expect(
-      createCoverUpload(
-        "org@example.com",
-        { contentType: "image/png", size: 10 },
-        "https://api.example",
-      ),
-    ).rejects.toMatchObject({ statusCode: 503 });
-    expect(org).toBeTruthy();
+    try {
+      expect(storageDriver()).toBe("none");
+      await expect(
+        createCoverUpload(
+          "org@example.com",
+          { contentType: "image/png", size: 10 },
+          "https://api.example",
+        ),
+      ).rejects.toMatchObject({ statusCode: 503 });
 
-    mutableEnv.BLOB_READ_WRITE_TOKEN = "vercel_blob_rw_x";
-    expect(storageDriver()).toBe("vercel-blob");
+      mutableEnv.BLOB_READ_WRITE_TOKEN = "vercel_blob_rw_x";
+      expect(storageDriver()).toBe("vercel-blob");
+    } finally {
+      mutableEnv.NODE_ENV = "test";
+    }
   });
 });
 
