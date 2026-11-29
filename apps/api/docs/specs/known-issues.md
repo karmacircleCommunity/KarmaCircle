@@ -86,7 +86,7 @@ Limits of the event emails and the draft rules:
 - **`POST /product/cart/add`'s auth/ownership gap is fixed.** It used to identify whose cart to mutate purely by an `email` string in the request body — anyone who knew a user's email could push an arbitrary `productId` into that user's cart with no token, no session, nothing tying the caller to the account being modified. It's now `requireAuth`-gated and always mutates `req.auth.email`'s own cart; the body no longer has an `email` field at all. See [products.md](./products.md#post-productcartadd) and `tests/products.test.ts` for the regression test.
 - `productId` in that same call is still never checked against `products` - a cart can reference ids that don't exist.
 - No de-duplication and no remove/clear operation exist for the cart — `cart` can only ever grow, including duplicate entries for the same product.
-- `POST /product/addproduct` has no auth either — any caller can create products. May be intentional pending an admin-role system that doesn't exist yet in this codebase.
+- `POST /product/addproduct` has no auth. Since 2026-11-29 it answers `404` in production; outside production any caller can create products, pending an admin role that does not exist yet.
 
 ## Payments
 
@@ -97,7 +97,9 @@ Limits of the event emails and the draft rules:
 
 ## Reports
 
-- The 2-hour report-spam cooldown is per-email, not per-IP/session — trivially bypassed by using a different email each time. The IP-based `apiLimiter`/`authLimiter` (see [architecture.md](./architecture.md#middleware-stack-createapp-in-order)) are the only IP-level throttles in this API and aren't specific to this route.
+- The 2-hour report cooldown is per email, so a different email gets past it. A limit of 5 reports an hour per address also applies ([limits](./architecture.md#limits-against-abuse)). Reports are never deleted.
+- Sign-up does not verify the email address, so anyone can open an account for an address they do not own. The daily email budgets only bound what that costs.
+- Uploaded cover images that no event uses are never deleted.
 
 ## Build / config
 

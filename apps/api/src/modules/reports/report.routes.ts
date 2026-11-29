@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { reportLimiter } from "../../middleware/rate-limit";
 import { validate } from "../../middleware/validate";
 import { asyncHandler } from "../../utils/async-handler";
 import * as reportController from "./report.controller";
@@ -28,6 +29,11 @@ const router = Router();
  *       200: { description: Report submitted }
  *       429: { description: Already reported recently }
  */
-router.post("/report", validate(createReportSchema), asyncHandler(reportController.createReport));
+router.post(
+  "/report",
+  reportLimiter,
+  validate(createReportSchema),
+  asyncHandler(reportController.createReport),
+);
 
 export default router;

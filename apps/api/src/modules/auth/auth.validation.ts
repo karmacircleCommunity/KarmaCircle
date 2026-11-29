@@ -1,15 +1,21 @@
 import { z } from "zod";
 
-/** Profile text as signup accepts it: a number or boolean is saved as text. */
-const profileText = z.preprocess(
-  (value) =>
-    typeof value === "number" || typeof value === "boolean"
-      ? String(value)
-      : value === null
-        ? undefined
-        : value,
-  z.string().optional(),
-);
+/**
+ * Profile text as signup accepts it: a number or boolean is saved as text.
+ * Bounded, because anyone can sign up and the database is small.
+ */
+const boundedText = (max: number) =>
+  z.preprocess(
+    (value) =>
+      typeof value === "number" || typeof value === "boolean"
+        ? String(value)
+        : value === null
+          ? undefined
+          : value,
+    z.string().max(max).optional(),
+  );
+const profileText = boundedText(200);
+const profileLink = boundedText(2048);
 
 const profileAddress = z.preprocess(
   (value) => (value === null ? undefined : value),
@@ -27,13 +33,13 @@ const profileAddress = z.preprocess(
 
 export const signupSchema = z
   .object({
-    email: z.string().email(),
-    password: z.string().min(1, "Password is required"),
-    name: profileText,
+    email: z.string().email().max(254),
+    password: z.string().min(1, "Password is required").max(200),
+    name: boundedText(120),
     phone: profileText,
-    description: profileText,
-    profilePicture: profileText,
-    bannerPicture: profileText,
+    description: boundedText(5000),
+    profilePicture: profileLink,
+    bannerPicture: profileLink,
     address: profileAddress,
   })
   .passthrough();
@@ -46,7 +52,9 @@ export const signinSchema = z.object({
 export const updatePasswordSchema = z.object({
   email: z.string().email(),
   oldPassword: z.string().min(1, "Old password is required"),
-  newPassword: z.string().min(5, "Password Length must be greater than 5 characters"),
+  newPassword: z
+    .string()
+    .min(5, "Password Length must be greater than 5 characters"),
 });
 
 export const checkEmailSchema = z.object({
@@ -59,7 +67,9 @@ export const forgotPasswordSchema = z.object({
 
 export const resetPasswordSchema = z.object({
   token: z.string().min(1, "Token is required"),
-  newPassword: z.string().min(5, "Password Length must be greater than 5 characters"),
+  newPassword: z
+    .string()
+    .min(5, "Password Length must be greater than 5 characters"),
 });
 
 export type SignupInput = z.infer<typeof signupSchema>;

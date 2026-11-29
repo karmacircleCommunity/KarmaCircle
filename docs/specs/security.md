@@ -48,6 +48,8 @@ Anyone with write access can push a branch containing a new workflow that reads 
 Treat write access as access to the deploy token and the database.
 Closing this needs either no other writers, or secrets moved into environments limited to `main` and `dev`.
 
+Route limits, daily email budgets and upload limits added the same day are listed in the [API architecture spec](../../apps/api/docs/specs/architecture.md#limits-against-abuse).
+
 ## Fixed in this audit
 
 ### Critical: pwn request in `web-prtests.yml`
@@ -242,7 +244,7 @@ Ordered by what I would do first.
    Fix: sign `state` with a nonce cookie and verify it in the callback.
 6. **`GET /auth/logout` is a GET that mutates** (bumps `tokenVersion`), so any page can log a user out with an image tag or a link.
    Fix: make it `POST`, and update the frontend caller.
-7. **`POST /payment/razorpay` is unauthenticated.**
+7. **`POST /payment/razorpay` is unauthenticated** (limited to 10 in 15 minutes per address since 2026-11-29).
    The frontend caller is the older donate flow that its own spec marks as not fully wired.
    Fix: put `requireAuth` on it, or delete the route with that flow.
 8. **Password policy is weak:** signup accepts a 1-character password, update/reset require 5.
@@ -258,8 +260,8 @@ Ordered by what I would do first.
     Signup's 409 and `/auth/check-email` already reveal existence, so this is low value until those are changed.
 13. **`/docs` (Swagger UI) is served in production**, and `express.json` allows 10 MB bodies.
     Both are low; gate `/docs` behind `NODE_ENV !== "production"` and lower the body limit if no route needs more.
-14. **`POST /user/report` is unauthenticated** and only covered by the global 300 requests per 15 minutes limiter.
-    Give it its own tighter limiter.
+14. **`POST /user/report` is unauthenticated.**
+    Since 2026-11-29 it is limited to 5 an hour per address and its fields have maximum lengths; reports are never deleted.
 15. **GitHub-side controls are enabled**: secret scanning and push protection are on for public organization repositories; private vulnerability reporting is on for `KarmaCircle`; default workflow token permissions are read-only; all external contributors require workflow approval.
    GitHub API confirmed the scanning settings after the update on 2026-11-02.
    The active `main` ruleset requires pull requests, one approval, resolved review threads, and the `validate` check for everyone except Tamal, who can push directly.

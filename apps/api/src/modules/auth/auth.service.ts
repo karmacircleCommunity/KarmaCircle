@@ -3,11 +3,13 @@ import crypto from "crypto";
 import jwt from "jsonwebtoken";
 import { db } from "../../config/database";
 import { env } from "../../config/env";
+import { logger } from "../../config/logger";
 import {
   renderOrganizationSetupReminder,
   sendPasswordResetEmail,
 } from "../../config/mailer";
 import { STATUS_CODE, STATUS_MESSAGE } from "../../constants/http-status";
+import { DAILY_LIMITS, spendDailyBudget } from "../../middleware/budget";
 import { AppError } from "../../middleware/error-handler";
 import { enqueueEmail, wakeWorker } from "../jobs/job.service";
 import * as organizationService from "../organizations/organization.service";
@@ -36,6 +38,8 @@ type SignupProfile = {
 // session/cookie lifetime), a deliberately much shorter window since this
 // token alone is enough to take over the account.
 const RESET_TOKEN_EXPIRY_MS = 60 * 60 * 1000;
+// One reset email per account in this time, so nobody's inbox can be flooded.
+const RESET_EMAIL_COOLDOWN_MS = 10 * 60 * 1000;
 
 /**
  * The raw token is what's emailed and never stored — only its hash lives
@@ -138,9 +142,17 @@ export async function signup(
       );
       // A new organization can host events straight away, so this email is the
       // nudge to finish its details. Queued with the account itself.
-      await enqueueEmail(tx, [
-        renderOrganizationSetupReminder(email, profile.name ?? ""),
-      ]);
+      if (
+        await spendDailyBudget(
+          tx,
+          "mail-setup-reminder",
+          DAILY_LIMITS.setupReminders,
+        )
+      ) {
+        await enqueueEmail(tx, [
+          renderOrganizationSetupReminder(email, profile.name ?? ""),
+        ]);
+      }
     }
 
     return user;
@@ -225,6 +237,25 @@ export async function emailExists(email: string): Promise<boolean> {
 export async function requestPasswordReset(email: string): Promise<void> {
   const existingUser = await userService.findByEmail(email);
   if (!existingUser) {
+    return;
+  }
+
+  // Both limits answer like a success: the caller learns nothing about the
+  // account. A recent link is still valid, so nothing new is needed.
+  const issuedAt = existingUser.resetPasswordExpires
+    ? existingUser.resetPasswordExpires.getTime() - RESET_TOKEN_EXPIRY_MS
+    : 0;
+  if (Date.now() - issuedAt < RESET_EMAIL_COOLDOWN_MS) {
+    return;
+  }
+  if (
+    !(await spendDailyBudget(
+      db,
+      "mail-password-reset",
+      DAILY_LIMITS.passwordResets,
+    ))
+  ) {
+    logger.warn("Daily password reset email cap reached");
     return;
   }
 

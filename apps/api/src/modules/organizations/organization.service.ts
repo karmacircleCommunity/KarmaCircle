@@ -17,6 +17,7 @@ import { DbExecutor, db } from "../../config/database";
 import { createPeriodicPurge } from "../../db/cleanup";
 import { withoutNulls } from "../../db/rows";
 import { containsPattern } from "../../db/search";
+import { DAILY_LIMITS, spendDailyBudget } from "../../middleware/budget";
 import { users } from "../users/user.model";
 import {
   IOrganization,
@@ -404,6 +405,13 @@ const purgeOldAnalytics = createPeriodicPurge(DAY_MS, () =>
 );
 
 export async function recordProfileView(handle: string): Promise<void> {
+  // Anyone can call this, so what it can store in a day is bounded. Over the
+  // cap the view is not counted and the caller is not told.
+  if (
+    !(await spendDailyBudget(db, "profile-views", DAILY_LIMITS.profileViews))
+  ) {
+    return;
+  }
   await db
     .insert(organizationAnalyticsEvents)
     .values({ organizationHandle: handle, eventType: "profile_view" });
@@ -431,7 +439,11 @@ async function findViewsByDay(handle: string, since: Date) {
 
   const rolledUp = newest
     ? await db
-        .select({ _id: daily.day, views: daily.views, demoViews: daily.demoViews })
+        .select({
+          _id: daily.day,
+          views: daily.views,
+          demoViews: daily.demoViews,
+        })
         .from(daily)
         .where(
           and(
@@ -454,7 +466,10 @@ async function findViewsByDay(handle: string, since: Date) {
     })
     .from(views)
     .where(
-      and(eq(views.organizationHandle, handle), gte(views.occurredAt, liveFrom)),
+      and(
+        eq(views.organizationHandle, handle),
+        gte(views.occurredAt, liveFrom),
+      ),
     )
     .groupBy(sql`1`)
     .orderBy(sql`1`);

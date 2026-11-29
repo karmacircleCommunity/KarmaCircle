@@ -1,7 +1,11 @@
 import { Router } from "express";
 import passport from "../../config/passport";
 import { AuthenticatedRequest, requireAuth } from "../../middleware/auth";
-import { authLimiter } from "../../middleware/rate-limit";
+import {
+  authLimiter,
+  passwordResetLimiter,
+  signupLimiter,
+} from "../../middleware/rate-limit";
 import { validate } from "../../middleware/validate";
 import { asyncHandler } from "../../utils/async-handler";
 import * as authController from "./auth.controller";
@@ -39,6 +43,7 @@ const router = Router();
 router.post(
   "/signup",
   authLimiter,
+  signupLimiter,
   validate(signupSchema),
   asyncHandler(authController.signup),
 );
@@ -149,6 +154,7 @@ router.post(
 router.post(
   "/forgot-password",
   authLimiter,
+  passwordResetLimiter,
   validate(forgotPasswordSchema),
   asyncHandler(authController.forgotPassword),
 );

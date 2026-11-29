@@ -4,6 +4,7 @@ import {
   optionalAuth,
   requireAuth,
 } from "../../middleware/auth";
+import { eventCreateLimiter } from "../../middleware/rate-limit";
 import { validate } from "../../middleware/validate";
 import { asyncHandler } from "../../utils/async-handler";
 import * as eventController from "./event.controller";
@@ -440,6 +441,7 @@ router.delete(
 router.post(
   "/create",
   requireAuth,
+  eventCreateLimiter,
   validate(createEventSchema),
   asyncHandler<AuthenticatedRequest>(eventController.createEvent),
 );

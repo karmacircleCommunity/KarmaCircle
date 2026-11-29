@@ -21,6 +21,7 @@ import { DbExecutor, db } from "../../config/database";
 import { STATUS_CODE, STATUS_MESSAGE } from "../../constants/http-status";
 import { withoutNulls } from "../../db/rows";
 import { containsPattern } from "../../db/search";
+import { DAILY_LIMITS, spendDailyBudget } from "../../middleware/budget";
 import { AppError } from "../../middleware/error-handler";
 import {
   findByOwnerEmail,
@@ -1532,6 +1533,28 @@ export async function inviteByEmail(
     }
 
     if (fresh.length > 0) {
+      // An invitation goes to an address its owner did not give us, so it is
+      // capped per account and overall. Refusing here rolls the counts back.
+      const withinAccount = await spendDailyBudget(
+        tx,
+        `invitations:${email}`,
+        DAILY_LIMITS.invitationsPerAccount,
+        fresh.length,
+      );
+      const withinAll =
+        withinAccount &&
+        (await spendDailyBudget(
+          tx,
+          "invitations",
+          DAILY_LIMITS.invitations,
+          fresh.length,
+        ));
+      if (!withinAll) {
+        throw new AppError(
+          STATUS_CODE.TOO_MANY_REQUESTS,
+          "The daily invitation limit has been reached. Invite fewer people, or try again tomorrow.",
+        );
+      }
       await tx.insert(eventInvites).values(
         fresh.map((address) => ({
           eventUid: uid,

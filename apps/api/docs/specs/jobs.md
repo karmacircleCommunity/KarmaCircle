@@ -29,6 +29,9 @@ The API never inserts `analytics_rollup`; the worker queues that itself.
 Queued today: the event emails ([events.md](./events.md#emails)) and the setup reminder to a new organization ([auth.md](./auth.md)).
 The password reset email is the exception: it is sent inside the request, so its link never sits in a table.
 
+Daily caps drop what is over them before it is queued, so an email can be missing on purpose ([limits](./architecture.md#limits-against-abuse)).
+The worker has its own daily sending cap and delays whole jobs that do not fit.
+
 ## Waking the worker
 
 After the commit, if `WORKER_URL` is set, `wakeWorker()` sends `POST ${WORKER_URL}/wake` with `Authorization: Bearer ${WORKER_WAKE_SECRET}` (the header is left out when the secret is empty).

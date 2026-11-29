@@ -1,4 +1,6 @@
 import { Router } from "express";
+import { env } from "../../config/env";
+import { STATUS_CODE, STATUS_MESSAGE } from "../../constants/http-status";
 import { AuthenticatedRequest, requireAuth } from "../../middleware/auth";
 import { validate } from "../../middleware/validate";
 import { asyncHandler } from "../../utils/async-handler";
@@ -36,8 +38,19 @@ const router = Router();
  *       201: { description: Product created }
  *       409: { description: productSlug already exists }
  */
+// This route has no sign-in and no screen calls it, so it does not exist in
+// production, where anyone could fill the catalogue through it.
 router.post(
   "/addproduct",
+  (_req, res, next) => {
+    if (env.NODE_ENV === "production") {
+      res
+        .status(STATUS_CODE.NOT_FOUND)
+        .json({ message: STATUS_MESSAGE.NOT_FOUND });
+      return;
+    }
+    next();
+  },
   validate(addProductSchema),
   asyncHandler(productController.addProduct),
 );

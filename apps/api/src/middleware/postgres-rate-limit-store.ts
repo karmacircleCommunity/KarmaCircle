@@ -17,6 +17,9 @@ export class PostgresRateLimitStore implements Store {
   private windowMs = 0;
   private purgeExpired: () => Promise<void> = async () => undefined;
 
+  /** `keyPrefix` keeps one limiter's counts apart from another's. */
+  constructor(private readonly keyPrefix = "") {}
+
   init(options: Options): void {
     this.windowMs = options.windowMs;
     this.purgeExpired = createPeriodicPurge(this.windowMs, () =>
@@ -33,7 +36,7 @@ export class PostgresRateLimitStore implements Store {
 
     const [row] = await db
       .insert(rateLimits)
-      .values({ key, count: 1, resetAt: next })
+      .values({ key: this.keyPrefix + key, count: 1, resetAt: next })
       .onConflictDoUpdate({
         target: rateLimits.key,
         set: {
@@ -50,10 +53,12 @@ export class PostgresRateLimitStore implements Store {
     await db
       .update(rateLimits)
       .set({ count: sql`${rateLimits.count} - 1` })
-      .where(and(eq(rateLimits.key, key), gt(rateLimits.count, 0)));
+      .where(
+        and(eq(rateLimits.key, this.keyPrefix + key), gt(rateLimits.count, 0)),
+      );
   }
 
   async resetKey(key: string): Promise<void> {
-    await db.delete(rateLimits).where(eq(rateLimits.key, key));
+    await db.delete(rateLimits).where(eq(rateLimits.key, this.keyPrefix + key));
   }
 }

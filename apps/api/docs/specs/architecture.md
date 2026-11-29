@@ -39,6 +39,36 @@ This replaced a callback that always answered with the single configured `ORIGIN
 That pairing had no way to express "these two specific origins", so local development ran on a wildcard CORS policy.
 `CORS_ORIGINS` is a comma-separated list of *additional* origins; `ORIGIN_URL` is always allowed implicitly, so a typical deployment leaves `CORS_ORIGINS` empty.
 
+## Limits against abuse
+
+Added 2026-11-29.
+All counts live in the `rate_limits` table, are skipped when `NODE_ENV` is `test`, and have not been covered by a test.
+
+Route limits (`src/middleware/rate-limit.ts`), on top of the general and sign-in limiters:
+
+| Route | Limit | Counted per |
+|---|---|---|
+| `POST /auth/signup` | 10 an hour | address |
+| `POST /auth/forgot-password` | 5 an hour | address |
+| `POST /user/report` | 5 an hour | address |
+| `POST /payment/razorpay`, `POST /payment/organizations/:handle/order` | 10 in 15 minutes | address |
+| `POST /organizations/:handle/analytics/profile-view` | 60 in 15 minutes | address |
+| `POST /events/create` | 20 a day | account |
+| `POST /uploads/event-covers` | 20 a day | account |
+
+Daily budgets (`DAILY_LIMITS` in `src/middleware/budget.ts`):
+
+| Budget | Per day | Over the limit |
+|---|---|---|
+| Queued emails | 500 | not queued, logged |
+| Queued emails to one address | 20 | not queued, logged |
+| Invitations by one account / by everyone | 50 / 60 | `429`, nothing saved |
+| New organization reminders | 20 | not sent |
+| Password reset emails (also one per account in 10 minutes) | 20 | same answer as success, nothing sent |
+| Stored profile views | 5000 | not counted |
+
+`POST /product/addproduct` answers `404` in production, because it needs no sign-in.
+
 ## Config (`src/config/`)
 
 - **`env.ts`** - a Zod schema (`envSchema`) validates `process.env` once at module load; `loadEnv()` throws a formatted multi-line error (one bullet per bad/missing var) if validation fails, so the process refuses to start with a broken config rather than surfacing `undefined` deep in a request handler later. `PORT` defaults to `5000`; `DATABASE_URL`, `JWT_SECRET`, `SECRET_KEY`, `CLIENT_ID`, `CLIENT_SECRET`, `CALLBACK_URL`, `successURL` and `ORIGIN_URL` are required with no default. `ORIGIN_DOMAIN` is **optional**, and leaving it unset is meaningful rather than lazy: it makes auth cookies host-only, which is what localhost needs (see [auth.md](./auth.md)). `CORS_ORIGINS` is optional too, and transforms from a comma-separated string into a trimmed array. `SECRET_KEY` is validated as required but **not read anywhere else in the codebase** - grep confirms only `env.ts` references it; likely vestigial (perhaps once used for `express-session` or a different signing scheme) - don't assume it does anything today.

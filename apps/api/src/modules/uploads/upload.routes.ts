@@ -1,5 +1,6 @@
 import express, { Router } from "express";
 import { AuthenticatedRequest, requireAuth } from "../../middleware/auth";
+import { coverUploadLimiter } from "../../middleware/rate-limit";
 import { validate } from "../../middleware/validate";
 import { asyncHandler } from "../../utils/async-handler";
 import { COVER_IMAGE_MAX_BYTES } from "../events/event.constants";
@@ -48,6 +49,7 @@ const router = Router();
 router.post(
   "/event-covers",
   requireAuth,
+  coverUploadLimiter,
   validate(coverUploadRequestSchema),
   asyncHandler<AuthenticatedRequest>(uploadController.requestCoverUpload),
 );
