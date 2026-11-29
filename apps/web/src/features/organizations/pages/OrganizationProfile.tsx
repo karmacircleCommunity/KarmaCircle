@@ -91,7 +91,7 @@ const OrganizationNotFound = ({ userName }: { userName?: string }) => (
   <>
     <Navbar />
     <div className="mx-auto flex max-w-2xl flex-col items-start px-9 py-24 sm:px-10 lg:px-12">
-      <span className="rounded-full border border-brand/20 bg-brand/5 px-3.5 py-1.5 font-outfit text-caption font-medium tracking-[0.16em] text-brand uppercase">
+      <span className="rounded-full border border-brand/20 bg-brand/5 px-3.5 py-1.5 font-outfit text-caption font-medium tracking-[0.16em] text-brand-hover uppercase">
         Not found
       </span>
       <h1 className="mt-6 font-outfit text-[2rem] leading-tight font-semibold tracking-tight text-brand-secondary sm:text-4xl">
@@ -458,10 +458,13 @@ const OrganizationProfileView = ({
               {/* ---------- Stat strip ---------- */}
               <dl
                 data-reveal
-                className="mt-8 grid grid-cols-2 gap-px overflow-hidden rounded-2xl border border-border-subtle bg-border-subtle sm:grid-cols-4"
+                className="mt-8 flex flex-wrap gap-px overflow-hidden rounded-2xl border border-border-subtle bg-border-subtle"
               >
                 {organization.stats.map((stat) => (
-                  <div key={stat.label} className="bg-white px-5 py-4">
+                  <div
+                    key={stat.label}
+                    className="flex-1 basis-[calc(50%-1px)] bg-white px-5 py-4 sm:basis-0"
+                  >
                     <dt className="font-poppins text-caption tracking-wide text-ink/65 uppercase">
                       {stat.label}
                     </dt>
