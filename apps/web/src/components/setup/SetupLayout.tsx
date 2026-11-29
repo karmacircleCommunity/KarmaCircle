@@ -90,10 +90,10 @@ const SetupLayout = ({
       {questionNumber && questionCount ? (
         <div className="mb-5 sm:mb-8">
           <div className="flex items-baseline justify-between">
-            <span className="font-outfit text-caption font-medium tracking-[0.14em] text-ink/45 uppercase">
+            <span className="font-outfit text-caption font-medium tracking-[0.14em] text-ink/65 uppercase">
               {current?.title}
             </span>
-            <span className="font-outfit text-caption text-ink/45">
+            <span className="font-outfit text-caption text-ink/65">
               {questionNumber} of {questionCount}
             </span>
           </div>

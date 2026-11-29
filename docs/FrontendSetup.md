@@ -1,7 +1,7 @@
 # Frontend setup
 
 The frontend lives in `apps/web` and uses React, TypeScript, and Vite.
-For the complete local stack, including the API and MongoDB, follow the [local development guide](./LocalDevSetup.md).
+For the complete local stack, including the API and databases, follow the [local development guide](./LocalDevSetup.md).
 
 ## Requirements
 

@@ -20,6 +20,61 @@ Instead, the table below scores coverage against a fixed checklist, so a future 
 | Web (SPA) | XSS sinks, token storage, redirects, `VITE_` secrets, headers | no XSS sinks, headers added, CSP still open |
 | Dependencies | `npm audit --omit=dev` both apps | 7 advisories fixed, both now report 0 |
 
+## Automation abuse protection (2026-11-29)
+
+The repository is public, so anyone can open issues and pull requests.
+This section describes the workflows in `.github/workflows`.
+It supersedes the earlier notes below about preview deployments, the labeler and the invite workflow.
+Changes to workflow files take effect on `main` only after they are merged there.
+
+| Protection | How |
+|---|---|
+| No workflow runs with base-repository secrets on someone's pull request | No `pull_request_target`; the only `pull_request` workflows (`ci`, `prtitle-lint`) use no repository secret |
+| Deploy and migration secrets are used only on `main` and `dev` | Each deploy job checks the repository and the branch |
+| Least privilege | Each workflow declares `permissions`; only the release drafter can write |
+| No unbounded runs | Each job has `timeout-minutes`; superseded pull request runs are cancelled and deploys run one at a time |
+| Pinned code | Actions are pinned to commit SHAs and the Vercel CLI to an exact version |
+| Review of automation | `CODEOWNERS` names the owner for `.github/` and both `vercel.json` files |
+| No untrusted text in shell | No pull request title, branch name or issue text reaches a `run` script |
+
+**Access, as of 2026-11-29.**
+Only the repository owner has write access.
+The retired `KarmaCircle-BE` repository has GitHub Actions disabled and its deploy secrets deleted, so it can no longer deploy.
+This supersedes the notes below about its production workflows.
+
+Removed on 2026-11-29:
+
+- `web-prtests` (preview deployments), because it built pull request code with `VERCEL_TOKEN`.
+- `invite`, which invited accounts to the organization when an issue was labeled.
+- `greetings`, `add-labels-to-pr` and `auto-author-assign`, which ran on `pull_request_target`.
+
+**What workflow files cannot protect.**
+Anyone with write access can push a branch containing a new workflow that reads repository secrets.
+Treat write access as access to the deploy token and the database.
+Closing this needs either no other writers, or secrets moved into environments limited to `main` and `dev`.
+
+Route limits, daily email budgets and upload limits added the same day are listed in the [API architecture spec](../../apps/api/docs/specs/architecture.md#limits-against-abuse).
+
+## Spend and quota limits (checked 2026-11-29)
+
+None of the services in use bills for overuse as set up today: the worst case is that a feature stops until the allowance resets.
+
+| Service | Over the free allowance |
+|---|---|
+| Vercel Hobby | The feature is unavailable until the window passes ([plan](https://vercel.com/docs/plans/hobby)) |
+| Neon free | The project is suspended until the next month |
+| Render free, with no payment method | Free services are suspended until the next month ([limits](https://render.com/docs/free)) |
+| Resend free | 100 a day and 3,000 a month; further sends are rejected ([quotas](https://resend.com/docs/knowledge-base/account-quotas-and-limits)) |
+
+Adding a payment method to any of them changes this, so set a spend limit first.
+
+Still open against abuse:
+
+- Sign-up does not verify the email address.
+- A flood of requests can still use up request, compute and bandwidth allowances. The general limiter counts per server in memory; a Vercel firewall rate limit rule would count at the edge.
+- The daily budgets are shared, so one abuser can use up a day's invitations, reminders or password resets for everyone.
+- Problem reports, accounts and unused cover images are never deleted.
+
 ## Fixed in this audit
 
 ### Critical: pwn request in `web-prtests.yml`
@@ -151,7 +206,7 @@ Now `app.set("trust proxy", 1)`.
 
 ### Medium: rate limit counted per server (`rate-limit.ts`)
 The limiter kept its counts in each server's memory, and Vercel runs many servers at once, so every one started from zero and the sign-in limit was easy to get around.
-The auth limiter (sign-in, sign-up, password reset) now counts in MongoDB through `mongo-rate-limit-store.ts`, so all servers share one count.
+The auth limiter (sign-in, sign-up, password reset) now counts in PostgreSQL through `postgres-rate-limit-store.ts` (MongoDB until 2026-11-29), so all servers share one count.
 The general limiter stays in memory on purpose, and a database error lets the request through.
 
 ### Medium: payment verification race (`payment.service.ts`)
@@ -214,7 +269,7 @@ Ordered by what I would do first.
    Fix: sign `state` with a nonce cookie and verify it in the callback.
 6. **`GET /auth/logout` is a GET that mutates** (bumps `tokenVersion`), so any page can log a user out with an image tag or a link.
    Fix: make it `POST`, and update the frontend caller.
-7. **`POST /payment/razorpay` is unauthenticated.**
+7. **`POST /payment/razorpay` is unauthenticated** (limited to 10 in 15 minutes per address since 2026-11-29).
    The frontend caller is the older donate flow that its own spec marks as not fully wired.
    Fix: put `requireAuth` on it, or delete the route with that flow.
 8. **Password policy is weak:** signup accepts a 1-character password, update/reset require 5.
@@ -230,8 +285,8 @@ Ordered by what I would do first.
     Signup's 409 and `/auth/check-email` already reveal existence, so this is low value until those are changed.
 13. **`/docs` (Swagger UI) is served in production**, and `express.json` allows 10 MB bodies.
     Both are low; gate `/docs` behind `NODE_ENV !== "production"` and lower the body limit if no route needs more.
-14. **`POST /user/report` is unauthenticated** and only covered by the global 300 requests per 15 minutes limiter.
-    Give it its own tighter limiter.
+14. **`POST /user/report` is unauthenticated.**
+    Since 2026-11-29 it is limited to 5 an hour per address and its fields have maximum lengths; reports are never deleted.
 15. **GitHub-side controls are enabled**: secret scanning and push protection are on for public organization repositories; private vulnerability reporting is on for `KarmaCircle`; default workflow token permissions are read-only; all external contributors require workflow approval.
    GitHub API confirmed the scanning settings after the update on 2026-11-02.
    The active `main` ruleset requires pull requests, one approval, resolved review threads, and the `validate` check for everyone except Tamal, who can push directly.

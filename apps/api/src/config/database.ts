@@ -1,20 +1,56 @@
-import mongoose from "mongoose";
+import { drizzle } from "drizzle-orm/node-postgres";
+import { Pool } from "pg";
 import { env } from "./env";
 import { logger } from "./logger";
 
-/** True while the Mongoose connection is open. Read by `GET /health`. */
-export function isDatabaseConnected(): boolean {
-  return mongoose.connection.readyState === 1;
+/**
+ * A deliberately small pool. Many serverless instances can run at once, each
+ * with its own, so a deployment should use the provider's pooled connection
+ * string (Neon's `-pooler` host). Idle connections are closed quickly so a
+ * frozen instance does not hold them, and the connect timeout leaves room for a
+ * database that has scaled to zero to wake up.
+ */
+export const pool = new Pool({
+  connectionString: env.DATABASE_URL,
+  max: 5,
+  idleTimeoutMillis: 10_000,
+  connectionTimeoutMillis: 15_000,
+});
+
+// An idle connection the server closes raises this on the pool. Unhandled, it
+// would crash the process; the pool replaces the connection by itself.
+pool.on("error", (error) => {
+  logger.warn({ err: error }, "Idle PostgreSQL connection dropped");
+});
+
+export const db = drizzle(pool);
+
+/** The database itself, or an open transaction on it. */
+export type DbExecutor =
+  typeof db | Parameters<Parameters<typeof db.transaction>[0]>[0];
+
+/** Asks the database, every time. Read by `GET /health`. */
+export async function isDatabaseConnected(): Promise<boolean> {
+  try {
+    await pool.query("select 1");
+    return true;
+  } catch {
+    return false;
+  }
 }
 
-export async function connectToMongo(): Promise<void> {
+export async function connectToDatabase(): Promise<void> {
   try {
-    await mongoose.connect(env.MONGO_URI);
-    logger.info("Connected to MongoDB");
+    await pool.query("select 1");
+    logger.info("Connected to PostgreSQL");
   } catch (error) {
-    logger.error({ err: error }, "Error connecting to MongoDB");
+    logger.error({ err: error }, "Error connecting to PostgreSQL");
     throw error;
   }
+}
+
+export async function closeDatabase(): Promise<void> {
+  await pool.end();
 }
 
 /**
@@ -26,7 +62,7 @@ export async function connectToMongo(): Promise<void> {
  * again. Requests that arrive during an attempt share it.
  */
 export function createConnectionGate(
-  connect: () => Promise<void> = connectToMongo,
+  connect: () => Promise<void> = connectToDatabase,
 ): () => Promise<void> {
   let attempt: Promise<void> | null = null;
 

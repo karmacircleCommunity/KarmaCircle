@@ -1,12 +1,19 @@
 import bcrypt from "bcryptjs";
 import crypto from "crypto";
 import jwt from "jsonwebtoken";
+import { db } from "../../config/database";
 import { env } from "../../config/env";
-import { sendPasswordResetEmail } from "../../config/mailer";
+import { logger } from "../../config/logger";
+import {
+  renderOrganizationSetupReminder,
+  sendPasswordResetEmail,
+} from "../../config/mailer";
 import { STATUS_CODE, STATUS_MESSAGE } from "../../constants/http-status";
+import { DAILY_LIMITS, spendDailyBudget } from "../../middleware/budget";
 import { AppError } from "../../middleware/error-handler";
+import { enqueueEmail, wakeWorker } from "../jobs/job.service";
 import * as organizationService from "../organizations/organization.service";
-import { IUser, User, getUserModel } from "../users/user.model";
+import { IUser, toUserType } from "../users/user.model";
 import * as userService from "../users/user.service";
 import { THIRTY_DAYS_MS } from "./auth.cookies";
 import { SignupInput } from "./auth.validation";
@@ -22,15 +29,21 @@ const SIGNUP_PROFILE_FIELDS = [
   "bannerPicture",
 ] as const;
 
+type SignupProfile = {
+  [K in (typeof SIGNUP_PROFILE_FIELDS)[number]]?: NonNullable<SignupInput[K]>;
+};
+
 // How long a forgot-password link stays valid, counted from the moment
 // requestPasswordReset issues it — not tied to THIRTY_DAYS_MS (the
 // session/cookie lifetime), a deliberately much shorter window since this
 // token alone is enough to take over the account.
 const RESET_TOKEN_EXPIRY_MS = 60 * 60 * 1000;
+// One reset email per account in this time, so nobody's inbox can be flooded.
+const RESET_EMAIL_COOLDOWN_MS = 10 * 60 * 1000;
 
 /**
  * The raw token is what's emailed and never stored — only its hash lives
- * on the User document (same reasoning as storing a password hash, not
+ * on the user row (same reasoning as storing a password hash, not
  * the password: a DB read/leak alone shouldn't be enough to reset anyone's
  * account).
  */
@@ -73,7 +86,7 @@ export function verifyTokenLoosely(
 }
 
 export async function bumpTokenVersion(email: string): Promise<void> {
-  await User.updateOne({ email }, { $inc: { tokenVersion: 1 } });
+  await userService.bumpTokenVersion(email);
 }
 
 export async function signup(
@@ -82,14 +95,13 @@ export async function signup(
   const { email, userType, password, ...rest } = input;
   // The signup schema is `.passthrough()` (the forms send a varying set of
   // profile fields), so `rest` is client-controlled. Only these fields may
-  // reach the model: spreading it wholesale let a caller set tokenVersion,
+  // reach the database: spreading it wholesale let a caller set tokenVersion,
   // resetPasswordToken/Expires, cart, and config.hasCompletedProfile.
-  const data: Record<string, unknown> = { password };
-  for (const key of SIGNUP_PROFILE_FIELDS) {
-    if (rest[key] !== undefined) {
-      data[key] = rest[key];
-    }
-  }
+  const profile: SignupProfile = Object.fromEntries(
+    SIGNUP_PROFILE_FIELDS.flatMap((key) =>
+      rest[key] === undefined ? [] : [[key, rest[key]]],
+    ),
+  );
 
   const existingUser = await userService.findByEmail(email);
   if (existingUser) {
@@ -101,30 +113,51 @@ export async function signup(
 
   const hashedPassword = await bcrypt.hash(password, SALT_ROUNDS);
   const userName = await userService.generateUniqueUsername(email);
+  const accountType = toUserType(userType);
 
-  const UserModel = getUserModel(userType as string | undefined);
-  const newUser = new UserModel({
-    ...data,
-    userName,
-    email,
-    password: hashedPassword,
-  });
-  await newUser.save();
-
-  // An organization signup creates two documents, not one: the login
-  // above, and the organization's own (empty, draft) record it will fill
-  // in before anyone can see it. Individuals get no such record. See
+  // An organization signup creates two rows, not one: the login, and the
+  // organization's own (empty, draft) record it will fill in before anyone can
+  // see it. Both or neither. Individuals get no such record. See
   // modules/organizations/organization.model.ts.
-  if (userType === "organization") {
-    await organizationService.createForOwner({
-      ownerEmail: email,
-      handle: userName,
-      name:
-        typeof data.name === "string" && data.name.trim()
-          ? data.name.trim()
-          : userName,
-    });
-  }
+  const newUser = await db.transaction(async (tx) => {
+    const user = await userService.createUser(
+      {
+        ...profile,
+        userType: accountType,
+        userName,
+        email,
+        password: hashedPassword,
+      },
+      tx,
+    );
+
+    if (accountType === "organization") {
+      await organizationService.createForOwner(
+        {
+          ownerEmail: email,
+          handle: userName,
+          name: profile.name?.trim() || userName,
+        },
+        tx,
+      );
+      // A new organization can host events straight away, so this email is the
+      // nudge to finish its details. Queued with the account itself.
+      if (
+        await spendDailyBudget(
+          tx,
+          "mail-setup-reminder",
+          DAILY_LIMITS.setupReminders,
+        )
+      ) {
+        await enqueueEmail(tx, [
+          renderOrganizationSetupReminder(email, profile.name ?? ""),
+        ]);
+      }
+    }
+
+    return user;
+  });
+  if (accountType === "organization") await wakeWorker();
 
   return {
     token: signToken(email, newUser.tokenVersion),
@@ -177,18 +210,13 @@ export async function updatePassword(
     throw new AppError(STATUS_CODE.UNAUTHORIZED, STATUS_MESSAGE.USER_NOT_FOUND);
   }
 
-  existingUser.password = await bcrypt.hash(newPassword, SALT_ROUNDS);
-  // Invalidate every session on this account — including whichever one
-  // made this call, since this endpoint isn't tied to the caller's own
-  // cookie. A password change should never leave old sessions alive.
-  existingUser.tokenVersion += 1;
-  // A forgot-password token issued before this change but not yet used
-  // shouldn't outlive the password it was issued for — otherwise it stays
-  // valid (up to RESET_TOKEN_EXPIRY_MS) as a second way into the account
-  // after this "real" password change.
-  existingUser.resetPasswordToken = undefined;
-  existingUser.resetPasswordExpires = undefined;
-  await existingUser.save();
+  // Also ends every session on this account (including whichever one made this
+  // call, since this endpoint isn't tied to the caller's own cookie) and drops
+  // any unused forgot-password token. See userService.setPassword.
+  await userService.setPassword(
+    existingUser.id,
+    await bcrypt.hash(newPassword, SALT_ROUNDS),
+  );
 }
 
 export async function emailExists(email: string): Promise<boolean> {
@@ -212,12 +240,31 @@ export async function requestPasswordReset(email: string): Promise<void> {
     return;
   }
 
+  // Both limits answer like a success: the caller learns nothing about the
+  // account. A recent link is still valid, so nothing new is needed.
+  const issuedAt = existingUser.resetPasswordExpires
+    ? existingUser.resetPasswordExpires.getTime() - RESET_TOKEN_EXPIRY_MS
+    : 0;
+  if (Date.now() - issuedAt < RESET_EMAIL_COOLDOWN_MS) {
+    return;
+  }
+  if (
+    !(await spendDailyBudget(
+      db,
+      "mail-password-reset",
+      DAILY_LIMITS.passwordResets,
+    ))
+  ) {
+    logger.warn("Daily password reset email cap reached");
+    return;
+  }
+
   const rawToken = crypto.randomBytes(32).toString("hex");
-  existingUser.resetPasswordToken = hashResetToken(rawToken);
-  existingUser.resetPasswordExpires = new Date(
-    Date.now() + RESET_TOKEN_EXPIRY_MS,
+  await userService.setResetToken(
+    existingUser.id,
+    hashResetToken(rawToken),
+    new Date(Date.now() + RESET_TOKEN_EXPIRY_MS),
   );
-  await existingUser.save();
 
   const resetUrl = `${env.ORIGIN_URL}/auth/reset-password/${rawToken}`;
   await sendPasswordResetEmail(existingUser.email, resetUrl);
@@ -227,34 +274,33 @@ export async function resetPassword(
   rawToken: string,
   newPassword: string,
 ): Promise<string> {
-  const existingUser = await User.findOne({
-    resetPasswordToken: hashResetToken(rawToken),
-    resetPasswordExpires: { $gt: new Date() },
-  });
+  const invalid = new AppError(
+    STATUS_CODE.BAD_REQUEST,
+    STATUS_MESSAGE.INVALID_RESET_TOKEN,
+  );
+  const tokenHash = hashResetToken(rawToken);
 
-  if (!existingUser) {
-    throw new AppError(
-      STATUS_CODE.BAD_REQUEST,
-      STATUS_MESSAGE.INVALID_RESET_TOKEN,
-    );
+  // Checked first so a bad link costs no password hashing.
+  if (!(await userService.findByResetToken(tokenHash))) {
+    throw invalid;
   }
 
-  existingUser.password = await bcrypt.hash(newPassword, SALT_ROUNDS);
-  // Single-use: clear the token so this same link can't reset the
-  // password a second time.
-  existingUser.resetPasswordToken = undefined;
-  existingUser.resetPasswordExpires = undefined;
-  // Same reasoning as updatePassword above — a password change should
-  // never leave pre-existing sessions alive.
-  existingUser.tokenVersion += 1;
-  await existingUser.save();
+  // Single-use: the same statement that sets the password clears the token, and
+  // ends every existing session.
+  const account = await userService.consumeResetToken(
+    tokenHash,
+    await bcrypt.hash(newPassword, SALT_ROUNDS),
+  );
+  if (!account) {
+    throw invalid;
+  }
 
   // Handed back to the controller so it can tell the frontend which
   // account this was, letting `/auth/signin` open straight to the
   // password field instead of asking for the email a second time — the
   // token itself is opaque to the caller, so there's no other way for it
   // to know.
-  return existingUser.email;
+  return account.email;
 }
 
 export async function findOrCreateGoogleUser(params: {
@@ -275,8 +321,8 @@ export async function findOrCreateGoogleUser(params: {
     SALT_ROUNDS,
   );
 
-  const UserModel = getUserModel(userType);
-  return UserModel.create({
+  return userService.createUser({
+    userType: toUserType(userType),
     email,
     name,
     userName,

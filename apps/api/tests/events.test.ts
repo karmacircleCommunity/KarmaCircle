@@ -1,14 +1,6 @@
 import request from "supertest";
 import { buildTestApp } from "./helpers/test-app";
-import { sendEventJoinConfirmation } from "../src/config/mailer";
-import { Event, EventRegistration } from "../src/modules/events/event.model";
-import { User } from "../src/modules/users/user.model";
-
-jest.mock("../src/config/mailer", () => ({
-  sendPasswordResetEmail: jest.fn().mockResolvedValue(undefined),
-  sendEventJoinConfirmation: jest.fn().mockResolvedValue(true),
-  sendEventJoinOrganizerNotice: jest.fn().mockResolvedValue(true),
-}));
+import { changeEvent, countEvents, countRegistrations, emailsOf, insertRegistration, insertEvent as seedEvent } from "./helpers/records";
 
 const app = buildTestApp();
 
@@ -94,13 +86,13 @@ describe("Events", () => {
       .set("Cookie", attendeeCookie);
     expect(joined.status).toBe(201);
     expect(joined.body.joined).toBe(true);
-    expect(joined.body.emailSent).toBe(true);
-    expect(sendEventJoinConfirmation).toHaveBeenCalledTimes(1);
-    expect(sendEventJoinConfirmation).toHaveBeenCalledWith(
-      "attendee@example.com",
-      "Test Attendee",
-      expect.objectContaining({ uid: "join-confirmation-event" }),
-    );
+    // Queued here, and reported as sent only in production.
+    expect(joined.body.emailSent).toBe(false);
+    const confirmations = await emailsOf("confirmation");
+    expect(confirmations).toHaveLength(1);
+    expect(confirmations[0].to).toBe("attendee@example.com");
+    expect(confirmations[0].html).toContain("Hi Test Attendee,");
+    expect(confirmations[0].html).toContain("/events/join-confirmation-event");
 
     const registrationStatus = await request(app)
       .get("/events/join-confirmation-event/registration")
@@ -139,12 +131,19 @@ describe("Events", () => {
       .set("Cookie", attendeeCookie);
     expect(duplicate.status).toBe(200);
     expect(duplicate.body.alreadyJoined).toBe(true);
-    expect(sendEventJoinConfirmation).toHaveBeenCalledTimes(1);
+    expect(await emailsOf("confirmation")).toHaveLength(1);
 
-    await Event.updateOne(
-      { uid: "join-confirmation-event" },
-      { $set: { startTime: new Date(Date.now() - 1_000) } },
-    );
+    // Started but still running: it stays under Upcoming.
+    await changeEvent("join-confirmation-event", { startTime: new Date(Date.now() - 2_000) });
+    const running = await request(app)
+      .get("/events/mine")
+      .query({ period: "upcoming" })
+      .set("Cookie", attendeeCookie);
+    expect(
+      running.body.data.map((event: { uid: string }) => event.uid),
+    ).toEqual(["join-confirmation-event"]);
+
+    await changeEvent("join-confirmation-event", { endTime: new Date(Date.now() - 1_000) });
     const pastEvents = await request(app)
       .get("/events/mine")
       .query({ period: "past" })
@@ -586,7 +585,7 @@ describe("Events", () => {
           (error: { path: string }) => error.path === "coverImage",
         ).message;
         expect(message).toMatch(/Upload the cover image/);
-        expect(await Event.countDocuments({})).toBe(0);
+        expect(await countEvents()).toBe(0);
       },
     );
 
@@ -673,36 +672,22 @@ describe("Events", () => {
       );
     });
 
-    it("turns a unique-index violation at save time into the same 409", async () => {
-      // Simulates the race: the friendly pre-check sees nothing, then the
-      // other organizer's insert lands first and the index rejects ours.
-      await Event.init();
-      const first = await request(app)
-        .post("/events/create")
-        .set("Cookie", cookie)
-        .send(validOnlineEvent);
-      expect(first.status).toBe(201);
-
-      const preCheck = jest.spyOn(Event, "exists").mockResolvedValueOnce(null);
-      try {
-        const second = await request(app)
+    it("gives one of two creates racing for an address the same 409", async () => {
+      const send = () =>
+        request(app)
           .post("/events/create")
           .set("Cookie", cookie)
           .send(validOnlineEvent);
-        expect(preCheck).toHaveBeenCalledTimes(1);
-        expect(second.status).toBe(409);
-        expect(second.body.message).toBe(
-          "Please choose another unique event uid !",
-        );
-      } finally {
-        preCheck.mockRestore();
-      }
-      expect(await Event.countDocuments({ uid: validOnlineEvent.uid })).toBe(1);
+
+      const results = await Promise.all([send(), send()]);
+
+      expect(results.map((res) => res.status).sort()).toEqual([201, 409]);
+      expect(await countEvents(validOnlineEvent.uid)).toBe(1);
     });
   });
 
   // T-1 and T-2. The create route rejects a past start time, so every event
-  // in this block is written straight through the model, which lets a test
+  // in this block is written straight to the table, which lets a test
   // pick any start time (including one that already passed).
   describe("join rules and My Events", () => {
     const HOUR_MS = 3_600_000;
@@ -722,7 +707,7 @@ describe("Events", () => {
       overrides: Record<string, unknown> = {},
     ) {
       const start = new Date(Date.now() + startsInMs);
-      return Event.create({
+      return seedEvent({
         uid,
         name: `Event ${uid}`,
         description: "A seeded event for the join and My Events tests",
@@ -742,13 +727,10 @@ describe("Events", () => {
     }
 
     async function registerDirectly(email: string, uid: string) {
-      const user = await User.findOne({ email });
-      if (!user) throw new Error(`no user for ${email}`);
-      await EventRegistration.create({
+      await insertRegistration({
         eventUid: uid,
-        userId: user._id,
-        attendeeEmail: user.email,
-        attendeeName: user.name || "Attendee",
+        attendeeEmail: email,
+        attendeeName: `Attendee ${email}`,
       });
     }
 
@@ -769,8 +751,8 @@ describe("Events", () => {
         expect(res.body.message).toBe(
           "This event is invite-only. Only people the organizer invited can join.",
         );
-        expect(sendEventJoinConfirmation).not.toHaveBeenCalled();
-        expect(await EventRegistration.countDocuments({})).toBe(0);
+        expect(await emailsOf("confirmation")).toEqual([]);
+        expect(await countRegistrations()).toBe(0);
       });
 
       it("rejects joining an event that already started with 409 and saves nothing", async () => {
@@ -783,8 +765,8 @@ describe("Events", () => {
 
         expect(res.status).toBe(409);
         expect(res.body.message).toBe("This event has already started.");
-        expect(sendEventJoinConfirmation).not.toHaveBeenCalled();
-        expect(await EventRegistration.countDocuments({})).toBe(0);
+        expect(await emailsOf("confirmation")).toEqual([]);
+        expect(await countRegistrations()).toBe(0);
       });
 
       it("returns 404 when joining an unknown event", async () => {
@@ -795,7 +777,7 @@ describe("Events", () => {
           .set("Cookie", cookie);
 
         expect(res.status).toBe(404);
-        expect(await EventRegistration.countDocuments({})).toBe(0);
+        expect(await countRegistrations()).toBe(0);
       });
     });
 
@@ -868,7 +850,8 @@ describe("Events", () => {
       it("splits upcoming from past and returns past most recent first", async () => {
         await insertEvent("split-upcoming", DAY_MS);
         await insertEvent("split-past-old", -3 * DAY_MS);
-        await insertEvent("split-past-recent", -HOUR_MS);
+        // Two hours long, so this one ended an hour ago.
+        await insertEvent("split-past-recent", -3 * HOUR_MS);
         const email = "splitter@example.com";
         const cookie = await signupAttendee(email);
         const joined = await request(app)

@@ -2,23 +2,30 @@
 
 [src/modules/organizations/](../../src/modules/organizations/) — the organization's own record: its public directory listing, its public profile, and the owner-only setup/edit endpoints behind them.
 
-## The record, and why it is its own collection
+## The record, and why it is its own table
 
-An organization signs up exactly like an individual (`POST /auth/signup` with `userType: "organization"`) and that login **is** the organization — there is no separate "person" account today.
-What changed (August 2026) is where an organization's *data* lives: signup now writes two documents, the `users` login and a new `organizations` document owned by it ([organization.model.ts](../../src/modules/organizations/organization.model.ts)).
+An organization signs up exactly like an individual (`POST /auth/signup` with `userType: "organization"`) and that login **is** the organization; there is no separate "person" account today.
+Signup writes two rows in one transaction: the `users` login and an `organizations` row owned by it ([organization.model.ts](../../src/modules/organizations/organization.model.ts)).
 
-The split exists because an organization grows fields a person never has — tag, domains, team size, funds, verification — and, later, affiliated members.
-Hanging those off the shared `User` schema would bloat every individual's document or force a migration the day affiliates ship.
-`ownerEmail` (keyed by email, because that is what a verified JWT carries as `req.auth.email`) and the initially-single `members` array are that future pre-wired: an affiliate accepting an invite becomes a row in `members`, and nothing else moves.
+The split exists because an organization grows fields a person never has (tag, domains, team size, funds, verification) and, later, affiliated members.
+`owner_email` (keyed by email, because that is what a verified JWT carries as `req.auth.email`) and the initially single-entry `members` list are that future pre-wired: an affiliate accepting an invite becomes an entry in `members`, and nothing else moves.
 
-The `Organization` **discriminator on the `User` model** still exists and is still what `getUserModel("organization")` constructs the login with — it is not the same thing as this collection, and both are load-bearing. See [users.md](./users.md).
+Storage notes:
+
+- `location` is four columns (`city`, `state`, `address`, `map_iframe`) and `sponsorship.enabled` is `sponsorship_enabled`; services and responses keep the nested shapes.
+- `domains` and `gallery` are `text[]`; `social_links`, `leadership` and `members` are `jsonb`.
+- `tag` and `domains` are limited to the taxonomy by the request schema, not by the database, so adding an option stays a one-line change.
+- `handle` is unique; `status`, team size and money columns carry check constraints.
+
+A `users` row with `user_type = 'organization'` and the `organizations` row are different things, and both are needed.
+See [users.md](./users.md).
 
 ### Draft and live
 
 A new organization is created with `status: "draft"` and is invisible to everyone but its owner: absent from `GET /organizations`, and a `404` on `GET /organizations/{handle}` — deliberately the same `404` an unknown handle gets, so a visitor cannot tell a half-finished signup from a nonexistent one.
 
 `REQUIRED_FIELDS` in [organization.service.ts](../../src/modules/organizations/organization.service.ts) is the list that gates publication: `description`, `tag`, `domains` (at least one), `teamSize`, `city`.
-They are deliberately **not** `required: true` on the schema — the setup form saves partial progress, and the record simply stays in draft.
+They are deliberately **not** required columns - the setup form saves partial progress, and the record simply stays in draft.
 `updateForOwner` re-checks the list on every save and flips `status` to `live` on the save that completes it.
 The transition is one-way: a live organization that later blanks a required field stays live rather than vanishing from the directory mid-edit and breaking every link to it.
 
@@ -58,10 +65,10 @@ Four more optional pieces of a public profile, none of them on `REQUIRED_FIELDS`
 
 | Route | Auth | Notes |
 |---|---|---|
-| `GET /organizations` | no | Live organizations only, `{ data, pagination }` via `toPublic()`, sorted `sponsorship.enabled` first, then `verified`, then newest — the frontend's directory reads that ordering to build its "Featured organizations" strip out of whichever sponsorship-enabled organizations land on page one, rather than a second query. Filters: `?search=` (case-insensitive partial match on name/description/city), `?tag=`, `?domain=`, plus `?page=&limit=`. |
+| `GET /organizations` | no | Live organizations only, `{ data, pagination }` via `toPublic()`, sorted `sponsorship.enabled` first, then `verified`, then newest - the frontend's directory reads that ordering to build its "Featured organizations" strip out of whichever sponsorship-enabled organizations land on page one, rather than a second query. Filters: `?search=` (case-insensitive partial match on name/description/city, `ILIKE` with `%` and `_` taken literally), `?tag=`, `?domain=`, plus `?page=&limit=`. |
 | `GET /organizations?userName=` | no | **Legacy branch, unchanged**: an account lookup answered out of the `users` collection, not this one. The frontend endpoint builder remains, but `/user/:userName` was removed and the public organization page uses `GET /organizations/{handle}`. |
 | `GET /organizations/taxonomy` | no | `{ tags, domains }` — the closed vocabularies in [organization.taxonomy.ts](../../src/modules/organizations/organization.taxonomy.ts). The frontend renders its directory filter dropdown and setup form from this rather than keeping a second copy. |
-| `GET /organizations/me` | ✅ | The owner's own record via `toPrivate()` — public fields plus `ownerEmail`, `contactPhone`, `members`, `status`, `missingFields`, `isLive`. `403` for an individual account. Backfills the record for organizations that predate this collection (`findOrCreateForOwner`). |
+| `GET /organizations/me` | ✅ | The owner's own record via `toPrivate()` - public fields plus `ownerEmail`, `contactPhone`, `members`, `status`, `missingFields`, `isLive`. `403` for an individual account. Backfills the record for organizations that predate this collection (`findOrCreateForOwner`), and creates it for an organization account that has none, for example one made by Google sign-in. |
 | `PATCH /organizations/me` | ✅ | Saves any subset of `updateOrganizationSchema`, publishes if that completed the required list. Returns `{ message, organization }`. |
 | `GET /organizations/dashboard` | ✅ | Owner-only dashboard contract documented below. Returns organization and sanitized account profile, aggregate metrics, daily profile views, recent events, supporters, and followers. Sample activity is marked and excluded from verified raised totals. Rejects individual accounts. |
 | `POST /organizations/{handle}/analytics/profile-view` | no | Records one public profile view for a live organization; stores no IP or browser identifier. |
@@ -113,25 +120,30 @@ The ten dashboard refinement areas map to the response as follows:
 This contract already supplies every field used by the current dashboard header and all ten planned dashboard areas.
 No duplicate `header` payload is needed: `organization.name` is the source of truth.
 
-`OrganizationFollow` stores unique `(organizationHandle, followerEmail)` relationships and supports the public profile's follow action.
+`organization_follows` stores unique `(organization_handle, follower_email)` rows and supports the public profile's follow action.
+Following and unfollowing change the row and the organization's `followers` counter in one transaction, and repeating either does nothing.
 The dashboard derives both follower count and the account's organization-following count from these records rather than trusting a client-provided number.
 The dashboard returns follower display names only; it does not expose follower email addresses.
 
-`OrganizationAnalyticsEvent` stores profile-view events with an organization handle and timestamp, with a one-year TTL index.
+`organization_analytics_events` stores profile views with an organization handle and timestamp, kept for one year (old rows are deleted at most once a day per server instance, when a view is recorded).
+`demo_key` is unique when set, so reseeding does not duplicate views.
+`viewsByDay` entries are `{ _id: "YYYY-MM-DD", views, demoViews }`, with days in UTC.
 The public profile records a view after loading a live organization.
 These are raw page views, not unique visitors or event impressions, and no IP/user-agent is stored.
 
-Hosted event totals and registrations are read from `Event` and `EventRegistration`.
-Support totals read paid `Order` records; verified counts and raised amounts exclude `isDemo: true` rows, while sample amounts are returned separately. Supporter email addresses are not returned.
+Hosted event totals and registrations come from the events tables (`findHostedSummary`).
+Profile view totals for 7 and 30 days are counted from the raw views; `viewsByDay` mixes the worker's daily totals with a live count, as described in [jobs.md](./jobs.md#organization_view_daily).
+Support totals read paid `payment_orders` rows; verified counts and raised amounts exclude `isDemo: true` rows, while sample amounts are returned separately. Supporter email addresses are not returned.
 
 Dashboard sample records can be loaded locally with `scripts/seed-organization-dashboard-demo.ts --confirm-demo-data`. The seed also fills reserved sample contact email/phone values, enables community support, and ensures the organization remains public; the email uses the reserved `.example` domain.
-The seeder hard-refuses any database except `karmacircle_dev`, uses stable demo keys for repeatable upserts, and marks events, registrations, follows, contributions, and views as demo data.
+Reseeding empties `organization_view_daily`, because the seeded views reach further back than the worker recounts.
+The seeder refuses any database not named `karmacircle_dev`, and any server that is not local unless `--allow-remote` is passed. It uses stable demo keys for repeatable upserts, and marks events, registrations, follows, contributions, and views as demo data.
 Demo contributions are display-only sample records and do not represent a payment transaction.
 
 ## Tests
 
 [tests/organizations.test.ts](../../tests/organizations.test.ts) covers dashboard sample-versus-verified totals and the individual-account gate, the draft-to-live transition (including that a partial save stays in draft), the `404` on a draft's public profile, the `401`/`403` gates on `/me`, the public shape's omissions, the search and domain filters, the `400` on an attempt to set `status`/`verified`, and (September 2026) `socialLinks`/`leadership`/`sponsorship`/`location.address`/`location.mapIframe` round-tripping through a save plus the `leadership` length cap and `socialLinks`' `.strict()` rejection of an unknown platform key.
-`tests/auth.test.ts`'s discriminator test asserts the other half: a fresh organization signup does not appear in the directory.
+`tests/auth.test.ts`'s account type test asserts the other half: a fresh organization signup does not appear in the directory.
 [tests/payments.test.ts](../../tests/payments.test.ts) covers the sponsorship order/verify pair from the payments module's side — see [payments.md](./payments.md).
 
 ## What's known-broken here

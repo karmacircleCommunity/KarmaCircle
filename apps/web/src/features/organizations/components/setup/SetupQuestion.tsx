@@ -62,7 +62,7 @@ type SetupQuestionProps = {
 const LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
 
 const lineInput =
-  "w-full border-0 border-b-2 border-ink/15 bg-transparent px-0 py-3 font-outfit text-ink transition-colors placeholder:text-ink/25 focus:border-brand focus:outline-none";
+  "w-full border-0 border-b-2 border-ink/15 bg-transparent px-0 py-3 font-outfit text-ink transition-colors placeholder:text-ink/65 focus:border-brand focus:outline-none";
 
 /**
  * The paragraph answer is the one field that is a box rather than an
@@ -97,7 +97,7 @@ const NAME_MAX = 120;
 const TEAM_SIZE_MAX = 1_000_000;
 
 const textArea =
-  "w-full resize-none overflow-y-auto rounded-xl border border-brand-secondary/15 bg-surface px-4 py-3.5 pr-16 font-outfit text-body-lg leading-relaxed text-ink transition-colors placeholder:text-ink/25 focus:border-brand focus:ring-2 focus:ring-brand/15 focus:outline-none";
+  "w-full resize-none overflow-y-auto rounded-xl border border-brand-secondary/15 bg-surface px-4 py-3.5 pr-16 font-outfit text-body-lg leading-relaxed text-ink transition-colors placeholder:text-ink/65 focus:border-brand focus:ring-2 focus:ring-brand/15 focus:outline-none";
 
 /**
  * Grows the box to fit what has been typed, between the two bounds above.
@@ -240,7 +240,7 @@ const SetupQuestion = ({
                   className={`flex size-6 shrink-0 items-center justify-center rounded-md font-outfit text-caption font-semibold ${
                     picked
                       ? "bg-brand text-white"
-                      : "bg-ink/6 text-ink/45 group-hover:bg-brand/10"
+                      : "bg-ink/6 text-ink/65 group-hover:bg-brand/10"
                   }`}
                 >
                   {picked && multi ? (
@@ -344,7 +344,7 @@ const SetupQuestion = ({
                 spec.hint && (
                   <span
                     id={`org-field-${field}-hint`}
-                    className="font-outfit text-caption text-ink/45"
+                    className="font-outfit text-caption text-ink/65"
                   >
                     {spec.hint}
                   </span>
@@ -412,6 +412,7 @@ const SetupQuestion = ({
           data-gramm="false"
           data-gramm_editor="false"
           data-enable-grammarly="false"
+          aria-label={question.headline}
           value={form.description}
           maxLength={DESCRIPTION_MAX}
           onChange={(event) => {
@@ -431,7 +432,7 @@ const SetupQuestion = ({
           aria-hidden="true"
           data-cy="org-description-count"
           className={`pointer-events-none absolute right-3.5 bottom-3 font-outfit text-caption tabular-nums ${
-            nearLimit ? "text-warning" : "text-ink/45"
+            nearLimit ? "text-warning" : "text-ink/65"
           }`}
         >
           {count}/{DESCRIPTION_MAX}
@@ -455,6 +456,7 @@ const SetupQuestion = ({
       // about: `name` at 120 chars, `teamSize` at a million.
       max={isNumber ? TEAM_SIZE_MAX : undefined}
       maxLength={isNumber ? undefined : NAME_MAX}
+      aria-label={question.headline}
       value={form[field] as string}
       onChange={(event) => setText(field, event.target.value)}
       placeholder={isNumber ? "12" : "Type your answer…"}

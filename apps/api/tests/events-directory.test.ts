@@ -1,6 +1,6 @@
 import request from "supertest";
 import { buildTestApp } from "./helpers/test-app";
-import { Event } from "../src/modules/events/event.model";
+import { insertEvent as seedEvent } from "./helpers/records";
 
 const app = buildTestApp();
 
@@ -14,20 +14,18 @@ interface SeedOptions {
   hostName?: string;
   mode?: "Online" | "Offline";
   access?: "open" | "approval" | "invite";
-  /** The retired flag, written only to prove old events still read right. */
-  inviteOnly?: boolean;
   startTime: Date;
 }
 
 /**
- * Inserted straight through the model, not `POST /events/create`: creation
+ * Inserted straight into the table, not `POST /events/create`: creation
  * rejects a start time in the past, and these tests need past events and
  * exact control over `startTime`, including ties.
  */
 async function seed(options: SeedOptions) {
   const { startTime } = options;
   const endTime = new Date(startTime.getTime() + 2 * HOUR_MS);
-  return Event.create({
+  return seedEvent({
     uid: options.uid,
     name: options.name ?? `Event ${options.uid}`,
     description: "A directory listing fixture event",
@@ -37,7 +35,6 @@ async function seed(options: SeedOptions) {
     mode: options.mode ?? "Offline",
     city: options.city ?? "Guwahati",
     access: options.access,
-    inviteOnly: options.inviteOnly,
     startTime,
     endTime,
     startDate: startTime,
@@ -223,35 +220,6 @@ describe("Events directory listing", () => {
       ]);
     });
 
-    it("filters to open events, including ones with no stored access", async () => {
-      // Written below the model so the field is truly absent, like events
-      // saved before `access` existed.
-      await Event.collection.updateOne(
-        { uid: "online-open" },
-        { $unset: { access: "" } },
-      );
-      expect(uidsOf(await list({ access: "open" }))).toEqual([
-        "online-open",
-        "offline-open",
-      ]);
-    });
-
-    it("reads an event saved with the retired inviteOnly flag as needing approval", async () => {
-      await Event.collection.updateOne(
-        { uid: "offline-open" },
-        { $unset: { access: "" }, $set: { inviteOnly: true } },
-      );
-      expect(uidsOf(await list({ access: "approval" }))).toEqual([
-        "offline-open",
-        "online-approval",
-      ]);
-      expect(uidsOf(await list({ access: "open" }))).toEqual(["online-open"]);
-
-      const one = await request(app).get("/events?uid=offline-open");
-      expect(one.body.access).toBe("approval");
-      expect(one.body.inviteOnly).toBeUndefined();
-    });
-
     it("rejects an unknown access level with 400", async () => {
       const res = await request(app).get("/events?access=maybe");
       expect(res.status).toBe(400);
@@ -325,7 +293,7 @@ describe("Events directory listing", () => {
 
     it("keeps the host filter working alongside the new filters", async () => {
       await seed({ uid: "mine-upcoming", startTime: inDays(2) });
-      await Event.create({
+      await seedEvent({
         uid: "other-host",
         name: "Other host event",
         description: "A directory listing fixture event",
@@ -379,10 +347,12 @@ describe("Events directory listing", () => {
         period: "upcoming",
         limit: 3,
       });
+      // host-event-10 started as it was seeded and is still running, so it is
+      // upcoming until it ends.
       expect(uidsOf(res)).toEqual([
+        "host-event-10",
         "host-event-11",
         "host-event-12",
-        "host-event-13",
       ]);
     });
   });

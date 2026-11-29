@@ -59,7 +59,7 @@ const ProfileSetupIntro = ({
                 {question.headline}
               </p>
               {question.hint && (
-                <p className="mt-0.5 font-outfit text-body text-ink/55">
+                <p className="mt-0.5 font-outfit text-body text-ink/65">
                   {question.hint}
                 </p>
               )}
@@ -69,7 +69,7 @@ const ProfileSetupIntro = ({
       })}
     </ol>
 
-    <p className="mt-8 font-outfit text-body text-ink/50">
+    <p className="mt-8 font-outfit text-body text-ink/65">
       Three questions, under a minute. Closing before saving discards your
       changes.
     </p>

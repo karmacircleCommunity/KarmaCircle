@@ -1,26 +1,53 @@
-export { default as Home } from "@features/landing-home/pages/Home";
+// One lazy import per routed page, so each page ships as its own chunk and is
+// downloaded when somebody first opens it. `Home` is the exception: it is
+// imported directly in routesConfig.tsx because it is the landing page.
+// A static import of any of these files from code in the main bundle would
+// silently pull that page back into it.
+import { lazy } from "react";
 
-// Auth routes are not re-exported from here — routesConfig.tsx lazy-loads
-// `Auth` directly so it actually gets code-split (see known-issues.md's
-// now-fixed [INEFFECTIVE_DYNAMIC_IMPORT] entry).
+// Authentication
+export const Auth = lazy(() => import("@features/authentication/pages/Auth"));
+export const ForgotPassword = lazy(
+  () => import("@features/authentication/pages/ForgotPassword"),
+);
+export const ResetPassword = lazy(
+  () => import("@features/authentication/pages/ResetPassword"),
+);
 
-// User Routes
-export { default as UserProfile } from "@features/onboarding-profile/pages/UserProfile";
+// Organizations
+export const Organizations = lazy(
+  () => import("@features/organizations/pages/Organizations"),
+);
+export const OrganizationProfile = lazy(
+  () => import("@features/organizations/pages/OrganizationProfile"),
+);
+export const OrganizationSetup = lazy(
+  () => import("@features/organizations/pages/OrganizationSetup"),
+);
+export const Dashboard = lazy(
+  () => import("@features/dashboard/pages/Dashboard"),
+);
 
-// Organization Routes
-export { default as Organizations } from "@features/organizations/pages/Organizations";
-export { default as OrganizationProfile } from "@features/organizations/pages/OrganizationProfile";
-export { default as OrganizationSetup } from "@features/organizations/pages/OrganizationSetup";
-export { default as Dashboard } from "@features/dashboard/pages/Dashboard";
-export { default as Events } from "@features/events/pages/Events";
-export { default as DetailedEvent } from "@features/events/pages/DetailedEvent";
-export { default as YourEvents } from "@features/events/pages/YourEvents";
-export { default as EditEvent } from "@features/events/pages/EditEvent";
-export { default as EventAttendees } from "@features/events/pages/EventAttendees";
-export { default as MyEvents } from "@features/events/pages/MyEvents";
-export { default as CreateEvents } from "@features/events/components/CreateEvents";
+// Events
+export const Events = lazy(() => import("@features/events/pages/Events"));
+export const DetailedEvent = lazy(
+  () => import("@features/events/pages/DetailedEvent"),
+);
+export const EditEvent = lazy(() => import("@features/events/pages/EditEvent"));
+export const EventAttendees = lazy(
+  () => import("@features/events/pages/EventAttendees"),
+);
+export const MyEvents = lazy(() => import("@features/events/pages/MyEvents"));
+export const CreateEvents = lazy(
+  () => import("@features/events/components/CreateEvents"),
+);
 
-export { default as ProfileSetup } from "@features/onboarding-profile/pages/ProfileSetup";
+// Individual accounts
+export const ProfileSetup = lazy(
+  () => import("@features/onboarding-profile/pages/ProfileSetup"),
+);
 
 // Not found page
-export { default as Error404 } from "@features/error-handling/pages/Error404";
+export const Error404 = lazy(
+  () => import("@features/error-handling/pages/Error404"),
+);

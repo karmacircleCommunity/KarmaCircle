@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { E2E_API_URL } from "../env";
 import {
+  chooseFilter,
   chooseKind,
   createEvent,
   publishOrganizationProfile,
@@ -8,6 +9,8 @@ import {
   TINY_PNG_BASE64,
   uniqueStamp,
   dropdown,
+  openCreateStep,
+  publishFromCreateForm,
 } from "./event-helpers";
 
 /**
@@ -55,12 +58,9 @@ test("the form needs a kind, then the event page and the API carry the kind and 
     mimeType: "image/png",
     buffer: Buffer.from(TINY_PNG_BASE64, "base64"),
   });
-  await page.getByLabel("Street address").fill("12 River Road");
-  await page.getByLabel("City").fill("Guwahati");
-  await page.getByLabel("State or region").fill("Assam");
 
   // No kind chosen: nothing is published.
-  await page.getByRole("button", { name: "Publish event" }).click();
+  await publishFromCreateForm(page);
   await expect(
     page.getByText("Choose what kind of event this is"),
   ).toBeVisible();
@@ -72,11 +72,15 @@ test("the form needs a kind, then the event page and the API carry the kind and 
   // Too many tags are refused before anything is sent.
   await chooseKind(page, "fundraiser");
   await page.getByLabel("Tags (optional)").fill("a, b, c, d, e, f, g, h, i");
-  await page.getByRole("button", { name: "Publish event" }).click();
+  await publishFromCreateForm(page);
   await expect(page.getByText("Use at most 8 tags")).toBeVisible();
 
   await page.getByLabel("Tags (optional)").fill(" Beach , Clean-up, beach ");
-  await page.getByRole("button", { name: "Publish event" }).click();
+  await openCreateStep(page, "When and where");
+  await page.getByLabel("Street address").fill("12 River Road");
+  await page.getByLabel("City").fill("Guwahati");
+  await page.getByLabel("State or region").fill("Assam");
+  await publishFromCreateForm(page);
   await expect(page).toHaveURL(new RegExp(`/events/${uid}$`), {
     timeout: 15_000,
   });
@@ -151,8 +155,7 @@ test("the directory filters by kind, finds a tag in the search, and the card nam
   await expect(page.getByText(`Gala Evening ${stamp}`)).toBeVisible();
   await expect(page.getByText(`First Aid Class ${stamp}`)).toBeVisible();
 
-  await page.getByRole("button", { name: "Filter by kind" }).click();
-  await page.getByRole("option", { name: "Fundraiser" }).click();
+  await chooseFilter(page, "Fundraiser");
   await expect(page.getByText(`Gala Evening ${stamp}`)).toBeVisible();
   await expect(page.getByText(`First Aid Class ${stamp}`)).toHaveCount(0);
   await expect(
@@ -160,7 +163,6 @@ test("the directory filters by kind, finds a tag in the search, and the card nam
   ).toBeVisible();
 
   // Both kinds are back when the filter is reset.
-  await page.getByRole("button", { name: "Filter by kind" }).click();
-  await page.getByRole("option", { name: "All kinds" }).click();
+  await chooseFilter(page, "All kinds");
   await expect(page.getByText(`First Aid Class ${stamp}`)).toBeVisible();
 });

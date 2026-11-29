@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { E2E_API_URL } from "../env";
 import {
+  chooseFilter,
   chooseKind,
   createEvent,
   openEditSection,
@@ -9,6 +10,8 @@ import {
   TINY_PNG_BASE64,
   uniqueStamp,
   dropdown,
+  openCreateStep,
+  publishFromCreateForm,
 } from "./event-helpers";
 
 /**
@@ -59,6 +62,8 @@ test("an organization publishes a hybrid event with a venue and a stream", async
     buffer: Buffer.from(TINY_PNG_BASE64, "base64"),
   });
 
+  await openCreateStep(page, "When and where");
+
   // Choosing Hybrid shows the venue fields and the stream fields together.
   await page.getByRole("button", { name: /^Hybrid/ }).click();
   await expect(page.getByRole("button", { name: /^Hybrid/ })).toHaveAttribute(
@@ -68,14 +73,12 @@ test("an organization publishes a hybrid event with a venue and a stream", async
   await expect(page.getByLabel("Street address")).toBeVisible();
   await expect(dropdown(page, "Video platform")).toBeVisible();
   await expect(page.getByLabel("Meeting link")).toBeVisible();
-  await expect(page.getByLabel("Getting there")).toBeVisible();
-  await expect(page.getByLabel("When the join link arrives")).toBeVisible();
 
   // A venue alone is not enough: the stream needs a link too.
   await page.getByLabel("Street address").fill("12 River Road");
   await page.getByLabel("City").fill("Guwahati");
   await page.getByLabel("State or region").fill("Assam");
-  await page.getByRole("button", { name: "Publish event" }).click();
+  await publishFromCreateForm(page);
   await expect(page.getByText("Please provide a meeting link")).toBeVisible();
   await expect(page).toHaveURL(/\/organization\/events\/new$/);
   expect(
@@ -85,14 +88,20 @@ test("an organization publishes a hybrid event with a venue and a stream", async
   await page
     .getByLabel("Meeting link")
     .fill("https://meet.example.com/open-day");
+  await publishFromCreateForm(page);
+  await expect(page).toHaveURL(new RegExp(`/events/${uid}$`), {
+    timeout: 15_000,
+  });
+
+  // The optional notes for both sides are added on the edit form.
+  await page.goto(`/organization/events/${uid}/edit`);
+  await openEditSection(page, "More details");
   await page.getByLabel("Getting there").fill("Use the river-side gate");
   await page
     .getByLabel("When the join link arrives")
     .fill("Emailed that morning");
-  await page.getByRole("button", { name: "Publish event" }).click();
-  await expect(page).toHaveURL(new RegExp(`/events/${uid}$`), {
-    timeout: 15_000,
-  });
+  await page.getByRole("button", { name: "Save changes" }).click();
+  await expect(page).toHaveURL(new RegExp(`/events/${uid}$`));
 
   // The page answers both questions.
   await expect(
@@ -193,8 +202,7 @@ test("the directory filters hybrid events apart from online and in-person ones",
   await expect(page.getByText(`Online Gathering ${stamp}`)).toBeVisible();
   await expect(page.getByText(`Offline Gathering ${stamp}`)).toBeVisible();
 
-  await page.getByRole("button", { name: "Filter by type" }).click();
-  await page.getByRole("option", { name: "Hybrid" }).click();
+  await chooseFilter(page, "Hybrid");
   await expect(page.getByText(`Hybrid Gathering ${stamp}`)).toBeVisible();
   await expect(page.getByText(`Online Gathering ${stamp}`)).toHaveCount(0);
   await expect(page.getByText(`Offline Gathering ${stamp}`)).toHaveCount(0);

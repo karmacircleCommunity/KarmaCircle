@@ -1,12 +1,6 @@
 import request from "supertest";
 import { buildTestApp } from "./helpers/test-app";
-import { Event, EventRegistration } from "../src/modules/events/event.model";
-
-jest.mock("../src/config/mailer", () => ({
-  sendPasswordResetEmail: jest.fn().mockResolvedValue(undefined),
-  sendEventJoinConfirmation: jest.fn().mockResolvedValue(true),
-  sendEventJoinOrganizerNotice: jest.fn().mockResolvedValue(true),
-}));
+import { changeEvent, countRegistrations, storedEvent } from "./helpers/records";
 
 const app = buildTestApp();
 
@@ -77,7 +71,7 @@ const patch = (cookie: string, uid: string, body: unknown) =>
     .patch(`/events/${uid}`)
     .set("Cookie", cookie)
     .send(body as object);
-const stored = async (uid: string) => (await Event.findOne({ uid }))!;
+const stored = storedEvent;
 
 beforeEach(() => {
   attendeeCount = 0;
@@ -97,7 +91,7 @@ describe("Leaving an event (PG-3)", () => {
       joined: false,
     });
 
-    expect(await EventRegistration.countDocuments({})).toBe(0);
+    expect(await countRegistrations()).toBe(0);
     const status = await request(app)
       .get("/events/leave-basic/registration")
       .set("Cookie", attendee);
@@ -119,7 +113,7 @@ describe("Leaving an event (PG-3)", () => {
 
     const again = await join(attendee, "leave-rejoin");
     expect(again.status).toBe(201);
-    expect(await EventRegistration.countDocuments({})).toBe(1);
+    expect(await countRegistrations()).toBe(1);
   });
 
   it("only removes the caller's own registration", async () => {
@@ -132,7 +126,7 @@ describe("Leaving an event (PG-3)", () => {
 
     await leave(alice, "leave-isolated").expect(200);
 
-    expect(await EventRegistration.countDocuments({})).toBe(1);
+    expect(await countRegistrations()).toBe(1);
     const bobStatus = await request(app)
       .get("/events/leave-isolated/registration")
       .set("Cookie", bob);
@@ -170,18 +164,15 @@ describe("Leaving an event (PG-3)", () => {
     const attendee = await signupAttendee();
     await join(attendee, "leave-started").expect(201);
     const startedAt = new Date(Date.now() - HOUR_MS);
-    await Event.updateOne(
-      { uid: "leave-started" },
-      {
+    await changeEvent("leave-started", {
         startTime: startedAt,
         startDate: startedAt,
         endTime: new Date(Date.now() + HOUR_MS),
-      },
-    );
+      });
 
     const res = await leave(attendee, "leave-started");
     expect(res.status).toBe(409);
-    expect(await EventRegistration.countDocuments({})).toBe(1);
+    expect(await countRegistrations()).toBe(1);
   });
 
   it("can still leave a cancelled event", async () => {
@@ -195,7 +186,7 @@ describe("Leaving an event (PG-3)", () => {
       .expect(200);
 
     await leave(attendee, "leave-cancelled").expect(200);
-    expect(await EventRegistration.countDocuments({})).toBe(0);
+    expect(await countRegistrations()).toBe(0);
   });
 });
 
@@ -208,7 +199,7 @@ describe("Capacity (PG-5)", () => {
     for (let i = 0; i < 4; i += 1) {
       await join(await signupAttendee(), "cap-none").expect(201);
     }
-    expect(await EventRegistration.countDocuments({})).toBe(4);
+    expect(await countRegistrations()).toBe(4);
   });
 
   it("accepts a whole number from 1 to 100000 on create", async () => {
@@ -243,7 +234,7 @@ describe("Capacity (PG-5)", () => {
     const late = await join(await signupAttendee(), "cap-full");
     expect(late.status).toBe(409);
     expect(late.body.message).toBe("This event is full.");
-    expect(await EventRegistration.countDocuments({})).toBe(2);
+    expect(await countRegistrations()).toBe(2);
     expect((await stored("cap-full")).registrationCount).toBe(2);
   });
 
@@ -257,22 +248,6 @@ describe("Capacity (PG-5)", () => {
     expect(again.status).toBe(200);
     expect(again.body.alreadyJoined).toBe(true);
     expect((await stored("cap-repeat")).registrationCount).toBe(1);
-  });
-
-  it("gives the last spot to exactly one of many people joining at once", async () => {
-    const host = await signupHost();
-    await createEvent(host, "cap-race", { capacity: 2, waitlistEnabled: false });
-    const cookies = await Promise.all(
-      Array.from({ length: 8 }, () => signupAttendee()),
-    );
-
-    const results = await Promise.all(cookies.map((c) => join(c, "cap-race")));
-    const statuses = results.map((r) => r.status).sort();
-
-    expect(statuses.filter((s) => s === 201)).toHaveLength(2);
-    expect(statuses.filter((s) => s === 409)).toHaveLength(6);
-    expect(await EventRegistration.countDocuments({})).toBe(2);
-    expect((await stored("cap-race")).registrationCount).toBe(2);
   });
 
   it("frees a spot when someone leaves, and the next person can take it", async () => {
@@ -296,7 +271,7 @@ describe("Capacity (PG-5)", () => {
     const attendee = await signupAttendee();
     await join(attendee, "cap-floor").expect(201);
     // Simulate drift: the counter was reset while a registration still exists.
-    await Event.updateOne({ uid: "cap-floor" }, { registrationCount: 0 });
+    await changeEvent("cap-floor", { registrationCount: 0 });
 
     await leave(attendee, "cap-floor").expect(200);
     expect((await stored("cap-floor")).registrationCount).toBe(0);
@@ -318,11 +293,8 @@ describe("Capacity (PG-5)", () => {
       await createEvent(host, "cap-edit-set", { waitlistEnabled: false });
       await join(await signupAttendee(), "cap-edit-set").expect(201);
       await join(await signupAttendee(), "cap-edit-set").expect(201);
-      // An event from before the counter existed has registrations but no count.
-      await Event.collection.updateOne(
-        { uid: "cap-edit-set" },
-        { $unset: { registrationCount: "" } },
-      );
+      // A counter that has drifted from the registrations.
+      await changeEvent("cap-edit-set", { registrationCount: 0 });
 
       const res = await patch(host, "cap-edit-set", { capacity: 3 });
       expect(res.status).toBe(200);

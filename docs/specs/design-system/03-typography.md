@@ -8,11 +8,10 @@ Loaded via `<link>` in [apps/web/index.html](../../../apps/web/index.html), prec
 | --- | --- | --- | --- |
 | Outfit | 300;400;500;600;700;800;900 | `--font-outfit` | **Primary.** 223 uses. |
 | Poppins | 400;500;600;700;800 | `--font-poppins` | **Secondary.** 144 uses. |
-| Montserrat | 400;500;600;700;800;900 | `--font-mont` | Minor legacy face, currently used by `Header.tsx`. |
-| Ubuntu | 400 | none | **Loaded, never used.** Dead render-blocking request. |
-| Open Sans | 400 | none | **Loaded, never used.** Dead render-blocking request. |
+| Montserrat | not loaded | `--font-mont` | Only `Header.tsx` names it, and nothing imports `Header`. The request was removed 2026-11-29, so it falls back to `sans-serif`. |
 | Mulish | not loaded here | none | Declared first in `body { font-family }` but only fetched by `features/donate-shop-trending/pages/Donate.css`, which is imported by `Donate.tsx` alone. On every other route the body stack falls through to `-apple-system` / `BlinkMacSystemFont` / `Segoe UI` / `Roboto`. |
 
+Ubuntu and Open Sans were loaded and never used; both requests were removed 2026-11-29.
 See [14-drift-register.md](./14-drift-register.md#d3) and [#d4](./14-drift-register.md#d4).
 
 ## Role assignment
@@ -157,7 +156,7 @@ mt-2 line-clamp-2 min-h-11 font-poppins text-body leading-[1.375rem] text-ink/70
 Meta row:
 
 ```
-font-poppins text-caption tracking-wide text-ink/55
+font-poppins text-caption tracking-wide text-ink/65
 ```
 
 Form label:

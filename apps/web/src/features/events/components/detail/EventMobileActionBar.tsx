@@ -1,8 +1,15 @@
-import { FiArrowRight, FiCheck, FiMail, FiUserPlus } from "react-icons/fi";
-import { Link } from "react-router-dom";
 import {
+  FiArrowRight,
+  FiArrowUpRight,
+  FiCheck,
+  FiMail,
+  FiUserPlus,
+} from "react-icons/fi";
+import { Link } from "react-router-dom";
+import { hasOnlineAccess } from "@features/events/utils/eventMode";
+import {
+  eventPhase,
   formatSpotsLeft,
-  isEventPast,
 } from "@features/events/utils/formatEventFacts";
 import { formatMoney } from "@utils/formatMoney";
 import type { EventJoinPanelProps } from "@features/events/types";
@@ -46,26 +53,24 @@ import type { EventJoinPanelProps } from "@features/events/types";
  * bar ever sits at (`0.75rem` + a notched iPhone's `safe-area-inset-bottom`,
  * ~46px worst case), not tuned to that exact number.
  *
- * **Material.** A floating "liquid glass" capsule rather than an opaque bar
- * flush with the screen edges - `inset-x-9` lines its sides up with
- * `EventHero`/`EventJoinPanel`'s own edges above it (same page, same
- * margin, reads as a continuation of those cards rather than a new,
- * disagreeing one), and it sits a full `rounded-3xl` away from the bottom
- * edge too, matching `EventHero`'s own corner radius on this page. The
- * glass itself is a heavy `backdrop-blur` plus `backdrop-saturate` (blur
- * alone flattens and grays out whatever scrolls underneath; saturating it
- * back up is what keeps that see-through content looking like glass over
- * it rather than frosted paper) over a translucent tint, an `inset`
- * box-shadow for a bright top edge (light catching the rim), and a soft
- * `color-mix(in srgb, var(--color-brand-secondary) 50%, transparent)`
- * ambient shadow underneath for lift - the same warm-shadow vocabulary
- * `OrganizationCard`/`EventCard`'s hover state already uses, not a raw hex.
- * The button and pills inside stay fully opaque - the glass effect is the
- * surface they float on, not something they need to share.
+ * **Material.** A floating capsule rather than a bar flush with the screen
+ * edges: `inset-x-9` lines its sides up with `EventHero`/`EventJoinPanel`'s own
+ * edges above it, it sits a full `rounded-3xl` away from the bottom edge too,
+ * matching the hero's corner radius, and a soft warm shadow lifts it. It is
+ * **solid white** (November 2026). It was "liquid glass" (a translucent tint
+ * with a heavy backdrop blur) until the text scrolling underneath showed
+ * through it and competed with its own price and button.
  *
- * **Completed event (September 2026, `isEventPast`).** Cost/spots-left and
- * the Join button stop meaning anything once the event's `startsAt` has
- * passed, so both sides of the bar swap: "Completed" plus a pointer to the
+ * **Happening now (`eventPhase`).** Between the start and the end the left side
+ * says "Happening now". Someone going gets a "Join online" link when they were
+ * sent one (shortened to "Join" on a narrow phone), or a "Going" pill;
+ * everyone else gets "Closed", because joining ended at the start. The two
+ * lines wrap here instead of truncating, since a 320px phone has no room for
+ * them on one.
+ *
+ * **Completed event (`eventPhase`, judged by the end time).** Cost/spots-left
+ * and the Join button stop meaning anything once the event has ended, so both
+ * sides of the bar swap: "Completed" plus a pointer to the
  * organizer's page on the left, and a "Visit" link straight to
  * `/organization/:handle` on the right (an "Ended" pill instead, for a
  * pre-existing record with no organizer link at all). This takes priority
@@ -85,24 +90,44 @@ const EventMobileActionBar = ({
   checkingRegistration,
   registrationCheckFailed,
   onToggleJoin,
+  signInPrompt,
+  onSignIn,
   hidden,
 }: EventJoinPanelProps & { hidden: boolean }) => {
   // A draft has nothing to join yet; its own panel on the page says so.
   if (event.draft) return null;
 
   const cancelled = event.cancelled;
-  const past = !cancelled && isEventPast(event.startsAt);
+  const phase = eventPhase(event.startsAt, event.endsAt);
+  const past = !cancelled && phase === "ended";
+  const live = !cancelled && phase === "ongoing";
   const over = cancelled || past;
   const hasCapacity =
     event.going !== undefined && event.spotsLeft !== undefined;
   // Counts come from the API and already include this attendee.
   const spotsLeft = hasCapacity ? event.spotsLeft : undefined;
   const kind = join.kind;
+  const joinLink =
+    kind === "going" && hasOnlineAccess(event.mode)
+      ? event.platformLink
+      : undefined;
+  // The question sits in the left column; the button carries it in its name.
+  const signInButton = signInPrompt && (
+    <button
+      type="button"
+      onClick={onSignIn}
+      aria-label={`${signInPrompt} Sign in`}
+      tabIndex={hidden ? -1 : undefined}
+      className="shrink-0 cursor-pointer rounded-full border-none bg-brand px-5 py-2.5 font-poppins text-body font-medium text-white shadow-[0_10px_26px_-14px_var(--color-brand)]"
+    >
+      Sign in
+    </button>
+  );
 
   return (
     <div
       aria-hidden={hidden}
-      className={`fixed inset-x-9 z-10 flex items-center justify-between gap-4 rounded-3xl border border-white/50 bg-white/55 px-5 py-3.5 shadow-[0_20px_45px_-18px_color-mix(in_srgb,var(--color-brand-secondary)_50%,transparent),inset_0_1px_0_0_rgba(255,255,255,0.65)] backdrop-blur-2xl backdrop-saturate-150 transition-transform duration-300 ease-out lg:hidden ${
+      className={`fixed inset-x-9 z-10 flex items-center justify-between gap-4 rounded-3xl border border-brand-secondary/10 bg-white px-5 py-3.5 shadow-[0_20px_45px_-18px_color-mix(in_srgb,var(--color-brand-secondary)_50%,transparent)] transition-transform duration-300 ease-out lg:hidden ${
         hidden
           ? "pointer-events-none translate-y-[calc(100%+4rem)]"
           : "translate-y-0"
@@ -112,27 +137,44 @@ const EventMobileActionBar = ({
       }}
     >
       <div className="min-w-0">
-        <p className="m-0 truncate font-outfit text-body-lg font-semibold text-brand-secondary">
+        <p
+          className={`m-0 font-outfit font-semibold text-brand-secondary ${live ? "text-body leading-tight" : "truncate text-body-lg"}`}
+        >
           {cancelled
             ? "Cancelled"
             : past
               ? "Completed"
-              : detail.cost
-                ? formatMoney(detail.cost.amount, detail.cost.currency)
-                : "Free"}
+              : live
+                ? "Happening now"
+                : detail.cost
+                  ? formatMoney(detail.cost.amount, detail.cost.currency)
+                  : "Free"}
         </p>
         {/* Zero spots is said once, by the button below ("Full") - not
             repeated here as "0 spots left", which the rest of this feature
             (EventCard, EventFacts) treats as a data-bug-looking string to
             avoid. */}
         {over ? (
-          <p className="m-0 truncate font-poppins text-caption text-ink/55">
+          <p className="m-0 truncate font-poppins text-caption text-ink/65">
             Updates on the organizer&apos;s page
+          </p>
+        ) : live ? (
+          <p className="m-0 mt-0.5 font-poppins text-caption leading-4 text-ink/65">
+            {signInPrompt ??
+              (kind === "going"
+                ? "You are going"
+                : checkingRegistration || registrationCheckFailed
+                  ? "Registration unknown"
+                  : "Joining has closed")}
+          </p>
+        ) : signInPrompt ? (
+          <p className="m-0 truncate font-poppins text-caption text-ink/65">
+            {kind === "full" ? `Full · ${signInPrompt}` : signInPrompt}
           </p>
         ) : (
           hasCapacity &&
           spotsLeft! > 0 && (
-            <p className="m-0 truncate font-poppins text-caption text-ink/55">
+            <p className="m-0 truncate font-poppins text-caption text-ink/65">
               {formatSpotsLeft(spotsLeft!)}
             </p>
           )
@@ -149,8 +191,42 @@ const EventMobileActionBar = ({
             Visit <FiArrowRight aria-hidden="true" className="size-4" />
           </Link>
         ) : (
-          <span className="shrink-0 rounded-full bg-surface-warm px-4 py-2.5 font-poppins text-body font-medium text-ink/60">
+          <span className="shrink-0 rounded-full bg-surface-warm px-4 py-2.5 font-poppins text-body font-medium text-ink/65">
             {cancelled ? "Closed" : "Ended"}
+          </span>
+        )
+      ) : signInButton ? (
+        signInButton
+      ) : live ? (
+        joinLink ? (
+          <a
+            href={joinLink}
+            target="_blank"
+            rel="noopener noreferrer"
+            tabIndex={hidden ? -1 : undefined}
+            className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-full border-none bg-brand px-4 py-2.5 font-poppins text-body font-medium text-white no-underline shadow-[0_10px_26px_-14px_var(--color-brand)]"
+          >
+            <span>
+              Join<span className="max-430px:sr-only"> online</span>
+            </span>
+            <FiArrowUpRight aria-hidden="true" className="size-4" />
+          </a>
+        ) : registrationCheckFailed && kind !== "going" ? (
+          <button
+            type="button"
+            onClick={onToggleJoin}
+            tabIndex={hidden ? -1 : undefined}
+            className="shrink-0 cursor-pointer rounded-full border border-brand/35 bg-transparent px-4 py-2.5 font-poppins text-body font-medium text-brand-hover"
+          >
+            Retry<span className="max-430px:sr-only"> check</span>
+          </button>
+        ) : (
+          <span className="shrink-0 rounded-full bg-surface-warm px-4 py-2.5 font-poppins text-body font-medium text-ink/70">
+            {kind === "going"
+              ? "Going"
+              : checkingRegistration
+                ? "Checking…"
+                : "Closed"}
           </span>
         )
       ) : kind === "invite-only" && !checkingRegistration ? (
@@ -163,12 +239,12 @@ const EventMobileActionBar = ({
             <FiMail aria-hidden="true" className="size-4" /> Ask
           </a>
         ) : (
-          <span className="shrink-0 rounded-full bg-surface-warm px-4 py-2.5 font-poppins text-body font-medium text-ink/60">
+          <span className="shrink-0 rounded-full bg-surface-warm px-4 py-2.5 font-poppins text-body font-medium text-ink/65">
             Invite only
           </span>
         )
       ) : kind === "pending" || kind === "waitlisted" || kind === "declined" ? (
-        <span className="shrink-0 rounded-full bg-surface-warm px-4 py-2.5 font-poppins text-body font-medium text-ink/60">
+        <span className="shrink-0 rounded-full bg-surface-warm px-4 py-2.5 font-poppins text-body font-medium text-ink/65">
           {kind === "pending"
             ? "Requested"
             : kind === "waitlisted"
@@ -186,10 +262,13 @@ const EventMobileActionBar = ({
             checkingRegistration
           }
           aria-pressed={kind === "going"}
+          aria-haspopup={
+            join.kind === "join" && join.asks ? "dialog" : undefined
+          }
           tabIndex={hidden ? -1 : undefined}
           className={`inline-flex shrink-0 cursor-pointer items-center justify-center gap-2 rounded-full px-5 py-2.5 font-poppins text-body font-medium transition-colors duration-200 disabled:cursor-not-allowed disabled:opacity-55 motion-safe:active:scale-97 ${
             kind === "going"
-              ? "border border-brand/35 bg-brand/8 text-brand"
+              ? "border border-brand/35 bg-brand/8 text-brand-hover"
               : "border-none bg-brand text-white shadow-[0_10px_26px_-14px_var(--color-brand)]"
           }`}
         >

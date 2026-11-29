@@ -6,17 +6,18 @@ The smallest feature folder besides `organizations` — two page components, no 
 ## What this feature is responsible for
 
 The 404 catch-all page, plus one leftover dev-scratch file (`Test.tsx`) that happens to still live in the tree.
-It does **not** own any app-wide error boundary or global error UI — there isn't one anywhere in this codebase (see below) — this folder is just where the 404 route's component happens to live.
+It also owns the route error boundary described below.
 
 ## Why it's shaped this way
 
-There's no centralized error-handling *system* to document here beyond "toasts, per API call, plus a 404 page for unmatched routes" — the app has no React error boundary, so this feature can't be pointed to as "the place that catches render errors," because nothing catches them. That absence is itself the most important thing to know about this feature area.
+Error handling is toasts per API call, a 404 page for unmatched routes, and one boundary around the routes.
 
 ## File manifest
 
 | File | Role | Live? |
 |---|---|---|
 | `pages/Error404.tsx` | The `*` catch-all route's component | ✅ routed |
+| `components/RouteErrorBoundary.tsx` | Fallback when a routed page fails to load or render | ✅ used by `App.tsx` |
 | `pages/Test.tsx` | Dev leftover — redirects to Google on mount | ❌ not routed, unreachable, but still present in the tree |
 
 ## `pages/Error404.tsx`
@@ -62,7 +63,9 @@ On mount, immediately full-page-redirects the browser to Google — this would o
 
 ## App-wide error conventions this feature sits next to (not owned by it, but relevant to anyone debugging an error report)
 
-**No React error boundary anywhere in the app.** Confirmed via a full-repo read — no `componentDidCatch`, no `static getDerivedStateFromError`, no `react-error-boundary` package usage. An uncaught render error in *any* component, in *any* feature, produces a blank white screen with no fallback UI, no error message, nothing — the entire React tree unmounts. This is relevant well beyond this folder: several other feature specs in this repo (`dashboard/SPEC.md`, `onboarding-profile/SPEC.md`) document specific reproducible crash paths (an undefined function call, a `TypeError` on a network-failure response) that would hit exactly this gap — a blank screen, not a caught error — if triggered in production. If you're ever asked to make the app "fail more gracefully," adding a top-level error boundary (most naturally in `src/app/App.tsx`, wrapping the `<Routes>` block) is the single highest-leverage fix available, and this feature folder (`error-handling`) would be a reasonable home for the fallback UI component itself, even though the boundary's `try/catch`-equivalent wiring would live in `src/app/`.
+**One route-level error boundary** (`components/RouteErrorBoundary.tsx`, 2026-11-29) wraps `<Routes>` in `App.tsx`.
+It catches a page's render errors and failed chunk downloads, shows a Reload button, and resets when the address changes.
+Errors outside the routes still blank the screen.
 
 **API/network error feedback is per-call, via toasts, not a global mechanism.** Every `KarmaCircleApi.ts` function catches its own errors and returns a response-shaped value rather than throwing (see [api-integration.md](../../../../../docs/specs/api-integration.md)); callers are individually responsible for checking `response?.status` and calling `showErrorToast(...)`. There is no interceptor-level (e.g. Axios response interceptor) centralized error handling anywhere in `src/services/` — each of the roughly dozen `KarmaCircleApi.ts` functions repeats its own `try/catch`.
 
@@ -83,12 +86,11 @@ This folder is TypeScript now — see [authentication/SPEC.md](../authentication
 - ~~No `<Helmet>`/SEO tags on `Error404.tsx`~~ — fixed in the August 2026 rebuild.
 - ~~`Error404.tsx` renders no `Navbar`/`Footer`~~ — fixed in the August 2026 rebuild.
 - `Test.tsx` is dev-scratch code, safe to delete once confirmed — already in `known-issues.md`.
-- No app-wide error boundary — already in `known-issues.md`, elaborated here with concrete cross-references to reproducible crash paths documented in other features' specs.
 - The offline-toast mechanism is more visible than the centralized spec's wording suggested (a real toast fires, just a generic one) — correction to `docs/specs/error-handling.md`, not a new bug.
 
 ## If you're asked to...
 
-- **"Make the app not go blank on errors"** → add a top-level error boundary in `src/app/App.tsx` around `<Routes>`; this folder is a reasonable home for the fallback-UI component, and it should reuse `Error404.tsx`'s chip/heading/button layout so the two failure states match.
+- **"Make the app not go blank on errors"** → routes are covered by `RouteErrorBoundary`; only the providers around it are not.
 - **"Clean up dead files"** → `pages/Test.tsx` is the clearest candidate in this folder; confirm before deleting per the guidance above.
 - **"Restyle the 404 page"** → it already carries `Navbar`/`Footer`/`Helmet` and the app's type and colour tokens; whatever you change here, mirror it in `EventNotFound` (`events/pages/DetailedEvent.tsx`), which shares the layout on purpose.
 - **"Fix the offline experience"** → the current one-shot generic toast (from `checkInternetConnection()`) is the entire offline UX; a persistent banner (the thing the original design assumption in `docs/specs/error-handling.md` gestures at but never built) would be new work, not a wiring fix.

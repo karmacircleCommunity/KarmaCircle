@@ -1,12 +1,11 @@
 import request from "supertest";
 import { buildTestApp } from "./helpers/test-app";
-import { Event, EventRegistration } from "../src/modules/events/event.model";
-
-jest.mock("../src/config/mailer", () => ({
-  sendPasswordResetEmail: jest.fn().mockResolvedValue(undefined),
-  sendEventJoinConfirmation: jest.fn().mockResolvedValue(true),
-  sendEventJoinOrganizerNotice: jest.fn().mockResolvedValue(true),
-}));
+import {
+  changeEvent,
+  countEvents,
+  countRegistrations,
+  storedEvent,
+} from "./helpers/records";
 
 const app = buildTestApp();
 
@@ -60,7 +59,7 @@ const as = (
   if (cookie) req.set("Cookie", cookie);
   return req;
 };
-const stored = async (uid: string) => (await Event.findOne({ uid }).lean())!;
+const stored = storedEvent;
 const uidsOf = (res: request.Response) =>
   res.body.data.map((e: { uid: string }) => e.uid).sort();
 
@@ -92,15 +91,17 @@ describe("Drafts and unpublishing (PG-15)", () => {
       ).toBe(400);
     });
 
-    it("holds a draft to the same rules as a published event", async () => {
+    it("holds a draft to the same date rules as a published event", async () => {
       const host = await signupHost();
       const past = new Date(Date.now() - DAY_MS).toISOString();
       const res = await draft(host, "draft-past", { startTime: past });
       expect(res.status).toBe(400);
       expect(res.body.errors[0].path).toBe("startTime");
-      expect(
-        (await draft(host, "draft-nolink", { platformLink: undefined })).status,
-      ).toBe(400);
+      const backwards = await draft(host, "draft-backwards", {
+        endTime: new Date(Date.now() + HOUR_MS).toISOString(),
+      });
+      expect(backwards.status).toBe(400);
+      expect(backwards.body.errors[0].path).toBe("endTime");
     });
   });
 
@@ -111,14 +112,12 @@ describe("Drafts and unpublishing (PG-15)", () => {
       await create(host, "vis-live", { eventType: "workshop" }).expect(201);
 
       expect(uidsOf(await request(app).get("/events"))).toEqual(["vis-live"]);
-      const filtered = await request(app)
-        .get("/events")
-        .query({
-          type: "workshop",
-          mode: "Online",
-          period: "upcoming",
-          search: "beach",
-        });
+      const filtered = await request(app).get("/events").query({
+        type: "workshop",
+        mode: "Online",
+        period: "upcoming",
+        search: "beach",
+      });
       expect(uidsOf(filtered)).toEqual(["vis-live"]);
       expect(filtered.body.pagination.total).toBe(1);
     });
@@ -198,7 +197,7 @@ describe("Drafts and unpublishing (PG-15)", () => {
       expect(
         (await as(person, "delete", "/events/act-draft/registration")).status,
       ).toBe(404);
-      expect(await EventRegistration.countDocuments({})).toBe(0);
+      expect(await countRegistrations()).toBe(0);
     });
 
     it("is not counted on the organization dashboard", async () => {
@@ -261,14 +260,11 @@ describe("Drafts and unpublishing (PG-15)", () => {
       const host = await signupHost();
       await draft(host, "publish-stale").expect(201);
       const past = new Date(Date.now() - 2 * HOUR_MS);
-      await Event.updateOne(
-        { uid: "publish-stale" },
-        {
-          startTime: past,
-          startDate: past,
-          endTime: new Date(Date.now() + HOUR_MS),
-        },
-      );
+      await changeEvent("publish-stale", {
+        startTime: past,
+        startDate: past,
+        endTime: new Date(Date.now() + HOUR_MS),
+      });
 
       const res = await as(host, "post", "/events/publish-stale/publish");
       expect(res.status).toBe(400);
@@ -361,18 +357,17 @@ describe("Drafts and unpublishing (PG-15)", () => {
 
       await create(host, "unpub-ended").expect(201);
       const longAgo = new Date(Date.now() - 2 * DAY_MS);
-      await Event.updateOne(
-        { uid: "unpub-ended" },
-        {
-          startTime: longAgo,
-          startDate: longAgo,
-          endTime: new Date(longAgo.getTime() + HOUR_MS),
-          endDate: longAgo,
-        },
+      await changeEvent("unpub-ended", {
+        startTime: longAgo,
+        startDate: longAgo,
+        endTime: new Date(longAgo.getTime() + HOUR_MS),
+        endDate: longAgo,
+      });
+      const ended = await as(host, "post", "/events/unpub-ended/unpublish");
+      expect(ended.status).toBe(409);
+      expect(ended.body.message).toBe(
+        "An event that has already ended cannot go back to a draft.",
       );
-      expect(
-        (await as(host, "post", "/events/unpub-ended/unpublish")).status,
-      ).toBe(409);
     });
 
     it("is host only", async () => {
@@ -398,7 +393,7 @@ describe("Drafts and unpublishing (PG-15)", () => {
       const res = await as(host, "delete", "/events/del-ok");
       expect(res.status).toBe(200);
       expect(res.body.message).toBe("Draft Deleted");
-      expect(await Event.exists({ uid: "del-ok" })).toBeNull();
+      expect(await countEvents("del-ok")).toBe(0);
       // The page address is free to use again.
       await create(host, "del-ok").expect(201);
     });
@@ -417,7 +412,7 @@ describe("Drafts and unpublishing (PG-15)", () => {
       expect((await as(host, "delete", "/events/del-cancelled")).status).toBe(
         409,
       );
-      expect(await Event.countDocuments({})).toBe(2);
+      expect(await countEvents()).toBe(2);
     });
 
     it("is host only", async () => {
@@ -434,7 +429,7 @@ describe("Drafts and unpublishing (PG-15)", () => {
       );
       expect((await as(rival, "delete", "/events/del-guard")).status).toBe(403);
       expect((await as(host, "delete", "/events/no-such")).status).toBe(404);
-      expect(await Event.exists({ uid: "del-guard" })).not.toBeNull();
+      expect(await countEvents("del-guard")).toBe(1);
     });
   });
 

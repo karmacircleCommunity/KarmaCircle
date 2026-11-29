@@ -103,7 +103,7 @@ const OrganizationProfilePreview = ({
         <FiEye aria-hidden="true" className="size-4 text-brand" />
         Profile preview
       </div>
-      <p className="mt-1.5 mb-0 font-outfit text-caption text-ink/55">
+      <p className="mt-1.5 mb-0 font-outfit text-caption text-ink/65">
         Updates as you edit. Public page changes after save.
       </p>
       <div className="mt-5 flex items-center gap-3">
@@ -114,7 +114,7 @@ const OrganizationProfilePreview = ({
           <p className="m-0 truncate font-outfit text-lg font-semibold text-brand-secondary">
             {form.name.trim() || "Organization name"}
           </p>
-          <p className="mt-1 mb-0 truncate font-outfit text-caption text-ink/60">
+          <p className="mt-1 mb-0 truncate font-outfit text-caption text-ink/65">
             {[form.tag, form.city].filter(Boolean).join(" · ") || "Type · city"}
           </p>
         </div>
@@ -164,7 +164,7 @@ const OrganizationProfilePreview = ({
           )}
         </div>
       )}
-      <p className="mt-4 mb-0 border-t border-brand-secondary/10 pt-4 font-outfit text-caption text-ink/55">
+      <p className="mt-4 mb-0 border-t border-brand-secondary/10 pt-4 font-outfit text-caption text-ink/65">
         {selectedSocialCount === 0
           ? "No social links added"
           : `${selectedSocialCount} social ${selectedSocialCount === 1 ? "profile" : "profiles"} added`}
@@ -336,7 +336,7 @@ const OrganizationProfileEditor = ({ organization, taxonomy }: Props) => {
           />
         )}
         {spec?.hint && (
-          <p className="mt-1.5 mb-0 font-outfit text-caption text-ink/55">
+          <p className="mt-1.5 mb-0 font-outfit text-caption text-ink/65">
             {spec.hint}
           </p>
         )}
@@ -386,7 +386,7 @@ const OrganizationProfileEditor = ({ organization, taxonomy }: Props) => {
             aria-label="Organization editor sections"
             className="xl:sticky xl:top-24 xl:row-start-1"
           >
-            <p className="mb-2 hidden font-outfit text-caption font-semibold text-ink/50 xl:block">
+            <p className="mb-2 hidden font-outfit text-caption font-semibold text-ink/65 xl:block">
               JUMP TO
             </p>
             <ul className="-mx-9 flex list-none gap-2 overflow-x-auto px-9 pb-1 xl:mx-0 xl:flex-col xl:gap-1 xl:overflow-visible xl:px-0">
@@ -426,7 +426,7 @@ const OrganizationProfileEditor = ({ organization, taxonomy }: Props) => {
                 >
                   Profile basics
                 </h2>
-                <p className="mt-1.5 mb-6 font-poppins text-body text-ink/60">
+                <p className="mt-1.5 mb-6 font-poppins text-body text-ink/65">
                   Tell people who you are and what your organization works on.
                 </p>
                 <div className="grid gap-5 sm:grid-cols-2">
@@ -491,7 +491,7 @@ const OrganizationProfileEditor = ({ organization, taxonomy }: Props) => {
                   <legend className="font-outfit text-body font-medium text-ink/70">
                     Focus areas <span className="text-error">*</span>
                   </legend>
-                  <p className="mt-1 mb-3 font-outfit text-caption text-ink/55">
+                  <p className="mt-1 mb-3 font-outfit text-caption text-ink/65">
                     Choose up to {MAX_DOMAINS} causes. Select all that fit.
                   </p>
                   <div className="grid grid-cols-2 gap-2.5 md:grid-cols-3">
@@ -550,7 +550,7 @@ const OrganizationProfileEditor = ({ organization, taxonomy }: Props) => {
                 >
                   Location & contact
                 </h2>
-                <p className="mt-1.5 mb-6 font-poppins text-body text-ink/60">
+                <p className="mt-1.5 mb-6 font-poppins text-body text-ink/65">
                   Add details supporters can use to find or contact your
                   organization.
                 </p>
@@ -570,7 +570,7 @@ const OrganizationProfileEditor = ({ organization, taxonomy }: Props) => {
                 </div>
                 <div className="mt-6 max-w-lg border-t border-brand-secondary/10 pt-5">
                   {textField("contactPhone", "Private organization phone")}
-                  <p className="mt-1.5 mb-0 font-outfit text-caption text-ink/55">
+                  <p className="mt-1.5 mb-0 font-outfit text-caption text-ink/65">
                     Only visible to your organization account.
                   </p>
                 </div>
@@ -587,7 +587,7 @@ const OrganizationProfileEditor = ({ organization, taxonomy }: Props) => {
                 >
                   Social profiles
                 </h2>
-                <p className="mt-1.5 mb-6 font-poppins text-body text-ink/60">
+                <p className="mt-1.5 mb-6 font-poppins text-body text-ink/65">
                   Add links where people can follow your work. Leave one blank
                   to remove it.
                 </p>
@@ -601,7 +601,7 @@ const OrganizationProfileEditor = ({ organization, taxonomy }: Props) => {
               </section>
 
               <div className="border-t border-brand-secondary/10 py-5">
-                <p className="m-0 font-outfit text-caption leading-5 text-ink/60">
+                <p className="m-0 font-outfit text-caption leading-5 text-ink/65">
                   Logo and cover uploads are not available yet. Image editing
                   needs managed storage first.
                 </p>

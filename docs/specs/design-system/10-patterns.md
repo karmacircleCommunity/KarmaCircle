@@ -133,12 +133,18 @@ Do not invent a fourth card design.
 <DirectoryToolbar
   query={query} onQueryChange={setQuery}
   searchPlaceholder="Search events" searchLabel="Search events"
-  options={CAUSES} active={cause} onSelect={setCause}
-  filterLabel="Filter by cause"
+  filters={
+    <FilterDropdown
+      label="Filter by cause"
+      options={CAUSES} active={cause} onSelect={setCause}
+    />
+  }
   summary={`${results.length} events in ${cause}`}
-  action={<Button to="/organization/events" className="...">Your dashboard</Button>}
+  action={<Button to="/dashboard" className="...">Your dashboard</Button>}
 />
 ```
+
+A list with more than one filter passes a [`FilterMenu`](./08-components-shared.md#filtermenu) as `filters`, never a row of dropdowns.
 
 Then scope `useSectionReveal` to the grid, keyed on `[results.length, cause]`.
 
@@ -165,12 +171,12 @@ A hollow aesthetic panel wants depth behind the words, not more words.
 ## Status pill
 
 ```jsx
-<p className="m-0 rounded-full bg-brand/10 px-2.5 py-1 font-poppins text-caption tracking-wide text-brand">
+<p className="m-0 rounded-full bg-brand/10 px-2.5 py-1 font-poppins text-caption tracking-wide text-brand-hover">
   {n} spots left
 </p>
 ```
 
-Neutral/exhausted state: `bg-brand-secondary/8 text-ink/50`.
+Neutral/exhausted state: `bg-brand-secondary/8 text-ink/70`.
 Semantic states: `bg-success/10 text-success`, `bg-error/10 text-error`, `bg-warning/10 text-warning`.
 
 ---

@@ -57,7 +57,7 @@ const Error404 = () => {
           <FiArrowLeft aria-hidden="true" /> Back to home
         </Button>
 
-        <p className="mt-6 font-poppins text-body text-ink/60">
+        <p className="mt-6 font-poppins text-body text-ink/65">
           Or browse{" "}
           <Link
             to="/organizations"

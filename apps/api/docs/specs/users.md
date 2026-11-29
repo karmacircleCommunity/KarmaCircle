@@ -1,39 +1,48 @@
 # Users Module
 
-[src/modules/users/](../../src/modules/users/) — look up a user by username (or list all individuals), and let the authenticated user update their own profile. Owns the `User` Mongoose model, which is also the backing store for `organizations`, `directory`, `auth`, `events` (host lookup), and `products` (cart writes).
+[src/modules/users/](../../src/modules/users/) - look up a user by username (or list all individuals), and let the authenticated user update their own profile. Owns the `users` table, which is also the backing store for `organizations`, `directory`, `auth`, `events` (host lookup), and `products` (cart writes).
 
-## The `User` model is shared across modules
+## The `users` table is shared across modules
 
-[user.model.ts](../../src/modules/users/user.model.ts) — one physical collection (`model<IUser>("user", ...)`) holds **both individuals and organizations**, split at the schema level via a Mongoose discriminator keyed on `userType` (`discriminatorKey: "userType"`). `Individual` and `Organization` are exported discriminator models off the same base `User` model/collection — both currently add no extra fields (there's no organization-only data yet), but it's the home for that once it exists, instead of it landing loosely on the shared base schema. The field itself stays an unconstrained `string` at the base-schema level (not a Mongoose `enum:` constraint — see the comment in the source explaining this is deliberate, so pre-existing rows with other/missing values don't fail schema validation); it's the discriminator models, not the field type, that give `"individual"`/`"organization"` their real structure now. Construct a new user document via `getUserModel(userType)` (also exported from `user.model.ts`) rather than `new User(...)` directly — it resolves to `Organization` only for exactly `"organization"`, defaulting to `Individual` otherwise, and both `auth.service.ts` construction sites (`signup`, `findOrCreateGoogleUser`) go through it. If you ever need to bulk-*change* `userType` on existing documents rather than construct a new one, see [known-issues.md#mongoose-discriminator-key-bulk-updates-silently-no-op](./known-issues.md#mongoose-discriminator-key-bulk-updates-silently-no-op) first — `User.updateMany()`/`updateOne()` silently no-op on a `$set` of the discriminator key against this project's actual database.
+[user.model.ts](../../src/modules/users/user.model.ts) holds **both individuals and organizations** in one table, told apart by `user_type` (`"individual"` or `"organization"`, enforced by a check constraint).
+`toUserType(value)` turns whatever a client sent into one of the two: anything but exactly `"organization"` is an individual.
 
-| Field | Type | Notes |
+Services pass a user around as `IUser`, in which an unfilled field is absent rather than `null`.
+
+| `IUser` field | Column | Notes |
 |---|---|---|
-| `userType` | `string?`, indexed | `"individual"` \| `"organization"` in practice, unenforced. Indexed (plain, not unique) since `findByType`/`findIndividuals` filter on it — backs `organizations`, `directory`, and the unfiltered branch of `GET /user` |
-| `userName` | `string` (required), indexed | Unique in practice (see `generateUniqueUsername` below) but **not** declared `unique: true` on the schema — a race between two concurrent signups reading "is this taken?" then writing could still produce a duplicate; low likelihood, not impossible. The index (added alongside pagination/indexing work) only speeds up lookups by `userName` — it's deliberately a plain index, not unique, so it can't fail to build even if duplicates already exist in a live deployment; closing the race itself would need a separate, coordinated migration |
-| `name` | `string?` | |
-| `email` | `string` (required, `unique: true`) | The de facto identity field — see [auth.md](./auth.md) for how the JWT encodes it |
-| `phone` | `string?` | |
-| `profilePicture` / `bannerPicture` | `string?` | URLs, presumably; nothing in this repo uploads/hosts images — that's out of scope for this API today |
-| `password` | `string` (required) | bcrypt hash; **never** returned by `sanitize()` (see below) |
-| `description` | `string?` | |
-| `address` | `{ line1?, line2?, city?, state?, country?, pincode? }` | A **nested object**, not a flat string — see the profile-update mismatch below |
-| `config.hasCompletedProfile` | `boolean`, default `false` | Defaults `false` at creation; flipped to `true` by `PATCH /user/complete` (see below) — the only route that ever writes it |
-| `cart` | `{ id: string }[]` | Written to by `products.addToCart` ([products.md](./products.md)) — no other cart mutation (remove/clear) exists anywhere |
-| `tokenVersion` | `number`, default `0` | Session-revocation counter — bumped on logout/password-change, checked on every `requireAuth`-gated request. Never returned to a client (excluded from `PUBLIC_FIELDS` and `sanitize()`, same as `password`). See [auth.md](./auth.md#signtoken-and-session-revocation) |
-| `resetPasswordToken` / `resetPasswordExpires` | `string?` / `Date?` | Forgot-password state — `resetPasswordToken` is a SHA-256 hash of the single-use, 1-hour-lived token emailed to the user, never the raw token itself. Both cleared on a successful reset, and (to close a token-reuse gap) on any other successful password change too. `resetPasswordToken` is indexed (plain, for lookup speed on reset). Never returned to a client — excluded from `PUBLIC_FIELDS` and `sanitize()` the same way `password`/`tokenVersion` are. See [auth.md](./auth.md#post-authforgot-password-and-post-authreset-password) |
+| `id` | `id` uuid, primary key | Returned to clients only as `_id` on the lookup and list routes |
+| `userType` | `user_type`, indexed with `created_at` | Defaults to `individual` |
+| `userName` | `user_name`, **unique** | A lost signup race is a `409` |
+| `name`, `phone`, `description` | text | Optional |
+| `email` | `email`, **unique** | The identity field the JWT carries, see [auth.md](./auth.md); compared exactly, case included |
+| `profilePicture` / `bannerPicture` | text | URLs |
+| `password` | text | bcrypt hash; **never** in a response |
+| `address` | `address` jsonb | `{ line1?, line2?, city?, state?, country?, pincode? }`, replaced as a whole by an update |
+| `config.hasCompletedProfile` | `has_completed_profile` | Set `true` only by `PATCH /user/complete` |
+| `cart` | `cart` jsonb | `{ _id, id }[]`; `id` names the product. Appended to by [products.md](./products.md), never removed from |
+| `tokenVersion` | `token_version` | Session revocation counter, see [auth.md](./auth.md#signtoken-and-session-revocation). Never in a response |
+| `resetPasswordToken` / `resetPasswordExpires` | text, indexed / timestamptz | SHA-256 of the emailed single-use token and its 1 hour expiry; cleared by any password change. Never in a response |
+| (none) | `created_at` | Gives the list routes a stable, oldest first order. Never in a response |
 
-Modules touching `User` directly: `users` (this file), `auth` (create/find/update for login+signup), `organizations` (find, filtered by `userType`), `directory` (find, unfiltered), `events` (read-only, to resolve a host's name/username), `products` (push into `cart`).
+Modules reading or writing accounts do it through `user.service.ts`: `users` (this file), `auth`, `organizations`, `directory`, `events`, `uploads` and `products`.
+The one exception is the owner dashboard's follower list and the seed scripts, which join or write the table directly.
 
 ## `user.service.ts`
 
-- **`generateUniqueUsername(email)`** — starts from the local part of the email (`email.split("@")[0]`), and while a `User` with that `userName` already exists, appends a random 0–9999 suffix and retries. Unbounded loop (no max-attempt cap) — in the extremely unlikely case of sustained collisions this could loop for a while, but with a 0–9999 random suffix space this is not a realistic concern in practice.
-- **`findByEmail` / `findByUsername` / `findIndividuals` / `findAll` / `findByType`** — thin `User.find*` wrappers. All but `findByEmail` project with `PUBLIC_FIELDS = "-password -__v -tokenVersion -resetPasswordToken -resetPasswordExpires"` (excludes the hash, Mongoose's version key, and the two session/reset-revocation fields, but **does not exclude `_id`** — see `sanitize()` below for the one place `_id` is stripped too). `findByEmail` is used internally by `auth`/services that need the raw document (including `password`) to verify credentials, so it intentionally returns everything.
-- **`updateProfile(email, data)`** — `User.findOneAndUpdate({ email }, { $set: data }, { new: true })`, projected through `PUBLIC_FIELDS`. `data` is whatever `updateProfileSchema` validated — see the mismatch below.
-- **`sanitize(user)`** — `user.toObject()` then destructures off `password`, `_id`, `__v`, `tokenVersion`, `resetPasswordToken`, `resetPasswordExpires`, returning the rest. This is the shape sent back to the client on signup/signin/dashboard/etc. Note it strips `_id` entirely — **the sanitized user object the frontend receives has no id field at all**, only `userName`/`email`/etc.; anything that needs to reference "this user" by a stable id has to use `email` or `userName` instead.
+- **`generateUniqueUsername(email)`** starts from the local part of the email and, while that name is taken, appends a random 0-9999 suffix and retries.
+- **`findByEmail`** returns the whole `IUser`, password hash included, for the API's own use.
+- **`findByUsername` / `findIndividuals` / `findAll` / `findByType`** return `toPublicUser(user)`.
+- **`sanitize(user)`** drops `id`, `password`, `tokenVersion`, `resetPasswordToken` and `resetPasswordExpires`.
+  It is what signup, signin, the profile and the dashboard return, so those responses carry no id at all.
+- **`toPublicUser(user)`** is `sanitize` plus `_id`, the shape of the lookup and list routes.
+- **`updateProfile` / `completeProfile`** write only the fields sent; an empty body writes nothing.
+- **`findTokenVersion`, `bumpTokenVersion`, `setPassword`, `setResetToken`, `findByResetToken`, `consumeResetToken`** serve `auth` and `requireAuth`.
+- **`addCartItem`** appends one cart entry.
 
 ## `GET /user`
 
-No auth. `validate(listUsersQuerySchema, "query")` — `{ userName?: string, page?: number, limit?: number }` (`page`/`limit` merged in from the shared `paginationQuerySchema`, [src/utils/pagination.ts](../../src/utils/pagination.ts) — default `page=1`, `limit=20`, `limit` capped at 100). If `userName` is present: `findByUsername` → `404 NOT_FOUND` if none, else the single user object (through `PUBLIC_FIELDS`, so `_id` **is** present here, unlike the `sanitize()`-shaped responses elsewhere — a real shape difference between "look someone up" and "signup/signin/dashboard" responses); `page`/`limit` are accepted but ignored on this branch. If `userName` is absent: returns every `userType: "individual"` user as `{ data: IUser[], pagination: { page, limit, total, totalPages } }` — `userService.findIndividuals({ skip, limit })` runs the `find` and a `countDocuments` in parallel via `Promise.all`.
+No auth. `validate(listUsersQuerySchema, "query")` - `{ userName?: string, page?: number, limit?: number }` (`page`/`limit` merged in from the shared `paginationQuerySchema`, [src/utils/pagination.ts](../../src/utils/pagination.ts) - default `page=1`, `limit=20`, `limit` capped at 100). If `userName` is present: `findByUsername` → `404 NOT_FOUND` if none, else the single user object (in the `toPublicUser` shape, so `_id` **is** present here, unlike the `sanitize()`-shaped responses elsewhere - a real shape difference between "look someone up" and "signup/signin/dashboard" responses); `page`/`limit` are accepted but ignored on this branch. If `userName` is absent: returns every `userType: "individual"` user as `{ data, pagination: { page, limit, total, totalPages } }` - `userService.findIndividuals({ skip, limit })` runs the `find` and a `countDocuments` in parallel via `Promise.all`.
 
 ## `GET /user/profile` — the authenticated user's own profile record
 
@@ -41,7 +50,7 @@ No auth. `validate(listUsersQuerySchema, "query")` — `{ userName?: string, pag
 
 ## `PATCH /user/update` — the authenticated user's own profile update
 
-`requireAuth` → `validate(updateProfileSchema)` → `userController.updateProfile`. **Method fixed to `PATCH`** (was `POST`, which the frontend's `updateUserProfile()` never actually called — it always sent `PATCH`). Body (`updateProfileSchema`, all optional): `{ name?, description?, coverImage?, address?: { line1?, line2?, city?, state?, country?, pincode? } }` — this now matches exactly what `ProfileUpdate.tsx` sends (per the frontend's own spec), instead of the old flat-string shape that didn't line up with `IUser.address`'s nested object at all. `coverImage` maps onto `IUser.bannerPicture` (`user.service.ts`'s `toUserUpdate`) — the schema has no `coverImage` field, `bannerPicture` is the field it's describing. Response unchanged: `200 { message: PROFILE_UPDATE_SUCCESS }`.
+`requireAuth` → `validate(updateProfileSchema)` → `userController.updateProfile`. **Method fixed to `PATCH`** (was `POST`, which the frontend's `updateUserProfile()` never actually called - it always sent `PATCH`). Body (`updateProfileSchema`, all optional): `{ name?, description?, coverImage?, address?: { line1?, line2?, city?, state?, country?, pincode? } }` - this now matches exactly what `ProfileUpdate.tsx` sends (per the frontend's own spec), instead of the old flat-string shape that didn't line up with the nested `address` object at all. `coverImage` maps onto `bannerPicture` (`user.service.ts`'s `toUserUpdate`) - accounts have no `coverImage` field, `bannerPicture` is the one it describes. Response unchanged: `200 { message: PROFILE_UPDATE_SUCCESS }`.
 
 ## `PATCH /user/complete` — mark the authenticated user's profile complete
 

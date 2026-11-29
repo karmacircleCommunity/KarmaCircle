@@ -8,10 +8,12 @@ import {
   signUpOrganization,
   TINY_PNG_BASE64,
   uniqueStamp,
+  publishFromCreateForm,
+  openCreateStep,
 } from "./event-helpers";
 
 /**
- * The optional "More about the event" section of the organizer's form (PG-7):
+ * The optional "More about the event" section of the edit form (PG-7):
  * a full write-up, contact email, fee, what to bring, languages, minimum age,
  * the mode's own notes and the agenda. Covers creating an event with all of
  * them, what the event page then shows, editing and clearing them, and the
@@ -46,9 +48,21 @@ async function fillInPersonBasics(page: Page, name: string) {
     mimeType: "image/png",
     buffer: Buffer.from(TINY_PNG_BASE64, "base64"),
   });
+  await openCreateStep(page, "When and where");
   await page.getByLabel("Street address").fill("12 River Road");
   await page.getByLabel("City").fill("Guwahati");
   await page.getByLabel("State or region").fill("Assam");
+}
+
+/** Publishes through the create form, which asks for no optional details, then
+ *  opens them on the edit form. */
+async function publishThenOpenDetails(page: Page, uid: string) {
+  await publishFromCreateForm(page);
+  await expect(page).toHaveURL(new RegExp(`/events/${uid}$`), {
+    timeout: 15_000,
+  });
+  await page.goto(`/organization/events/${uid}/edit`);
+  await openEditSection(page, "More details");
 }
 
 async function readEvent(page: Page, uid: string) {
@@ -68,6 +82,7 @@ test("an organization publishes an event with every optional detail and the even
   await signedInHost(page, stamp);
   await page.goto("/organization/events/new");
   await fillInPersonBasics(page, name);
+  await publishThenOpenDetails(page, uid);
 
   await page
     .getByLabel("Full write-up")
@@ -90,7 +105,7 @@ test("an organization publishes an event with every optional detail and the even
   await page.getByLabel("Time for row 2").fill("10:00 am");
   await page.getByLabel("Title for row 2").fill("Beach clean-up");
 
-  await page.getByRole("button", { name: "Publish event" }).click();
+  await page.getByRole("button", { name: "Save changes" }).click();
   await expect(page).toHaveURL(new RegExp(`/events/${uid}$`), {
     timeout: 15_000,
   });
@@ -107,7 +122,8 @@ test("an organization publishes an event with every optional detail and the even
   await expect(facts).toContainText("Snacks and gloves");
   await expect(facts).toContainText("English");
   await expect(facts).toContainText("12+");
-  await expect(page.locator("#schedule")).toContainText("9:00 am");
+  // Typed "9:00 am", shown in the browser's own clock style (en-US here).
+  await expect(page.locator("#schedule")).toContainText("9:00 AM");
   await expect(page.locator("#schedule")).toContainText("Welcome and briefing");
   await expect(page.locator("#schedule")).toContainText("At the gate");
   await expect(page.locator("#schedule")).toContainText("Beach clean-up");
@@ -150,7 +166,7 @@ test("an event published without any details shows none of those sections", asyn
   await signedInHost(page, stamp);
   await page.goto("/organization/events/new");
   await fillInPersonBasics(page, name);
-  await page.getByRole("button", { name: "Publish event" }).click();
+  await publishFromCreateForm(page);
   await expect(page).toHaveURL(new RegExp(`/events/${uid}$`), {
     timeout: 15_000,
   });
@@ -226,13 +242,14 @@ test("the form checks the optional details before anything is sent", async ({
   await signedInHost(page, stamp);
   await page.goto("/organization/events/new");
   await fillInPersonBasics(page, name);
+  await publishThenOpenDetails(page, uid);
 
   await page.getByLabel("Contact email").fill("not-an-email");
   await page.getByLabel("Fee", { exact: true }).fill("0");
   await page.getByLabel("Minimum age").fill("0");
   await page.getByRole("button", { name: "Add a row" }).click();
   await page.getByLabel("Detail for row 1 (optional)").fill("detail only");
-  await page.getByRole("button", { name: "Publish event" }).click();
+  await page.getByRole("button", { name: "Save changes" }).click();
 
   await expect(page.getByText("Enter a valid contact email")).toBeVisible();
   await expect(
@@ -244,9 +261,10 @@ test("the form checks the optional details before anything is sent", async ({
   await expect(
     page.getByText("Give every row a time and a title, or remove it"),
   ).toBeVisible();
-  await expect(page).toHaveURL(/\/organization\/events\/new$/);
-  const response = await page.request.get(`${E2E_API_URL}/events?uid=${uid}`);
-  expect(response.status()).toBe(404);
+  await expect(page).toHaveURL(new RegExp(`/organization/events/${uid}/edit$`));
+  const stored = await readEvent(page, uid);
+  expect(stored.contactEmail).toBeUndefined();
+  expect(stored.cost).toBeUndefined();
 });
 
 test("an online event shows the link notes instead of directions", async ({
@@ -267,10 +285,13 @@ test("an online event shows the link notes instead of directions", async ({
     mimeType: "image/png",
     buffer: Buffer.from(TINY_PNG_BASE64, "base64"),
   });
+  await openCreateStep(page, "When and where");
   await page.getByRole("button", { name: /^Online/ }).click();
   await page
     .getByLabel("Meeting link")
     .fill("https://meet.example.com/town-hall");
+
+  await publishThenOpenDetails(page, uid);
 
   // Directions belong to in-person events only.
   await expect(page.getByLabel("Getting there")).toHaveCount(0);
@@ -280,7 +301,7 @@ test("an online event shows the link notes instead of directions", async ({
   await page
     .getByLabel("Have ready before joining")
     .fill("A working microphone");
-  await page.getByRole("button", { name: "Publish event" }).click();
+  await page.getByRole("button", { name: "Save changes" }).click();
 
   await expect(page).toHaveURL(new RegExp(`/events/${uid}$`), {
     timeout: 15_000,
@@ -304,6 +325,7 @@ test("the write-up supports bold, italic, links and lists, shows a preview, and 
   await signedInHost(page, stamp);
   await page.goto("/organization/events/new");
   await fillInPersonBasics(page, name);
+  await publishThenOpenDetails(page, uid);
 
   await page
     .getByLabel("Full write-up")
@@ -322,7 +344,7 @@ test("the write-up supports bold, italic, links and lists, shows a preview, and 
   await expect(preview.locator("em")).toHaveText("shine");
   await expect(preview.getByRole("listitem")).toHaveCount(4);
 
-  await page.getByRole("button", { name: "Publish event" }).click();
+  await page.getByRole("button", { name: "Save changes" }).click();
   await expect(page).toHaveURL(new RegExp(`/events/${uid}$`), {
     timeout: 15_000,
   });
@@ -351,4 +373,34 @@ test("the write-up supports bold, italic, links and lists, shows a preview, and 
       () => (window as unknown as { __pwned?: boolean }).__pwned,
     ),
   ).toBeUndefined();
+});
+
+test("a failed load says so and can be retried, instead of saying the event does not exist", async ({
+  page,
+}) => {
+  const stamp = uniqueStamp();
+  const uid = `evt-e2e-load-error-${stamp}`;
+  const name = `Load Retry ${stamp}`;
+  await signUpOrganization(page, stamp);
+  await createEvent(page, { uid, name });
+
+  let apiReachable = false;
+  await page.route(
+    (url) => url.pathname === "/events" && url.searchParams.get("uid") === uid,
+    (route) => (apiReachable ? route.continue() : route.abort()),
+  );
+
+  await page.goto(`/events/${uid}`);
+  await expect(
+    page.getByRole("heading", { name: "Could not load this event" }),
+  ).toBeVisible();
+  await expect(page.getByText(/No event at/)).toHaveCount(0);
+
+  apiReachable = true;
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
+
+  // An event the API does not know is still reported as not found.
+  await page.goto(`/events/evt-e2e-missing-${stamp}`);
+  await expect(page.getByText(/No event at/)).toBeVisible();
 });

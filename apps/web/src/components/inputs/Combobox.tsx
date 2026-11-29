@@ -248,7 +248,7 @@ const Combobox = ({
                   {option.hint && (
                     <span
                       className={`shrink-0 font-outfit text-body ${
-                        index === active ? "text-brand/70" : "text-ink/40"
+                        index === active ? "text-brand/70" : "text-ink/65"
                       }`}
                     >
                       {option.hint}

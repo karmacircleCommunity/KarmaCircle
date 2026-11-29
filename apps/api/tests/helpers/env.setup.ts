@@ -1,5 +1,11 @@
 process.env.NODE_ENV = "test";
-process.env.MONGO_URI = "mongodb://127.0.0.1:27017/test-placeholder";
+// A disposable local database: every table in it is emptied by the tests.
+process.env.DATABASE_URL =
+  process.env.TEST_DATABASE_URL ??
+  "postgresql://localhost:5432/karmacircle_test";
+// Never wake a real worker.
+process.env.WORKER_URL = "";
+process.env.WORKER_WAKE_SECRET = "";
 process.env.JWT_SECRET = "test-jwt-secret";
 process.env.SECRET_KEY = "test-secret-key";
 process.env.CLIENT_ID = "test-client-id";

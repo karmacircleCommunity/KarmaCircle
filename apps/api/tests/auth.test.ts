@@ -1,17 +1,21 @@
+import { eq } from "drizzle-orm";
 import request from "supertest";
+import { db } from "../src/config/database";
+import * as jobService from "../src/modules/jobs/job.service";
+import { users } from "../src/modules/users/user.model";
+import { findByEmail } from "../src/modules/users/user.service";
+import { emailsOf } from "./helpers/records";
 import { buildTestApp } from "./helpers/test-app";
 import * as mailer from "../src/config/mailer";
 
 const app = buildTestApp();
 
 jest.mock("../src/config/mailer", () => ({
+  ...jest.requireActual("../src/config/mailer"),
   sendPasswordResetEmail: jest.fn().mockResolvedValue(undefined),
-  sendOrganizationSetupReminder: jest.fn().mockResolvedValue(true),
 }));
 
 const sendPasswordResetEmail = mailer.sendPasswordResetEmail as jest.Mock;
-const sendOrganizationSetupReminder =
-  mailer.sendOrganizationSetupReminder as jest.Mock;
 
 /**
  * requestPasswordReset only ever hands the raw token to the mocked mailer
@@ -48,8 +52,7 @@ describe("Auth", () => {
       });
 
     expect(res.status).toBe(201);
-    const { User } = await import("../src/modules/users/user.model");
-    const saved = await User.findOne({ email: credentials.email });
+    const saved = await findByEmail(credentials.email);
     expect(saved?.name).toBe("Jane");
     expect(saved?.tokenVersion).toBe(0);
     expect(saved?.resetPasswordToken).toBeUndefined();
@@ -57,43 +60,38 @@ describe("Auth", () => {
   });
 
   describe("setup reminder email", () => {
-    beforeEach(() => sendOrganizationSetupReminder.mockClear());
+    const organization = {
+      email: "org@example.com",
+      password: "hunter2",
+      name: "Helping Hands",
+      userType: "organization",
+    };
 
-    it("is sent when an organization signs up", async () => {
-      const res = await request(app).post("/auth/signup").send({
-        email: "org@example.com",
-        password: "hunter2",
-        name: "Helping Hands",
-        userType: "organization",
-      });
+    it("is queued when an organization signs up", async () => {
+      await request(app).post("/auth/signup").send(organization).expect(201);
 
-      expect(res.status).toBe(201);
-      expect(sendOrganizationSetupReminder).toHaveBeenCalledTimes(1);
-      expect(sendOrganizationSetupReminder).toHaveBeenCalledWith(
-        "org@example.com",
-        "Helping Hands",
-      );
+      const reminders = await emailsOf("setup");
+      expect(reminders).toHaveLength(1);
+      expect(reminders[0].to).toBe("org@example.com");
+      expect(reminders[0].html).toContain("Hi Helping Hands,");
     });
 
-    it("is not sent when an individual signs up", async () => {
-      const res = await request(app).post("/auth/signup").send(credentials);
+    it("is not queued when an individual signs up", async () => {
+      await request(app).post("/auth/signup").send(credentials).expect(201);
 
-      expect(res.status).toBe(201);
-      expect(sendOrganizationSetupReminder).not.toHaveBeenCalled();
+      expect(await emailsOf("setup")).toEqual([]);
     });
 
-    it("never undoes the sign-up when the email fails", async () => {
-      sendOrganizationSetupReminder.mockRejectedValueOnce(new Error("down"));
+    it("is saved with the account or not at all", async () => {
+      const queue = jest
+        .spyOn(jobService, "enqueueEmail")
+        .mockRejectedValueOnce(new Error("queue unavailable"));
 
-      const res = await request(app).post("/auth/signup").send({
-        email: "org2@example.com",
-        password: "hunter2",
-        name: "Helping Hands",
-        userType: "organization",
-      });
+      const res = await request(app).post("/auth/signup").send(organization);
+      queue.mockRestore();
 
-      expect(res.status).toBe(201);
-      expect(res.headers["set-cookie"]?.[0]).toMatch(/^Token=/);
+      expect(res.status).toBe(500);
+      expect(await findByEmail(organization.email)).toBeNull();
     });
   });
 
@@ -329,11 +327,10 @@ describe("Auth", () => {
           .send({ email: credentials.email });
         const token = extractTokenFromLastResetEmail();
 
-        const { User } = await import("../src/modules/users/user.model");
-        await User.updateOne(
-          { email: credentials.email },
-          { resetPasswordExpires: new Date(Date.now() - 1000) },
-        );
+        await db
+          .update(users)
+          .set({ resetPasswordExpires: new Date(Date.now() - 1000) })
+          .where(eq(users.email, credentials.email));
 
         const res = await request(app)
           .post("/auth/reset-password")

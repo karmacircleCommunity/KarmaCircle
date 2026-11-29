@@ -40,7 +40,7 @@ const SetupLocateButton = ({ locate, hasCity }: SetupLocateButtonProps) => {
       onClick={locate.locate}
       disabled={locate.locating}
       data-cy="org-locate"
-      className="inline-flex shrink-0 cursor-pointer items-center gap-2 rounded-full border border-brand-secondary/20 bg-white px-3.5 py-2 font-outfit text-caption text-ink/70 transition-colors duration-200 hover:border-brand/40 hover:bg-brand/4 hover:text-brand disabled:cursor-wait disabled:border-brand-secondary/10 disabled:bg-white/50 disabled:text-ink/35 motion-safe:active:scale-97 sm:text-body"
+      className="inline-flex shrink-0 cursor-pointer items-center gap-2 rounded-full border border-brand-secondary/20 bg-white px-3.5 py-2 font-outfit text-caption text-ink/70 transition-colors duration-200 hover:border-brand/40 hover:bg-brand/4 hover:text-brand disabled:cursor-wait disabled:border-brand-secondary/10 disabled:bg-white/50 disabled:text-ink/65 motion-safe:active:scale-97 sm:text-body"
     >
       {locate.locating ? (
         <FiLoader aria-hidden className="size-4 motion-safe:animate-spin" />

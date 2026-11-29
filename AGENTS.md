@@ -36,7 +36,7 @@
 
 ## agentic workflow
 
-- This is a monorepo: `apps/web` (frontend, `karmacircle-frontend`) and `apps/api` (backend, `karmacircle-api`). Read [docs/specs/README.md](./docs/specs/README.md) for the frontend's master map, and [apps/api/docs/specs/README.md](./apps/api/docs/specs/README.md) for the backend's — each covers only its own app.
+- This is a monorepo: `apps/web` (frontend, `karmacircle-frontend`), `apps/api` (backend, `karmacircle-api`) and `apps/worker` (Go job runner, see [docs/specs/worker.md](./docs/specs/worker.md)). Read [docs/specs/README.md](./docs/specs/README.md) for the frontend's master map, and [apps/api/docs/specs/README.md](./apps/api/docs/specs/README.md) for the backend's - each covers only its own app.
 - Read [docs/specs/known-issues.md](./docs/specs/known-issues.md) (frontend) and/or [apps/api/docs/specs/known-issues.md](./apps/api/docs/specs/known-issues.md) (backend) before touching any area either flags — duplicated implementations, dead code, unrouted pages, and validation that doesn't actually block submission are all cataloged there so you don't rediscover them the hard way.
 - For anything touching a route path, method, or request/response shape, read [apps/api/docs/specs/api-contract.md](./apps/api/docs/specs/api-contract.md) first — it cross-references every backend route against exactly what the frontend calls, and documents where they currently disagree. Don't assume a route "just works" for the frontend without checking that file.
 - There is no `PRODUCT_SPEC.md`, task-spec template, or Definition-of-Done doc in this repo yet — each app's `docs/specs/` is the closest thing to a source of truth today.
@@ -54,10 +54,15 @@
 
 ## Testing — when, how, and where the data comes from
 
+**Standing order (2026-11-28): do not run any tests unless Tamal specifically asks for it.**
+This covers the API, unit and browser suites, in full or in part.
+It supersedes every instruction below, and in the testing specs, to run tests.
+Finish the change and say that tests were not run.
+
 This repo is worked on by multiple AI agents (and humans), often in separate sessions with no shared memory of what a previous session already checked. This section exists so any agent — new to this repo or not — can answer "do I need to test this, and if so, how" without guessing. Read it once; don't rediscover it per session.
 
 **What exists, in one sentence each:**
-- `apps/api`: Jest + Supertest, every module covered, runs in-process against `mongodb-memory-server` — `npm test` / `pnpm --filter karmacircle-api test`.
+- `apps/api`: Jest + Supertest, per-module suites plus short smoke flows, against a local PostgreSQL test database - `npm test` / `pnpm --filter karmacircle-api test`.
 - `apps/web`: Vitest unit tests for pure helpers (`src/**/*.test.ts`, `pnpm test:unit`), plus Playwright E2E, organized feature-first under `apps/web/e2e/<feature>/` (mirroring `apps/web/src/features/<feature>/`), each folder with its own `README.md` - `pnpm test` (from `apps/web`, runs the unit tests first, then Playwright) or `npx playwright test e2e/<folder>/` for one feature.
 - Root `pnpm test` runs **both**, concurrently, via Turborepo — the API and the UI, at the same time, no server needs to be running beforehand. This is the one command to reach for by default.
 
@@ -70,7 +75,7 @@ This repo is worked on by multiple AI agents (and humans), often in separate ses
 - Touched something both sides depend on (a route contract, shared config, `app.ts`, `env.ts`) — run the full `pnpm test` from the repo root.
 - Before claiming a bug is fixed or a feature works: reproduce it (or the feature's happy path) through the relevant test tooling or a manual check first — see CLAUDE.md's "start with reproducing the bug" rule. A claim of "tested" that wasn't actually run through anything is worse than saying it wasn't tested.
 
-**Never point a test — new or existing — at real local dev.** Both suites are self-contained by design specifically so an agent can run them without touching a developer's actual running `pnpm dev` session or its real MongoDB data: dedicated ports (3001/5051 vs. local dev's 3000/5050), `mongodb-memory-server` instead of a real database, and a test-only mail outbox instead of real email. If you're ever tempted to hardcode `localhost:3000`/`:5050` into a test, that's a sign something's wired wrong — see `docs/specs/testing.md`'s isolation table.
+**Never point a test - new or existing - at real local dev.** Both suites are isolated by design specifically so an agent can run them without touching a developer's actual running `pnpm dev` session or its data: dedicated ports (3001/5051 vs. local dev's 3000/5050), separate `karmacircle_test` and `karmacircle_e2e` databases, and a test-only mail outbox instead of real email. If you're ever tempted to hardcode `localhost:3000`/`:5050` into a test, that's a sign something's wired wrong - see `docs/specs/testing.md`'s isolation table.
 
 The `CI` workflow runs workspace lint, API and frontend type checks, builds, and both test suites for pull requests.
 The active GitHub ruleset for `main` requires the `validate` check for pull requests; a workflow file alone does not block merges.
@@ -100,8 +105,8 @@ Concrete "don't reintroduce this" rules, accumulated as issues get found and fix
 
 **Backend (`apps/api`):**
 - Don't add a new ad-hoc auth check. `requireAuth` (`apps/api/src/middleware/auth.ts`) reading the `Token` cookie is the one mechanism this API uses — see `apps/api/docs/specs/auth.md`.
-- Don't return a raw Mongoose `User` document to a client. Always go through `userService.sanitize()` or the `PUBLIC_FIELDS` projection — see `apps/api/docs/specs/users.md`.
-- Don't add a new "create X, checking uniqueness first" flow that assumes the existence-check-then-save pattern is race-safe - it isn't (see the `userName`/`productSlug` races cataloged in `apps/api/docs/specs/known-issues.md`); rely on the schema's own `unique: true` index and handle the resulting Mongo-11000 error if you need this to be truly race-safe.
+- Don't return a raw user row or `IUser` to a client. Always go through `userService.sanitize()` or `userService.toPublicUser()` - see `apps/api/docs/specs/users.md`.
+- Don't add a new "create X, checking uniqueness first" flow that assumes the existence-check-then-save pattern is race-safe - it isn't (see the `userName`/`productSlug` races cataloged in `apps/api/docs/specs/known-issues.md`); rely on a unique constraint; the error handler turns the violation into a `409`.
 - Don't wire a new mutation to identify "which user" purely by an `email` string in the request body without also gating it behind `requireAuth`. `POST /product/cart/add` already does this and it's cataloged as the most significant access-control gap in the codebase, not a pattern to repeat — see `apps/api/docs/specs/known-issues.md#products`.
 
 ## when you're not sure which duplicate a request means

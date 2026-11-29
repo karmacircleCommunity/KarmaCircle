@@ -218,6 +218,8 @@ It is a sound base, not "basic JavaScript".
 The versions are behind, and most real limits are operational and data-model issues, not language limits.
 
 ### ST-1 Consider moving from MongoDB to PostgreSQL
+
+Decided and done 2026-11-29: moved to PostgreSQL with Drizzle; see `apps/api/docs/specs/architecture.md`. ST-3 (upgrading Mongoose) is superseded.
 Status: needs decision. Priority: P2.
 The data is relational: users, organizations, events, registrations, orders and follows.
 Several open items are race conditions that SQL constraints and transactions prevent more naturally.

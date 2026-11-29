@@ -1,10 +1,10 @@
 # Directory Module
 
-[src/modules/directory/](../../src/modules/directory/) — the smallest module in the codebase: two unauthenticated, unfiltered "list everything" endpoints. Owns no model; both routes delegate straight to `users.service` (see [users.md](./users.md#the-user-model-is-shared-by-five-modules)).
+[src/modules/directory/](../../src/modules/directory/) - the smallest module in the codebase: two unauthenticated, unfiltered "list everything" endpoints. Owns no model; both routes delegate straight to `users.service` (see [users.md](./users.md#the-users-table-is-shared-across-modules)).
 
 ## `GET /display/users`
 
-No auth. `validate(listDirectoryQuerySchema, "query")` — just `{ page?: number, limit?: number }` (the shared `paginationQuerySchema`, [src/utils/pagination.ts](../../src/utils/pagination.ts); default `page=1`/`limit=20`, capped at 100 — this route didn't have any validation middleware before pagination was added). `userService.findAll({ skip, limit })` — **every** `User` document regardless of `userType` (individuals and organizations both), returned as `{ data, pagination }`, projected through `PUBLIC_FIELDS` (`-password -__v`).
+No auth. `validate(listDirectoryQuerySchema, "query")` - just `{ page?: number, limit?: number }` (the shared `paginationQuerySchema`, [src/utils/pagination.ts](../../src/utils/pagination.ts); default `page=1`/`limit=20`, capped at 100 - this route didn't have any validation middleware before pagination was added). `userService.findAll({ skip, limit })` - **every** account regardless of `userType` (individuals and organizations both), returned as `{ data, pagination }` in the `toPublicUser` shape ([users.md](./users.md)), oldest first.
 
 ## `GET /display/organizations`
 

@@ -1,12 +1,12 @@
 # Docker development setup
 
-The repository's root Docker Compose file runs a local MongoDB container only.
-For the full frontend, API, and MongoDB setup, follow the [local development guide](./LocalDevSetup.md).
+The repository's root Docker Compose file runs a local PostgreSQL container only.
+For the full frontend, API, and database setup, follow the [local development guide](./LocalDevSetup.md).
 
 ## Run the frontend container
 
 The frontend also has a standalone development container configured in `apps/web/docker-compose.dev.yaml`.
-This container runs the frontend only; it does not start the API or MongoDB.
+This container runs the frontend only; it does not start the API or a database.
 
 1. Install and start [Docker Desktop](https://docs.docker.com/get-docker/) or another Docker Compose compatible runtime.
 2. From the repository root, install workspace dependencies as described in the [local development guide](./LocalDevSetup.md#1-install-dependencies).

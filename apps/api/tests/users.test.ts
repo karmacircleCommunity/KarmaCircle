@@ -1,5 +1,5 @@
 import request from "supertest";
-import { User } from "../src/modules/users/user.model";
+import { ensureAccount } from "./helpers/records";
 import { buildTestApp } from "./helpers/test-app";
 
 const app = buildTestApp();
@@ -101,12 +101,11 @@ describe("Users", () => {
 
   describe("userName uniqueness (DB-6)", () => {
     it("lets the database refuse a second user with the same userName", async () => {
-      await User.init();
-      await User.create({ userName: "same", email: "a@example.com", password: "x" });
+      await ensureAccount("a@example.com", { userName: "same" });
 
       await expect(
-        User.create({ userName: "same", email: "b@example.com", password: "x" }),
-      ).rejects.toMatchObject({ code: 11000 });
+        ensureAccount("b@example.com", { userName: "same" }),
+      ).rejects.toMatchObject({ cause: { code: "23505" } });
     });
   });
 });

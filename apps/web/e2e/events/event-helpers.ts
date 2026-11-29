@@ -23,6 +23,15 @@ const DAY_MS = 24 * HOUR_MS;
 export const TINY_PNG_BASE64 =
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/lqUAAAAASUVORK5CYII=";
 
+/** Picks one value in the directory's "Filters" dialog and applies it. */
+export async function chooseFilter(page: Page, option: string) {
+  await page.getByRole("button", { name: /^Filters/ }).click();
+  const panel = page.getByRole("dialog", { name: "Filters" });
+  await panel.getByRole("radio", { name: option, exact: true }).check();
+  await panel.getByRole("button", { name: "Apply filters" }).click();
+  await expect(panel).toHaveCount(0);
+}
+
 export function uniqueStamp(): number {
   return Date.now() + Math.floor(Math.random() * 1_000_000);
 }
@@ -149,6 +158,26 @@ export interface SeedEventOptions {
 
 /** Publishes an event as the organization signed in on `page`. The API only
  *  accepts a start time in the future and an end after the start. */
+/** Opens one step of the create form from its stepper. */
+export async function openCreateStep(
+  page: Page,
+  step:
+    "The basics" | "Who can attend" | "When and where" | "Review and publish",
+) {
+  const button = page
+    .getByRole("navigation", { name: "Event steps" })
+    .getByRole("button", { name: new RegExp(step) });
+  await button.click();
+  await expect(button).toHaveAttribute("aria-current", "step");
+}
+
+/** Presses "Publish event" on the create form's last step. With something
+ *  missing, the form moves to the first step that needs it. */
+export async function publishFromCreateForm(page: Page) {
+  await openCreateStep(page, "Review and publish");
+  await page.getByRole("button", { name: "Publish event" }).click();
+}
+
 /**
  * Opens one section tab of the event edit form ("Basics", "Date & place",
  * "Attendance" or "More details"). The edit form shows one section at a time, so

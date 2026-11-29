@@ -1,6 +1,11 @@
 import { expect, test, type Page } from "@playwright/test";
 import { E2E_API_URL } from "../env";
-import { chooseKind } from "./event-helpers";
+import {
+  chooseFilter,
+  chooseKind,
+  openCreateStep,
+  publishFromCreateForm,
+} from "./event-helpers";
 
 /**
  * Responsive/behavior coverage for `/events` (September 2026 rewrite —
@@ -163,12 +168,8 @@ test("the directory renders both an upcoming and a past event, filterable by tim
   await expect(page.getByText(`Riverbank Cleanup ${stamp}`)).toBeVisible();
   await expect(page.getByText(`Past Fundraiser ${stamp}`)).toHaveCount(0);
 
-  // The time filter is a dropdown (`FilterDropdown`), not a bare chip — its
-  // trigger always shows the current selection ("Upcoming" here) as its own
-  // accessible name prefix, so the click target is the "Filter by time"
-  // substring rather than the literal option text.
-  await page.getByRole("button", { name: "Filter by time" }).click();
-  await page.getByRole("option", { name: "Past" }).click();
+  // The time filter is a group inside the one "Filters" panel.
+  await chooseFilter(page, "Past");
   await expect(page.getByText(`Past Fundraiser ${stamp}`)).toBeVisible();
   await expect(page.getByText(`Riverbank Cleanup ${stamp}`)).toHaveCount(0);
 
@@ -192,6 +193,180 @@ test("the directory renders both an upcoming and a past event, filterable by tim
   expect(Math.abs(mobileLogoBox!.x - mobileHeadingBox!.x)).toBeLessThanOrEqual(
     1,
   );
+});
+
+test("the toolbar keeps every control on screen between phone and desktop widths", async ({
+  page,
+}) => {
+  // A signed-in organization sees the widest toolbar: "Filters" and
+  // "Create an event".
+  await signUpOrganization(page, Date.now() + Math.floor(Math.random() * 1e6));
+  await page.goto("/events");
+
+  const filters = page.getByRole("button", { name: /^Filters/ });
+  const controls = [
+    page.getByRole("searchbox", { name: "Search events" }),
+    filters,
+    page.getByRole("link", { name: "Create an event" }),
+  ];
+
+  // `body` hides horizontal overflow, so a control that does not fit is cut
+  // off rather than scrollable: measure each one against the screen.
+  for (const width of [640, 700, 768, 834, 900, 1024, 3840]) {
+    await page.setViewportSize({ width, height: 900 });
+    for (const control of controls) {
+      await expect(async () => {
+        const box = await control.boundingBox();
+        expect(box, `a control is missing at ${width}px`).not.toBeNull();
+        expect(box!.x).toBeGreaterThanOrEqual(0);
+        expect(box!.x + box!.width).toBeLessThanOrEqual(width);
+      }).toPass();
+    }
+
+    // The panel opens on screen wherever its button wrapped to.
+    await filters.click();
+    const panel = page.getByRole("dialog", { name: "Filters" });
+    await expect(async () => {
+      const box = await panel.boundingBox();
+      expect(box, `filter panel at ${width}px`).not.toBeNull();
+      expect(box!.x).toBeGreaterThanOrEqual(0);
+      expect(box!.x + box!.width).toBeLessThanOrEqual(width);
+    }).toPass();
+    await page.keyboard.press("Escape");
+    await expect(panel).toHaveCount(0);
+    await expect(filters).toBeFocused();
+  }
+});
+
+test("filters are fetched once, only when they are applied", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const requests: URL[] = [];
+  page.on("request", (request) => {
+    const url = new URL(request.url());
+    if (url.pathname === "/events" && url.searchParams.has("period")) {
+      requests.push(url);
+    }
+  });
+  await page.goto("/events");
+  await expect(page.getByText("Loading events")).toHaveCount(0);
+
+  const filters = page.getByRole("button", { name: /^Filters/ });
+  await expect(filters).toHaveAccessibleName("Filters");
+  await filters.click();
+  const panel = page.getByRole("dialog", { name: "Filters" });
+  const before = requests.length;
+
+  const choose = async () => {
+    await panel.getByRole("radio", { name: "Past" }).check();
+    await panel.getByRole("radio", { name: "Online" }).check();
+    await panel.getByRole("radio", { name: "Fundraiser" }).check();
+  };
+
+  // Closing without applying throws the choices away.
+  await choose();
+  await page.keyboard.press("Escape");
+  await expect(panel).toHaveCount(0);
+  await expect(filters).toHaveAccessibleName("Filters");
+  await filters.click();
+  await expect(panel.getByRole("radio", { name: "Upcoming" })).toBeChecked();
+  expect(requests).toHaveLength(before);
+
+  await choose();
+  expect(requests).toHaveLength(before);
+  await panel.getByRole("button", { name: "Apply filters" }).click();
+  await expect(panel).toHaveCount(0);
+  await expect(filters).toHaveAccessibleName("Filters, 3 active");
+  await expect.poll(() => requests.length).toBe(before + 1);
+  const applied = requests[before].searchParams;
+  expect(applied.get("period")).toBe("past");
+  expect(applied.get("mode")).toBe("Online");
+  expect(applied.get("type")).toBe("fundraiser");
+
+  // "Clear all" is a choice like any other: it waits to be applied.
+  await filters.click();
+  await panel.getByRole("button", { name: "Clear all" }).click();
+  for (const name of ["Upcoming", "All formats", "All kinds"]) {
+    await expect(panel.getByRole("radio", { name })).toBeChecked();
+  }
+  await expect(filters).toHaveAccessibleName("Filters, 3 active");
+  await panel.getByRole("button", { name: "Apply filters" }).click();
+  await expect(filters).toHaveAccessibleName("Filters");
+});
+
+test("a phone opens the filters as a bottom sheet and shows a long event name in full", async ({
+  page,
+}) => {
+  const stamp = Date.now() + Math.floor(Math.random() * 1e6);
+  await signUpOrganization(page, stamp);
+  const name = `Flood Preparedness Volunteer Training ${stamp}`;
+  await createEvent(page, {
+    uid: `evt-e2e-long-name-${stamp}`,
+    name,
+    description: "A long-named regression-test event.",
+    mode: "Offline",
+    startDate: new Date(Date.now() + 7 * DAY_MS),
+  });
+
+  for (const width of [320, 375]) {
+    await page.setViewportSize({ width, height: 812 });
+    await page.goto("/events");
+    await searchDirectory(page, String(stamp));
+
+    const title = page.getByRole("link", { name });
+    await expect(title).toBeVisible();
+    // Two lines hold the whole name, give or take a long stamp on 320px.
+    const lines = await title.evaluate(
+      (link) =>
+        link.getBoundingClientRect().height /
+        parseFloat(getComputedStyle(link).lineHeight),
+    );
+    expect(Math.round(lines)).toBe(2);
+
+    const filters = page.getByRole("button", { name: /^Filters/ });
+    await filters.click();
+    const sheet = page.getByRole("dialog", { name: "Filters" });
+    // Full width, against the bottom edge.
+    await expect(async () => {
+      const box = await sheet.boundingBox();
+      expect(box, `filter sheet at ${width}px`).not.toBeNull();
+      expect(Math.round(box!.x)).toBe(0);
+      expect(Math.round(box!.width)).toBe(width);
+      expect(Math.round(box!.y + box!.height)).toBe(812);
+    }).toPass();
+    const apply = sheet.getByRole("button", { name: "Apply filters" });
+    await expect(apply).toBeInViewport();
+    await apply.click();
+    await expect(sheet).toHaveCount(0);
+    await expect(filters).toBeFocused();
+  }
+});
+
+test("the directory holds its shape while loading and never counts a failed load", async ({
+  page,
+}) => {
+  let release = () => {};
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route(
+    (url) => url.pathname === "/events" && url.searchParams.has("period"),
+    async (route) => {
+      await held;
+      await route.abort();
+    },
+  );
+
+  await page.goto("/events");
+  await expect(page.getByTestId("event-card-skeleton")).toHaveCount(6);
+  await expect(page.getByText("Loading events")).toBeVisible();
+
+  release();
+  await expect(
+    page.getByRole("heading", { name: "Could not load events" }),
+  ).toBeVisible();
+  await expect(page.getByText("0 events")).toHaveCount(0);
 });
 
 test("search narrows the directory by city", async ({ page }) => {
@@ -258,15 +433,11 @@ test("the type filter narrows by who can join and by online/offline", async ({
   await expect(page.getByText(`Founders Preview ${stamp}`)).toBeVisible();
   await expect(page.getByText(`Open Webinar ${stamp}`)).toBeVisible();
 
-  // Same dropdown pattern as "Filter by time" - the trigger's own text is
-  // the current selection ("All" by default).
-  await page.getByRole("button", { name: "Filter by type" }).click();
-  await page.getByRole("option", { name: "Invite only" }).click();
+  await chooseFilter(page, "Invite only");
   await expect(page.getByText(`Founders Preview ${stamp}`)).toBeVisible();
   await expect(page.getByText(`Open Webinar ${stamp}`)).toHaveCount(0);
 
-  await page.getByRole("button", { name: "Filter by type" }).click();
-  await page.getByRole("option", { name: "Online" }).click();
+  await chooseFilter(page, "Online");
   await expect(page.getByText(`Open Webinar ${stamp}`)).toBeVisible();
   await expect(page.getByText(`Founders Preview ${stamp}`)).toHaveCount(0);
 });
@@ -297,7 +468,7 @@ test("an organization publishes an in-person event from the full-page form", asy
   await expect(
     page.getByRole("heading", { name: "Bring people together" }),
   ).toBeVisible();
-  await expect(page.getByText("Live preview")).toBeVisible();
+  await expect(page.getByText("Step 1 of 4")).toBeVisible();
   await expectNoHorizontalOverflow(page);
 
   const eventName = `Riverbank Cleanup ${stamp.slice(-8)}`;
@@ -328,9 +499,11 @@ test("an organization publishes an in-person event from the full-page form", asy
     ),
   });
   await chooseKind(page, "volunteering");
+  await openCreateStep(page, "When and where");
+  await expectNoHorizontalOverflow(page);
   await page.getByRole("button", { name: /Online/ }).click();
   await page.getByLabel("Meeting link").fill("zoom.example.com/j/123");
-  await page.getByRole("button", { name: "Publish event" }).click();
+  await publishFromCreateForm(page);
   await expect(
     page.getByText("Enter a complete link starting with http:// or https://", {
       exact: true,
@@ -340,6 +513,9 @@ test("an organization publishes an in-person event from the full-page form", asy
   await page.getByLabel("Street address").fill("12 River Road");
   await page.getByLabel("City").fill("Guwahati");
   await page.getByLabel("State or region").fill("Assam");
+  await openCreateStep(page, "Review and publish");
+  await expect(page.getByText("Live preview").first()).toBeVisible();
+  await expectNoHorizontalOverflow(page);
   await page.getByRole("button", { name: "Publish event" }).click();
 
   await expect(page).toHaveURL(new RegExp(`/events/${eventSlug}$`), {
@@ -349,7 +525,7 @@ test("an organization publishes an in-person event from the full-page form", asy
     page.getByRole("heading", { level: 1, name: eventName }),
   ).toBeVisible();
   await expect(page.getByText("Hosted by", { exact: true })).toBeVisible();
-  await page.goto("/organization/events");
+  await page.goto("/events/mine?tab=hosting");
   // Anchored: the row's "Edit <name>" link also contains the event name.
   await expect(
     page.getByRole("link", { name: new RegExp(`^${eventName}`) }),

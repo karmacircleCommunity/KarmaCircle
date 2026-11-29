@@ -98,11 +98,12 @@ const ForgotPassword = () => {
               }}
             >
               <div className="relative flex w-full flex-col">
-                <label className="mb-1.5 font-outfit text-body font-medium text-gray-800">
+                <label htmlFor="auth-email" className="mb-1.5 font-outfit text-body font-medium text-gray-800">
                   Email
                   <RequiredMark />
                 </label>
                 <input
+                  id="auth-email"
                   type="email"
                   name="email"
                   autoComplete="email"

@@ -5,8 +5,9 @@
  * Safe to run more than once: it only touches events whose cover still starts
  * with `data:`, and it never overwrites a cover an organizer changed meanwhile.
  *
- * Needs `MONGO_URI` (the database to fix) and `BLOB_READ_WRITE_TOKEN` (the Blob
- * store to fill), both from the environment or `apps/api/.env`.
+ * Needs `DATABASE_URL` (the database to fix) and `BLOB_READ_WRITE_TOKEN` (the
+ * Blob store to fill), plus the other variables the API requires, from the
+ * environment or `apps/api/.env`.
  *
  * Run from `apps/api`:
  *   pnpm exec tsx scripts/migrate-event-covers.ts --dry-run     (lists, changes nothing)
@@ -15,7 +16,7 @@
 import "dotenv/config";
 import crypto from "node:crypto";
 import { put } from "@vercel/blob";
-import mongoose from "mongoose";
+import { closeDatabase, pool } from "../src/config/database";
 import {
   migrateEventCovers,
   type ParsedCover,
@@ -36,16 +37,14 @@ async function main() {
     process.exit(1);
   }
 
-  const mongoUri = process.env.MONGO_URI;
   const blobToken = process.env.BLOB_READ_WRITE_TOKEN;
-  if (!mongoUri) throw new Error("MONGO_URI is required");
   if (!dryRun && !blobToken)
     throw new Error("BLOB_READ_WRITE_TOKEN is required");
 
-  await mongoose.connect(mongoUri);
-  console.log(
-    `${dryRun ? "Dry run on" : "Migrating"} ${mongoose.connection.name}`,
+  const current = await pool.query<{ name: string }>(
+    "select current_database() as name",
   );
+  console.log(`${dryRun ? "Dry run on" : "Migrating"} ${current.rows[0].name}`);
 
   try {
     const result = await migrateEventCovers(
@@ -73,7 +72,7 @@ async function main() {
       console.log(`  skipped ${skipped.uid}: ${skipped.reason}`);
     }
   } finally {
-    await mongoose.disconnect();
+    await closeDatabase();
   }
 }
 

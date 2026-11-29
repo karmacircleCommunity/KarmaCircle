@@ -146,7 +146,7 @@ const OrganizationCard = ({ organization, featured }: OrganizationCardProps) => 
           regardless of how much slack the card actually has, while
           `mt-auto` still pins the rule to the bottom edge for alignment
           across a row of cards whenever there *is* slack to fill. */}
-        <p className="mt-2.5 mb-4 flex items-center gap-1.5 font-poppins text-caption tracking-wide text-ink/55">
+        <p className="mt-2.5 mb-4 flex items-center gap-1.5 font-poppins text-caption tracking-wide text-ink/65">
           <FiMapPin aria-hidden="true" className="size-3.5 shrink-0" />
           <span className="truncate">{organization.city}</span>
           <span
@@ -169,7 +169,7 @@ const OrganizationCard = ({ organization, featured }: OrganizationCardProps) => 
               {/* `truncate` keeps every label on one line — "Focus areas"
                 wrapping to two while its neighbours stay on one is what
                 threw the row's baseline off between columns. */}
-              <dt className="truncate font-poppins text-caption tracking-wide text-ink/50 uppercase">
+              <dt className="truncate font-poppins text-caption tracking-wide text-ink/65 uppercase">
                 {stat.label}
               </dt>
               <dd className="m-0 mt-0.5 truncate text-body font-semibold text-brand-secondary">

@@ -8,14 +8,12 @@
  * real HTTP requests to VITE_API_URL and needs something actually bound to
  * that port.
  *
- * Backed by mongodb-memory-server, same as Jest's own
- * ../helpers/jest.setup.ts, so a Playwright run never touches a real
- * MongoDB and needs nothing running locally beyond `pnpm install`. Unlike
- * Jest (a fresh in-memory Mongo per test *file*, wiped after each test via
- * `afterEach`), this process stays up for the whole Playwright run —
- * isolation between spec files instead comes from POSTing
- * /__test__/reset (see ../../src/app.ts), which apps/web's Playwright
- * config calls between spec files.
+ * Backed by its own PostgreSQL database (`karmacircle_e2e`, or
+ * `E2E_DATABASE_URL`), created and migrated on start, so a Playwright run never
+ * touches development data. It needs a local PostgreSQL server running. This
+ * process stays up for the whole Playwright run; the tables are emptied when it
+ * starts and again by POSTing /__test__/reset (see ../../src/app.ts), which
+ * apps/web's Playwright global setup calls.
  *
  * Started by `pnpm --filter karmacircle-api run test:e2e-server`, or
  * automatically by Playwright's own `webServer` config — see
@@ -23,14 +21,16 @@
  */
 import "./env.setup";
 import express from "express";
-import { MongoMemoryServer } from "mongodb-memory-server";
-import mongoose from "mongoose";
 import { createApp } from "../../src/app";
+import { closeDatabase } from "../../src/config/database";
+import { env } from "../../src/config/env";
+import { resetDatabase } from "../../src/db/reset";
+import { prepareTestDatabase } from "../helpers/test-database";
 import { createE2eTestRouter } from "./test-routes";
 
 async function main() {
-  const mongoServer = await MongoMemoryServer.create();
-  await mongoose.connect(mongoServer.getUri());
+  await prepareTestDatabase(env.DATABASE_URL);
+  await resetDatabase();
 
   // Test-only helpers (see ./test-routes.ts) sit in front of the real app
   // and are not part of `createApp()`.
@@ -41,15 +41,14 @@ async function main() {
 
   const server = app.listen(port, () => {
     // eslint-disable-next-line no-console -- a standalone script, not a request handler; nothing else logs startup here
-    console.log(`[e2e] API listening on ${port}, backed by an in-memory MongoDB`);
+    console.log(`[e2e] API listening on ${port}, backed by PostgreSQL`);
   });
 
   const shutdown = async (signal: string) => {
     // eslint-disable-next-line no-console -- see above
     console.log(`[e2e] ${signal} received, shutting down`);
     server.close();
-    await mongoose.disconnect();
-    await mongoServer.stop();
+    await closeDatabase();
     process.exit(0);
   };
 

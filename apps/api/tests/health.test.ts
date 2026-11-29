@@ -9,18 +9,31 @@ describe("GET /health (O-5)", () => {
     const res = await request(app).get("/health");
 
     expect(res.status).toBe(200);
-    expect(res.body).toEqual({ status: "ok", mongo: "connected" });
+    expect(res.body).toEqual({ status: "ok", postgres: "connected" });
   });
 
   it("answers 503 when the database is not connected", async () => {
     const state = jest
       .spyOn(database, "isDatabaseConnected")
-      .mockReturnValue(false);
+      .mockResolvedValue(false);
 
     const res = await request(app).get("/health");
     state.mockRestore();
 
     expect(res.status).toBe(503);
-    expect(res.body).toEqual({ status: "unavailable", mongo: "disconnected" });
+    expect(res.body).toEqual({
+      status: "unavailable",
+      postgres: "disconnected",
+    });
+  });
+
+  it("answers the liveness check without asking the database", async () => {
+    const state = jest.spyOn(database, "isDatabaseConnected");
+
+    const res = await request(app).get("/health/live");
+
+    expect(res.body).toEqual({ status: "ok" });
+    expect(state).not.toHaveBeenCalled();
+    state.mockRestore();
   });
 });

@@ -102,15 +102,18 @@ Set once through the CSS variable, not per-toast:
 
 This is the correct, rethemeable form. Copy this shape.
 
-### Liquid glass (September 2026) — now `EventMobileActionBar` only
+### Liquid glass (September 2026) - SUPERSEDED, no surface carries it
+
+November 2026: `EventMobileActionBar`, the last user of this recipe, is now solid (`border border-brand-secondary/10 bg-white` plus the warm elevation shadow), because text scrolling underneath showed through and competed with its price and button.
+The recipe and its history are kept below so it is not tried again unawares.
 
 ```
 bg-white/55 border border-white/50 backdrop-blur-2xl backdrop-saturate-150
 shadow-[0_20px_45px_-18px_color-mix(in_srgb,var(--color-brand-secondary)_50%,transparent),inset_0_1px_0_0_rgba(255,255,255,0.65)]
 ```
 
-`EventMobileActionBar` (the event page's floating mobile join capsule) is
-the one surface still carrying this. `backdrop-blur` alone flattens and
+`EventMobileActionBar` (the event page's floating mobile join capsule) was
+the last surface to carry this. `backdrop-blur` alone flattens and
 grays out whatever scrolls underneath it; the paired `backdrop-saturate-150`
 is what keeps that see-through content looking like glass rather than
 frosted paper — never ship one without the other. It's a small floating
@@ -178,6 +181,10 @@ style — don't read it as license to drop the shadow elsewhere too.
 
 Hairline dividers are `h-px w-full bg-...`, not `border`, inside the Navbar dropdown.
 
+## Liquid glass
+
+The `liquid-glass` utility (`src/styles/index.css`) carries its own inset highlights, rim and drop shadow. Do not add a `shadow-*`, `bg-*` or `border` utility beside it. Spec: [08-components-shared.md](./08-components-shared.md#filtermenu).
+
 ## Z-index ladder
 
 | Value | Occupant |
@@ -185,7 +192,7 @@ Hairline dividers are `h-px w-full bg-...`, not `border`, inside the Navbar drop
 | `z-999` | `ScrollProgress`, `BacktoTop` |
 | `z-99` | Navbar bar |
 | `z-50` | `Dropdown` panel (portaled to `document.body`, `position: fixed`) |
-| `z-30` | `Combobox` suggestion panel |
+| `z-30` | `Combobox` suggestion panel, `FilterDropdown` panel (`FilterMenu` is a modal `<dialog>` in the top layer and needs no value) |
 | `z-20` | `Modal` scrim, Navbar mobile sheet scrim |
 | `z-10` | Navbar logo, Navbar dropdown panel, `SplitPanelLayout` aside content, `EventMobileActionBar` (the event detail page's fixed mobile join bar — deliberately below the Navbar mobile sheet scrim's `z-20`, so an open hamburger menu covers it rather than floating above it) |
 | `z-3` | Navbar CTA, `Header` text, `Landing` hero copy |

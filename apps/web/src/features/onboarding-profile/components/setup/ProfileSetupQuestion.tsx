@@ -27,10 +27,10 @@ type ProfileSetupQuestionProps = {
 };
 
 const lineInput =
-  "w-full border-0 border-b-2 border-ink/15 bg-transparent px-0 py-3 font-outfit text-ink transition-colors placeholder:text-ink/25 focus:border-brand focus:outline-none";
+  "w-full border-0 border-b-2 border-ink/15 bg-transparent px-0 py-3 font-outfit text-ink transition-colors placeholder:text-ink/65 focus:border-brand focus:outline-none";
 
 const textArea =
-  "w-full resize-none overflow-y-auto rounded-xl border border-brand-secondary/15 bg-surface px-4 py-3.5 pr-16 font-outfit text-body-lg leading-relaxed text-ink transition-colors placeholder:text-ink/25 focus:border-brand focus:ring-2 focus:ring-brand/15 focus:outline-none";
+  "w-full resize-none overflow-y-auto rounded-xl border border-brand-secondary/15 bg-surface px-4 py-3.5 pr-16 font-outfit text-body-lg leading-relaxed text-ink transition-colors placeholder:text-ink/65 focus:border-brand focus:ring-2 focus:ring-brand/15 focus:outline-none";
 
 const AREA_MIN_PX = 88;
 const AREA_MAX_PX = 240;
@@ -100,6 +100,7 @@ const ProfileSetupQuestion = ({
           data-gramm="false"
           data-gramm_editor="false"
           data-enable-grammarly="false"
+          aria-label={question.headline}
           value={form.description}
           maxLength={DESCRIPTION_MAX}
           onChange={(event) => {
@@ -115,7 +116,7 @@ const ProfileSetupQuestion = ({
           aria-hidden="true"
           data-cy="profile-description-count"
           className={`pointer-events-none absolute right-3.5 bottom-3 font-outfit text-caption tabular-nums ${
-            nearLimit ? "text-warning" : "text-ink/45"
+            nearLimit ? "text-warning" : "text-ink/65"
           }`}
         >
           {count}/{DESCRIPTION_MAX}

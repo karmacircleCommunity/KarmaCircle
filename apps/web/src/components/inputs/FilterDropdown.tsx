@@ -18,6 +18,10 @@ interface FilterDropdownProps<T extends string> {
   dataCy?: string;
 }
 
+/** The panel's `w-56`, and the least room to leave at either screen edge. */
+const PANEL_WIDTH_PX = 224;
+const PANEL_EDGE_PX = 16;
+
 /**
  * A single-select taxonomy picker that opens a small listbox panel instead
  * of drawing every option on screen at once — see
@@ -36,6 +40,25 @@ const FilterDropdown = <T extends string>({
   const wrapper = useRef<HTMLDivElement | null>(null);
 
   const [open, setOpen] = useState(false);
+  // The panel's left edge, relative to the trigger.
+  const [panelLeft, setPanelLeft] = useState(0);
+
+  const toggle = () => {
+    // Measured as the panel opens. It lines up with the trigger's right edge,
+    // or with its left edge when that would cross the screen's edge, then
+    // slides as far as it must to stay on screen: a wrapped toolbar can put the
+    // trigger anywhere across a phone.
+    if (!open && wrapper.current) {
+      const { left, right } = wrapper.current.getBoundingClientRect();
+      const furthest =
+        document.documentElement.clientWidth - PANEL_EDGE_PX - PANEL_WIDTH_PX;
+      const endAligned = right - PANEL_WIDTH_PX;
+      const preferred = endAligned >= PANEL_EDGE_PX ? endAligned : left;
+      const onScreen = Math.max(PANEL_EDGE_PX, Math.min(preferred, furthest));
+      setPanelLeft(onScreen - left);
+    }
+    setOpen((value) => !value);
+  };
 
   // Same reasoning as `Combobox`: close on an outside press rather than on
   // blur, so a panel doesn't vanish just because focus briefly left the
@@ -64,7 +87,7 @@ const FilterDropdown = <T extends string>({
         aria-expanded={open}
         aria-controls={listId}
         aria-label={`${label}: ${active}`}
-        onClick={() => setOpen((value) => !value)}
+        onClick={toggle}
         onKeyDown={(event) => {
           if (event.key === "Escape" && open) {
             event.stopPropagation();
@@ -75,10 +98,11 @@ const FilterDropdown = <T extends string>({
         className={`flex items-center gap-1.5 rounded-full border px-3.5 py-2 font-outfit text-sm whitespace-nowrap transition-colors duration-200 ${
           open
             ? "border-brand/45 bg-white text-brand-secondary"
-            : "border-brand-secondary/15 bg-transparent text-ink/55 hover:border-brand/35 hover:text-brand-secondary"
+            : "border-brand-secondary/15 bg-transparent text-ink/65 hover:border-brand/35 hover:text-brand-secondary"
         }`}
       >
-        <FiFilter aria-hidden="true" className="size-3" />
+        {/* Dropped on a phone, where its width costs a toolbar line. */}
+        <FiFilter aria-hidden="true" className="hidden size-3 sm:block" />
         {active}
         <FiChevronDown
           aria-hidden="true"
@@ -92,12 +116,8 @@ const FilterDropdown = <T extends string>({
           role="listbox"
           aria-label={label}
           data-cy={dataCy ? `${dataCy}-options` : undefined}
-          // `right-0`, not `left-0`: this trigger sits mid-row, between the
-          // search field and the primary action, so a left-anchored panel
-          // risks overlapping or outgrowing the action button beside it on
-          // narrow widths — anchoring to the trigger's own right edge keeps
-          // it clear regardless of where in the row the trigger lands.
-          className="absolute top-full right-0 z-30 mt-2 max-h-72 w-56 list-none overflow-y-auto overscroll-contain rounded-xl border border-brand-secondary/15 bg-white p-1 shadow-[0_16px_36px_-20px_rgba(56,44,36,0.45)] motion-safe:animate-pop-in"
+          className="absolute top-full z-30 mt-2 max-h-72 w-56 list-none overflow-y-auto overscroll-contain rounded-xl border border-brand-secondary/15 bg-white p-1 shadow-[0_16px_36px_-20px_rgba(56,44,36,0.45)] motion-safe:animate-pop-in"
+          style={{ left: panelLeft }}
         >
           {options.map((option) => {
             const selected = option === active;
@@ -111,7 +131,7 @@ const FilterDropdown = <T extends string>({
                   data-cy={dataCy ? `${dataCy}-option-${option}` : undefined}
                   className={`flex w-full cursor-pointer items-center justify-between gap-3 rounded-lg border-none px-3 py-2.5 text-left font-outfit text-body transition-colors ${
                     selected
-                      ? "bg-brand/8 font-medium text-brand"
+                      ? "bg-brand/8 font-medium text-brand-hover"
                       : "bg-transparent text-ink/80 hover:bg-surface-muted"
                   }`}
                 >

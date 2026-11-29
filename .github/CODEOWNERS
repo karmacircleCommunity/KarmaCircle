@@ -1,0 +1,4 @@
+# Changes to automation and to how the apps are deployed need the owner's review.
+/.github/ @tamalCodes
+/apps/api/vercel.json @tamalCodes
+/apps/web/vercel.json @tamalCodes

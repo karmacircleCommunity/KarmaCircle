@@ -1,14 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import { FiArrowLeft } from "react-icons/fi";
-import { useSelector } from "react-redux";
-import { Link, useParams } from "react-router-dom";
+import { useDispatch, useSelector } from "react-redux";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import useSWR, { useSWRConfig } from "swr";
 import { Footer, Navbar } from "@components";
 import Button from "@components/buttons/Button";
 import ComponentHelmet from "@components/ComponentHelmet";
 import { useSectionReveal } from "@hooks";
 import { eventEndpoints } from "@services/ApiEndpoints";
-import { selectUser } from "@app/store/slices/userSlice";
+import { resetUserData, selectUser } from "@app/store/slices/userSlice";
 import fetcher from "@utils/Fetcher";
 import { JoinEvent, LeaveEvent } from "@services/KarmaCircleApi";
 import {
@@ -16,9 +16,12 @@ import {
   showSuccessToast,
   showWarningToast,
 } from "@utils/Toasts";
+import { STATUSCODE } from "@statics/Constants";
 import RichText from "@features/events/components/RichText";
 import ConfirmDialog from "@features/events/components/ConfirmDialog";
+import JoinNoteDialog from "@features/events/components/JoinNoteDialog";
 import EventAgenda from "@features/events/components/detail/EventAgenda";
+import DetailedEventSkeleton from "@features/events/components/detail/DetailedEventSkeleton";
 import EventCalendarLinks from "@features/events/components/detail/EventCalendarLinks";
 import EventFacts from "@features/events/components/detail/EventFacts";
 import EventFundraiserPanel from "@features/events/components/detail/EventFundraiserPanel";
@@ -28,14 +31,26 @@ import EventLocationPanel from "@features/events/components/detail/EventLocation
 import EventMobileActionBar from "@features/events/components/detail/EventMobileActionBar";
 import EventOrganizerPanel from "@features/events/components/detail/EventOrganizerPanel";
 import EventSection from "@features/events/components/detail/EventSection";
-import { joinView } from "@features/events/utils/joinView";
+import { isMissingEvent } from "@features/events/utils/editEvent";
+import {
+  hasJoiningContent,
+  hasOnlineAccess,
+  hasVenueContent,
+} from "@features/events/utils/eventMode";
+import { eventPhase } from "@features/events/utils/formatEventFacts";
+import { joinLinkNote } from "@features/events/utils/joinLinkNote";
+import { joinedMessage } from "@features/events/utils/joinedMessage";
+import { hostingPath } from "@features/events/utils/myEvents";
+import { joinView, signInPrompt } from "@features/events/utils/joinView";
 import { toDisplayEventDetail } from "@features/events/utils/toDisplayEventDetail";
 import type {
   ApiEvent,
   ApiRegistration,
   DetailedEventRecord,
+  JoinAsk,
   JoinView,
 } from "@features/events/types";
+import { useMyOrganization } from "@features/organizations/hooks/useMyOrganization";
 
 /**
  * The event detail page, routed at `/events/:eventId` - the page an
@@ -108,23 +123,78 @@ const LEAVE_COPY: Partial<
 
 const DetailedEvent = () => {
   const { eventId } = useParams();
-  const { data, error, isLoading } = useSWR<ApiEvent>(
+  const { data, error, isValidating, mutate } = useSWR<ApiEvent>(
     eventId ? eventEndpoints.byUid(eventId) : null,
     fetcher,
   );
 
-  if (isLoading) return <DetailedEventLoading />;
-  if (error || !data) return <EventNotFound eventId={eventId} />;
+  if (!eventId || isMissingEvent(error))
+    return <EventNotFound eventId={eventId} />;
+  // Checked before `error`: a failed refresh must not take away an event that
+  // is already on screen.
+  if (data) {
+    return (
+      <DetailedEventView
+        {...toDisplayEventDetail(data)}
+        hostUsername={data.hostUsername}
+        refreshing={isValidating}
+      />
+    );
+  }
+  if (error)
+    return (
+      <EventLoadError retrying={isValidating} onRetry={() => void mutate()} />
+    );
 
-  return <DetailedEventView {...toDisplayEventDetail(data)} />;
+  return <DetailedEventLoading />;
 };
+
+const EventLoadError = ({
+  retrying,
+  onRetry,
+}: {
+  retrying: boolean;
+  onRetry: () => void;
+}) => (
+  <>
+    <Navbar />
+    <div className="mx-auto max-w-6xl px-9 py-24 sm:px-10 lg:px-12">
+      <div
+        role="alert"
+        className="rounded-2xl border border-error/25 bg-error/5 px-8 py-12"
+      >
+        <h1 className="m-0 font-outfit text-xl font-semibold tracking-tight text-brand-secondary">
+          Could not load this event
+        </h1>
+        <p className="mt-2 font-poppins text-body leading-6 text-ink/70">
+          Check your connection and try again.
+        </p>
+        <div className="mt-6 flex flex-wrap items-center gap-x-6 gap-y-3">
+          <button
+            type="button"
+            disabled={retrying}
+            onClick={onRetry}
+            className="min-h-11 cursor-pointer rounded-full border border-brand/35 bg-transparent px-6 py-2.5 font-poppins text-body font-medium text-brand transition-colors duration-200 hover:bg-brand/8 hover:text-brand-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:cursor-wait disabled:opacity-60 motion-safe:active:scale-97"
+          >
+            {retrying ? "Trying again" : "Try again"}
+          </button>
+          <Link
+            to="/events"
+            className="inline-flex min-h-11 items-center gap-2 font-poppins text-body font-medium text-brand-secondary no-underline hover:text-brand focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+          >
+            <FiArrowLeft aria-hidden="true" /> Back to events
+          </Link>
+        </div>
+      </div>
+    </div>
+    <Footer />
+  </>
+);
 
 const DetailedEventLoading = () => (
   <>
     <Navbar />
-    <div className="mx-auto max-w-6xl px-9 py-24 sm:px-10 lg:px-12">
-      <p className="font-poppins text-body text-ink/55">Loading event…</p>
-    </div>
+    <DetailedEventSkeleton />
     <Footer />
   </>
 );
@@ -133,7 +203,7 @@ const EventNotFound = ({ eventId }: { eventId?: string }) => (
   <>
     <Navbar />
     <div className="mx-auto flex max-w-2xl flex-col items-start px-9 py-24 sm:px-10 lg:px-12">
-      <span className="rounded-full border border-brand/20 bg-brand/5 px-3.5 py-1.5 font-outfit text-caption font-medium tracking-[0.16em] text-brand uppercase">
+      <span className="rounded-full border border-brand/20 bg-brand/5 px-3.5 py-1.5 font-outfit text-caption font-medium tracking-[0.16em] text-brand-hover uppercase">
         Not found
       </span>
       <h1 className="mt-6 font-outfit text-[2rem] leading-tight font-semibold tracking-tight text-brand-secondary sm:text-4xl">
@@ -154,9 +224,22 @@ const EventNotFound = ({ eventId }: { eventId?: string }) => (
   </>
 );
 
-const DetailedEventView = ({ event, detail }: DetailedEventRecord) => {
+const DetailedEventView = ({
+  event,
+  detail,
+  hostUsername,
+  refreshing,
+}: DetailedEventRecord & { hostUsername: string; refreshing: boolean }) => {
   const user = useSelector(selectUser);
+  const dispatch = useDispatch();
+  const navigate = useNavigate();
+  const { organization } = useMyOrganization();
   const [joining, setJoining] = useState(false);
+  /** Set while the optional-note dialog is open. */
+  const [asking, setAsking] = useState<JoinAsk>();
+  // Whether that dialog is still open when a request it started comes back.
+  const noteDialogOpen = useRef(false);
+  const [joinError, setJoinError] = useState<string>();
   const [confirmingLeave, setConfirmingLeave] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const { mutate: mutateGlobal } = useSWRConfig();
@@ -173,6 +256,43 @@ const DetailedEventView = ({ event, detail }: DetailedEventRecord) => {
   const join = joinView(event, registration);
   const checkingRegistration = user.isLoggedIn && registrationLoading;
   const registrationCheckFailed = user.isLoggedIn && Boolean(registrationError);
+
+  const phase = eventPhase(event.startsAt, event.endsAt);
+  const prompt = signInPrompt({
+    signedIn: Boolean(user.isLoggedIn),
+    cancelled: event.cancelled,
+    phase,
+    kind: join.kind,
+  });
+
+  // A draft can only be opened by its own organization.
+  const isHost =
+    event.draft ||
+    Boolean(
+      organization &&
+      (organization.handle === event.organizerUserName ||
+        organization.handle === hostUsername),
+    );
+  const linkNote = hasOnlineAccess(event.mode)
+    ? joinLinkNote({
+        hasLink: Boolean(event.platformLink),
+        isHost,
+        going: join.kind === "going",
+        phase,
+        cancelled: event.cancelled,
+        refreshing,
+      })
+    : undefined;
+  // A draft may have no venue or meeting details yet; the section, and each
+  // half of its title, only appears for what there is to show.
+  const showVenue = hasVenueContent(event, detail.gettingThere);
+  const showJoining = hasJoiningContent(
+    event,
+    detail.linkDelivery,
+    detail.joinRequirements,
+    linkNote,
+  );
+
   const pageRef = useRef<HTMLDivElement>(null);
 
   useSectionReveal(pageRef);
@@ -193,18 +313,46 @@ const DetailedEventView = ({ event, detail }: DetailedEventRecord) => {
   const footerSentinelRef = useRef<HTMLDivElement>(null);
   const [nearFooter, setNearFooter] = useState(false);
 
-  const joinEvent = async () => {
+  /** To sign-in, and back to this event afterwards. */
+  const signIn = () =>
+    navigate("/auth/signin", { state: { returnTo: `/events/${event.id}` } });
+
+  const showNoteDialog = (ask: JoinAsk | undefined) => {
+    noteDialogOpen.current = ask !== undefined;
+    setAsking(ask);
+  };
+
+  // Fetched again after anything that changes who this viewer is to the event:
+  // going and spots left, and whether the meeting link is sent at all.
+  const refreshEvent = () => void mutateGlobal(eventEndpoints.byUid(event.id));
+
+  const joinEvent = () => {
+    if (!user.isLoggedIn) {
+      if (join.kind === "join") signIn();
+      return;
+    }
     if (joining) return;
     if (registrationCheckFailed) {
       void mutateRegistration();
       return;
     }
     if (join.kind !== "join") return;
+    if (join.asks) {
+      setJoinError(undefined);
+      showNoteDialog(join.asks);
+      return;
+    }
+    void submitJoin();
+  };
+
+  const submitJoin = async (note?: string) => {
     setJoining(true);
-    const response = await JoinEvent(event.id);
+    setJoinError(undefined);
+    const response = await JoinEvent(event.id, note);
     setJoining(false);
 
     if (response.ok) {
+      showNoteDialog(undefined);
       // What the person now is: going, or waiting on the organizer (PG-14).
       const status: ApiRegistration["status"] =
         response.data?.status ?? "going";
@@ -212,24 +360,31 @@ const DetailedEventView = ({ event, detail }: DetailedEventRecord) => {
         { joined: status === "going", status, invited: false },
         false,
       );
-      // Going / spots left come from the event record.
-      void mutateGlobal(eventEndpoints.byUid(event.id));
+      refreshEvent();
       if (status !== "going") {
         showSuccessToast(
           response.data?.message ?? "Your request was sent to the organizer.",
         );
-      } else if (response.data?.emailSent) {
-        showSuccessToast("You joined this event. Confirmation email sent.");
       } else {
-        showWarningToast(
-          "You joined this event, but confirmation email could not be sent.",
-        );
+        const { tone, text } = joinedMessage(response.data);
+        if (tone === "warning") showWarningToast(text);
+        else showSuccessToast(text);
       }
       return;
     }
-    showErrorToast(response.message || "Could not join this event.");
+    // The saved session is no longer accepted: this is a signed-out visitor.
+    if (response.status === STATUSCODE.UNAUTHORIZED) {
+      dispatch(resetUserData());
+      signIn();
+      return;
+    }
+    const message = response.message || "Could not join this event.";
+    // An open note dialog reports its own failure, keeping what was typed. A
+    // browser can close it regardless (a second Escape), so then it is a toast.
+    if (noteDialogOpen.current) setJoinError(message);
+    else showErrorToast(message);
     // A refused join (the event just filled up) means the counts shown are stale.
-    void mutateGlobal(eventEndpoints.byUid(event.id));
+    refreshEvent();
   };
 
   const leaveEvent = async () => {
@@ -246,12 +401,19 @@ const DetailedEventView = ({ event, detail }: DetailedEventRecord) => {
         { joined: false, status: "none", invited: false },
         { revalidate: true },
       );
-      void mutateGlobal(eventEndpoints.byUid(event.id));
+      // The meeting link goes with the place, without waiting for the refetch
+      // (which sends it again to a viewer who is still entitled to it).
+      void mutateGlobal<ApiEvent>(
+        eventEndpoints.byUid(event.id),
+        (current) => current && { ...current, platformLink: undefined },
+        { revalidate: true },
+      );
       showSuccessToast(LEAVE_COPY[join.kind]?.toast ?? "You left this event");
       return;
     }
     showErrorToast(result.message || "Could not leave this event.");
     void mutateRegistration();
+    refreshEvent();
   };
 
   useEffect(() => {
@@ -315,14 +477,14 @@ const DetailedEventView = ({ event, detail }: DetailedEventRecord) => {
       {event.draft && (
         <p
           role="status"
-          className="m-0 border-b border-brand/20 bg-brand/8 px-9 py-3 text-center font-poppins text-body text-brand-secondary sm:px-10"
+          className="m-0 border-b border-brand/20 bg-brand/8 px-9 py-3 font-poppins text-body text-brand-secondary sm:px-10 sm:text-center"
         >
           This is a draft. Only you can see this page.{" "}
           <Link
-            to="/organization/events"
+            to={hostingPath("Drafts")}
             className="font-medium text-brand underline underline-offset-4"
           >
-            Back to your events
+            Back to my events
           </Link>
         </p>
       )}
@@ -371,18 +533,24 @@ const DetailedEventView = ({ event, detail }: DetailedEventRecord) => {
                 </EventSection>
               )}
 
-              <EventSection
-                title={
-                  event.mode === "Online"
-                    ? "How to join"
-                    : event.mode === "Hybrid"
+              {(showVenue || showJoining) && (
+                <EventSection
+                  title={
+                    showVenue && showJoining
                       ? "Where it is and how to join"
-                      : "Where it is"
-                }
-                id="location"
-              >
-                <EventLocationPanel event={event} detail={detail} />
-              </EventSection>
+                      : showJoining
+                        ? "How to join"
+                        : "Where it is"
+                  }
+                  id="location"
+                >
+                  <EventLocationPanel
+                    event={event}
+                    detail={detail}
+                    linkNote={linkNote}
+                  />
+                </EventSection>
+              )}
 
               {detail.bringAlong.length > 0 && (
                 <EventSection title="What to bring" id="bring">
@@ -418,6 +586,8 @@ const DetailedEventView = ({ event, detail }: DetailedEventRecord) => {
                   registrationCheckFailed={registrationCheckFailed}
                   onToggleJoin={joinEvent}
                   onRequestLeave={() => setConfirmingLeave(true)}
+                  signInPrompt={prompt}
+                  onSignIn={signIn}
                 />
               </div>
 
@@ -447,8 +617,23 @@ const DetailedEventView = ({ event, detail }: DetailedEventRecord) => {
         checkingRegistration={checkingRegistration}
         registrationCheckFailed={registrationCheckFailed}
         onToggleJoin={joinEvent}
+        signInPrompt={prompt}
+        onSignIn={signIn}
         hidden={joinPanelVisible || nearFooter}
       />
+
+      {asking && (
+        <JoinNoteDialog
+          asks={asking}
+          eventTitle={event.title}
+          busy={joining}
+          error={joinError}
+          onSend={(note) => void submitJoin(note)}
+          // Cancel is disabled and Escape held back while sending, so this
+          // also covers a browser that closes the dialog regardless.
+          onClose={() => showNoteDialog(undefined)}
+        />
+      )}
 
       {confirmingLeave && (
         <ConfirmDialog

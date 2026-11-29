@@ -1,12 +1,20 @@
-import mongoose, { Document, Schema } from "mongoose";
+import { sql } from "drizzle-orm";
+import {
+  bigint,
+  boolean,
+  check,
+  index,
+  pgTable,
+  text,
+  timestamp,
+  uuid,
+} from "drizzle-orm/pg-core";
+import { organizations } from "../organizations/organization.model";
 
 /**
  * A record of one Razorpay order created for an organization's
- * "Support"/sponsorship flow — what resolves the long-standing known
- * issue that this API minted Razorpay orders without ever persisting them
- * (see docs/specs/known-issues.md). Nothing about a generic donation
- * exists here yet; this is scoped to the one payment flow this app
- * actually has today, an organization's own sponsorship button.
+ * "Support"/sponsorship flow. Nothing about a generic donation exists here yet;
+ * this is scoped to the one payment flow this app has today.
  */
 export const ORDER_STATUS = {
   Created: "created",
@@ -16,39 +24,47 @@ export const ORDER_STATUS = {
 
 export type OrderStatus = (typeof ORDER_STATUS)[keyof typeof ORDER_STATUS];
 
-export interface IOrder extends Document {
-  organizationHandle: string;
-  /** Paise, matching the amount Razorpay itself was given. */
-  amountPaise: number;
-  currency: string;
-  razorpayOrderId: string;
-  razorpayPaymentId?: string;
-  status: OrderStatus;
-  supporterName?: string;
-  supporterEmail?: string;
-  isDemo: boolean;
-  createdAt: Date;
-  updatedAt: Date;
-}
-
-const orderSchema = new Schema<IOrder>(
+export const paymentOrders = pgTable(
+  "payment_orders",
   {
-    organizationHandle: { type: String, required: true, index: true },
-    amountPaise: { type: Number, required: true, min: 100 },
-    currency: { type: String, required: true, default: "INR" },
-    razorpayOrderId: { type: String, required: true, unique: true },
-    razorpayPaymentId: { type: String },
-    status: {
-      type: String,
-      enum: Object.values(ORDER_STATUS),
-      default: ORDER_STATUS.Created,
-      index: true,
-    },
-    supporterName: { type: String, trim: true },
-    supporterEmail: { type: String, trim: true },
-    isDemo: { type: Boolean, default: false },
+    id: uuid("id").primaryKey().defaultRandom(),
+    // `restrict`: money records are never removed as a side effect of removing
+    // something else.
+    organizationHandle: text("organization_handle")
+      .notNull()
+      .references(() => organizations.handle, {
+        onDelete: "restrict",
+        onUpdate: "cascade",
+      }),
+    /** Paise, matching the amount Razorpay itself was given. */
+    amountPaise: bigint("amount_paise", { mode: "number" }).notNull(),
+    currency: text("currency").notNull().default("INR"),
+    razorpayOrderId: text("razorpay_order_id").notNull().unique(),
+    razorpayPaymentId: text("razorpay_payment_id"),
+    status: text("status", { enum: ["created", "paid", "failed"] })
+      .notNull()
+      .default(ORDER_STATUS.Created),
+    supporterName: text("supporter_name"),
+    supporterEmail: text("supporter_email"),
+    isDemo: boolean("is_demo").notNull().default(false),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$onUpdate(() => new Date()),
   },
-  { timestamps: true },
+  (table) => [
+    index("payment_orders_organization_idx").on(
+      table.organizationHandle,
+      table.status,
+      table.createdAt.desc(),
+    ),
+    check("payment_orders_amount_check", sql`${table.amountPaise} >= 100`),
+    check(
+      "payment_orders_status_check",
+      sql`${table.status} in ('created', 'paid', 'failed')`,
+    ),
+  ],
 );
-
-export const Order = mongoose.model<IOrder>("Order", orderSchema);

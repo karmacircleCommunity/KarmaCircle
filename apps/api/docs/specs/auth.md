@@ -1,7 +1,7 @@
 # Auth Module
 
 [src/modules/auth/](../../src/modules/auth/) — email/password signup and signin, password change, forgot/reset password, Google OAuth, logout, and the `Token` JWT cookie that every other protected route relies on.
-This module owns no Mongoose model of its own — it reads/writes through `users`' `User` model (see [users.md](./users.md#the-user-model-is-shared-by-five-modules)).
+This module owns no table of its own; it reads and writes accounts through `users`' `user.service.ts` (see [users.md](./users.md#the-users-table-is-shared-across-modules)).
 
 ## Two parallel login mechanisms, one resulting cookie shape
 
@@ -21,11 +21,11 @@ All of that is gone: `Token` is `httpOnly` on both paths, and the three readable
 
 `authLimiter` → `validate(signupSchema)` → `authController.signup`.
 
-`signupSchema` (`z.object({ email, password }).passthrough()`) only *requires* `email` (valid format) and `password` (non-empty — **no length/strength check server-side**, unlike the frontend's client-side 8-char/mixed-case/digit regex; nothing stops a 1-character password from reaching this endpoint directly, e.g. via curl or a future non-web client). `.passthrough()` means extra body fields survive *validation*, but `authService.signup` no longer spreads them into the `User` document: only the `SIGNUP_PROFILE_FIELDS` allowlist (`name`, `phone`, `description`, `address`, `profilePicture`, `bannerPicture`) plus `userType` (which only selects the discriminator) are copied. Before September 2026 the whole body was spread, so a caller could set `tokenVersion`, `resetPasswordToken`/`Expires`, `cart`, and `config.hasCompletedProfile` on their own account. Add a new signup-settable field by adding it to that allowlist, never by spreading. See [docs/specs/security.md](../../../../docs/specs/security.md).
+`signupSchema` (`z.object({ email, password }).passthrough()`) only *requires* `email` (valid format) and `password` (non-empty - **no length/strength check server-side**, unlike the frontend's client-side 8-char/mixed-case/digit regex; nothing stops a 1-character password from reaching this endpoint directly, e.g. via curl or a future non-web client). `.passthrough()` means extra body fields survive *validation*, but `authService.signup` does not spread them into the account row: only the `SIGNUP_PROFILE_FIELDS` allowlist (`name`, `phone`, `description`, `address`, `profilePicture`, `bannerPicture`) plus `userType` (reduced to `individual` or `organization`) are copied. Those profile fields must be text (`address` an object of text); a number or boolean is saved as text, `null` is ignored, and anything else is a `400`. Before September 2026 the whole body was spread, so a caller could set `tokenVersion`, `resetPasswordToken`/`Expires`, `cart`, and `config.hasCompletedProfile` on their own account. Add a new signup-settable field by adding it to that allowlist, never by spreading. See [docs/specs/security.md](../../../../docs/specs/security.md).
 
-`authService.signup`: reject with `409 USER_ALREADY_EXISTS` if `email` is already taken (`userService.findByEmail`) → `bcrypt.hash(password, 10)` → `userService.generateUniqueUsername(email)` (see [users.md](./users.md)) → save → respond `201` with `{ message: SIGNUP_SUCCESS, user: <sanitized> }` and a `Token` cookie (`httpOnly`, 30-day expiry, `SameSite=Lax`, `Secure` off localhost, scoped to `env.ORIGIN_DOMAIN` when that is set).
+`authService.signup`: reject with `409 USER_ALREADY_EXISTS` if `email` is already taken (`userService.findByEmail`) → `bcrypt.hash(password, 10)` → `userService.generateUniqueUsername(email)` (see [users.md](./users.md)) → insert the account (and, for an organization, its draft record, in one transaction) → respond `201` with `{ message: SIGNUP_SUCCESS, user: <sanitized> }` and a `Token` cookie (`httpOnly`, 30-day expiry, `SameSite=Lax`, `Secure` off localhost, scoped to `env.ORIGIN_DOMAIN` when that is set).
 
-**Organization sign-ups also get one email** (November 2026): `authController.signup` calls `sendOrganizationSetupReminder` ([config/mailer.ts](../../src/config/mailer.ts)) when `userType` is `organization`, telling them they can host events now and that their public page stays a draft until they add their details, with a link to `/organization/setup`. Production only (elsewhere the mailer returns `false` and sends nothing), best effort (a failed email is logged and never undoes the sign-up), and one-off: there is no scheduler, so nothing is resent. Individuals get no such email, and neither does an organization created through Google sign-in, which does not go through this handler's organization path. Covered in `tests/auth.test.ts` and `tests/mailer.test.ts`.
+**Organization sign-ups also get one email**: the signup transaction queues `renderOrganizationSetupReminder` ([config/mailer.ts](../../src/config/mailer.ts)) with the account, telling them they can host events now and that their public page stays a draft until they add their details, with a link to `/organization/setup`. The worker sends it, in production only ([jobs.md](./jobs.md)); there is no schedule, so it goes once. Individuals get no such email, and neither does an organization created through Google sign-in, which does not go through signup.
 
 ## `POST /auth/signin`
 
@@ -43,6 +43,7 @@ All of that is gone: `Token` is `httpOnly` on both paths, and the three readable
 
 The proper, self-service way for a locked-out user to regain access — unlike `POST /auth/update` above (which needs the *current* password), this pair only needs proof of owning the account's inbox. Both are `authLimiter`-gated like every other route in this module, and unauthenticated (you can't require a token to recover from not having one).
 
+This is the one email the API still sends itself, inside the request.
 Real delivery requires `RESEND_API_KEY` and happens only when `NODE_ENV=production` (see [config/mailer.ts](../../src/config/mailer.ts) and `.env.example`).
 Development and test never call Resend, even if a key is present: password-reset links are captured in an in-memory outbox instead.
 Development can read a captured link through loopback-only `GET /__dev__/last-reset-url?email=...`; the test suite uses `GET /__test__/last-reset-url?email=...`.
@@ -51,16 +52,16 @@ Development can read a captured link through loopback-only `GET /__dev__/last-re
 
 For a real account, `requestPasswordReset`:
 1. Generates a raw 32-byte random token (`crypto.randomBytes(32).toString("hex")`).
-2. Stores only its **SHA-256 hash** on the `User` document as `resetPasswordToken`, plus `resetPasswordExpires` (now + 1 hour) — same reasoning as storing a bcrypt password hash rather than the password itself: a DB read/leak alone shouldn't be enough to take over an account.
+2. Stores only its **SHA-256 hash** on the account row as `resetPasswordToken`, plus `resetPasswordExpires` (now + 1 hour) - same reasoning as storing a bcrypt password hash rather than the password itself: a DB read/leak alone shouldn't be enough to take over an account.
 3. Passes the **raw** token (never the hash) as a link — `${ORIGIN_URL}/auth/reset-password/<rawToken>` — to `sendPasswordResetEmail` ([config/mailer.ts](../../src/config/mailer.ts)).
    Production sends it through Resend; development and test capture it locally.
    `ORIGIN_URL` is the same env var CORS already uses for the frontend's origin, reused here rather than adding a second "what's the frontend's URL" config value.
 
-**`POST /auth/reset-password`** — `authLimiter` → `validate(resetPasswordSchema)` → `authController.resetPassword`. Body: `{ token, newPassword }` (`newPassword` 5+ chars, same rule as `POST /auth/update`). `authService.resetPassword` re-hashes the incoming `token` and looks up a user by `resetPasswordToken` equal to that hash **and** `resetPasswordExpires` still in the future — `400 INVALID_RESET_TOKEN` if no such user (covers wrong token, expired token, and an already-used token identically, since a used token's fields are cleared, not just expired). On success: hashes `newPassword`, clears `resetPasswordToken`/`resetPasswordExpires` (so the same link can't be replayed — single-use), bumps `tokenVersion` (same as `POST /auth/update` — a password reset should invalidate every existing session, including whichever one happened to make this exact call), and responds `200 { message: PASSWORD_RESET_SUCCESS, email }` — `email` is the account's own address, resolved server-side off the token (the frontend never had it; the token is opaque to the caller), and lets `ResetPassword.tsx` hand it to `/auth/signin` so that page can open straight to the password field (October 2026 — see [authentication.md](../../../../docs/specs/authentication.md#forgot-password--reset-password)).
+**`POST /auth/reset-password`** - `authLimiter` → `validate(resetPasswordSchema)` → `authController.resetPassword`. Body: `{ token, newPassword }` (`newPassword` 5+ chars, same rule as `POST /auth/update`). `authService.resetPassword` re-hashes the incoming `token` and looks up a user by `resetPasswordToken` equal to that hash **and** `resetPasswordExpires` still in the future - `400 INVALID_RESET_TOKEN` if no such user (covers wrong token, expired token, and an already-used token identically, since a used token's fields are cleared, not just expired). On success: hashes `newPassword`, and in one statement conditional on the token still being live, clears `resetPasswordToken`/`resetPasswordExpires` (so the same link can't be replayed - single-use), bumps `tokenVersion` (same as `POST /auth/update` - a password reset should invalidate every existing session, including whichever one happened to make this exact call), and responds `200 { message: PASSWORD_RESET_SUCCESS, email }` - `email` is the account's own address, resolved server-side off the token (the frontend never had it; the token is opaque to the caller), and lets `ResetPassword.tsx` hand it to `/auth/signin` so that page can open straight to the password field (October 2026 - see [authentication.md](../../../../docs/specs/authentication.md#forgot-password--reset-password)).
 
 **`POST /auth/update` also now clears a pending reset token on success** — closes a gap where a forgot-password link issued but not yet used could otherwise still work for up to its full 1-hour window even after the account's password had already legitimately changed through the other path.
 
-The `resetPasswordToken`/`resetPasswordExpires` fields live on `IUser` ([users.md](./users.md#the-user-model-is-shared-by-five-modules)), excluded from both `PUBLIC_FIELDS` and `sanitize()` the same way `password`/`tokenVersion` are — never returned to a client.
+The `resetPasswordToken`/`resetPasswordExpires` fields live on `IUser` ([users.md](./users.md#the-users-table-is-shared-across-modules)), dropped by `sanitize()` and `toPublicUser()` the same way `password`/`tokenVersion` are - never returned to a client.
 
 ## Google OAuth flow
 
@@ -77,8 +78,8 @@ Google redirects to  GET /auth/google/callback?code=...&state=<userType>
               │      - extracts email from the Google profile (no email ⇒ done(Error))
               │      - re-reads `req.query.state` as `userType` (the same value googleInitiate embedded)
               │      - authService.findOrCreateGoogleUser({ email, name, userType }):
-              │          existing User with this email? return it as-is (userType from THIS login is discarded if the account already existed)
-              │          else: create one via getUserModel(userType) (see users.md), with a random unusable
+              │          existing account with this email? return it as-is (userType from THIS login is discarded if the account already existed)
+              │          else: create one with toUserType(userType) (see users.md), with a random unusable
               │            bcrypt-hashed password (crypto.randomBytes(20))
               ▼
 googleCallback: issueOAuthSession(res, req.user) signs the REAL Token (httpOnly),
@@ -105,22 +106,22 @@ jwt.sign({ User: { id: email }, tokenVersion }, env.JWT_SECRET, { expiresIn: THI
 
 The JWT now expires — `expiresIn` is derived from `THIRTY_DAYS_MS` (exported from [auth.cookies.ts](../../src/modules/auth/auth.cookies.ts), the same constant the `Token` cookie's own `expires` is built from), so the token and the cookie carrying it always lapse at the exact same instant. This alone only bounds how long a leaked token stays valid (up to 30 days); actually killing a session on demand needed something more, which is what `tokenVersion` is for.
 
-Every `User` document has a `tokenVersion` (default `0` — see [users.md](./users.md#the-user-model-is-shared-by-five-modules)), embedded in the JWT payload at sign time. [`requireAuth`](../../src/middleware/auth.ts) compares the token's `tokenVersion` against the DB's current value on every request and rejects a mismatch — so bumping a user's `tokenVersion` immediately invalidates every token issued before that point, not just ones that have naturally expired. Three things bump it:
+Every account has a `tokenVersion` (default `0` - see [users.md](./users.md#the-users-table-is-shared-across-modules)), embedded in the JWT payload at sign time. [`requireAuth`](../../src/middleware/auth.ts) compares the token's `tokenVersion` against the DB's current value on every request and rejects a mismatch - so bumping a user's `tokenVersion` immediately invalidates every token issued before that point, not just ones that have naturally expired. Three things bump it:
 - **`POST /auth/update`** (password change) — see above; always bumps, unconditionally logging out every existing session on that account.
 - **`POST /auth/reset-password`** — see above; same reasoning as `/auth/update`, a password change should never leave old sessions alive.
 - **`GET /auth/logout`** — see below; bumps only the account the cookie being cleared actually belonged to.
 
 Nothing else bumps it — signing in on a second device, for instance, does not invalidate the first device's session; `tokenVersion` is a blunt "kill everything" tool, not per-device session tracking.
 
-The payload's nested shape (`{ User: { id: <email> }, tokenVersion }`) is decoded as `decoded.User.id`, and that value — despite the field name `id` — **is the user's email**, not a Mongo `_id`. `requireAuth` exposes it as `req.auth.email`, which is the correctly-named surface; the `User.id` naming inside the JWT payload itself is the confusing part, worth knowing if you're ever debugging a decoded token by hand.
+The payload's nested shape (`{ User: { id: <email> }, tokenVersion }`) is decoded as `decoded.User.id`, and that value - despite the field name `id` - **is the user's email**, not the account's `id`. `requireAuth` exposes it as `req.auth.email`, which is the correctly-named surface; the `User.id` naming inside the JWT payload itself is the confusing part, worth knowing if you're ever debugging a decoded token by hand.
 
 **Shipping this logs every existing session out.** A `Token` cookie issued before this change has no `tokenVersion` in its payload at all (`undefined`), which never equals a real user's `0`-or-higher `tokenVersion` — so `requireAuth`'s comparison fails for every pre-existing cookie the first time it's checked post-deploy. That's the intended, one-time cost of turning on revocation, not a bug to patch around.
 
 ## `requireAuth` middleware
 
-[src/middleware/auth.ts](../../src/middleware/auth.ts), now `async`: reads `req.cookies.Token` → `401 UNAUTHORIZED` if absent → `jwt.verify(token, env.JWT_SECRET)` → `401` (generic, same message) if verification fails for any reason (expired, malformed, wrong secret) → **`User.findOne({ email: decoded.User.id }).select("tokenVersion")`** → `401` if no such user, or if `user.tokenVersion !== decoded.tokenVersion` → sets `req.auth = { email: decoded.User.id }` → `next()`. Consumers type their handler as `asyncHandler<AuthenticatedRequest>(...)` to get `req.auth.email` without an assertion, same as before.
+[src/middleware/auth.ts](../../src/middleware/auth.ts), now `async`: reads `req.cookies.Token` → `401 UNAUTHORIZED` if absent → `jwt.verify(token, env.JWT_SECRET)` → `401` (generic, same message) if verification fails for any reason (expired, malformed, wrong secret) → **`userService.findTokenVersion(decoded.User.id)`** → `401` if there is no such account, or its `tokenVersion` differs from the token's → sets `req.auth = { email: decoded.User.id }` → `next()`. Consumers type their handler as `asyncHandler<AuthenticatedRequest>(...)` to get `req.auth.email` without an assertion, same as before.
 
-**This is now the one DB read on every authenticated request** — a deliberate architecture trade-off (a few ms of latency per protected call) chosen specifically to get real, on-demand revocation instead of only a time-boxed token; see [known-issues.md](./known-issues.md#auth) for the reasoning. The projection (`.select("tokenVersion")`) keeps the read minimal — just `_id` + `tokenVersion`, not the full document.
+**This is now the one DB read on every authenticated request** - a deliberate architecture trade-off (a few ms of latency per protected call) chosen specifically to get real, on-demand revocation instead of only a time-boxed token; see [known-issues.md](./known-issues.md#auth) for the reasoning. The query selects only `token_version`.
 
 Protected routes using it: `GET /user/profile`, `PATCH /user/update`, `PATCH /user/complete` ([users.md](./users.md)), organization `/me`, dashboard, and follow routes ([organizations.md](./organizations.md)), `POST /events/create` ([events.md](./events.md)), and — as of the `GET /auth/login/success` fix above — that route itself. Everything else in `auth` remains unauthenticated by design (you can't require a token to sign in).
 

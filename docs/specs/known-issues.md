@@ -13,7 +13,7 @@ All findings remain open.
 - **PERF-01/02:** large development icon-family modules and eager non-home routes; production main JavaScript remains oversized (see [performance-seo-audit.md](./performance-seo-audit.md) for dated measurements).
 - **PERF-03/04:** multiple global font stylesheet requests, plus public rendering gated by session verification for persisted logged-in users.
 - **PERF-05/06:** profile hero animation/runtime work and responsive raster delivery before assigning measured user impact.
-- **SEO-01/02:** directory/event-detail canonicals point at the homepage; both sitemaps list obsolete routes and disagree.
+- **SEO-01/02:** directory and event pages declare no canonical (the wrong homepage one was removed 2026-11-29); both sitemaps list obsolete routes and disagree.
 - **SEO-03/04/05:** catch-all status-200 configuration risks soft 404s, public details lack distinct metadata, and utility/token routes lack an explicit noindex policy.
 
 ## Design system drift
@@ -26,7 +26,7 @@ Read it before touching any component, and delete an entry there in the same com
 
 - **Superseded, 2026-11-02: root task orchestration had not been smoke-tested from a clean checkout.** Root scripts now map to both workspace apps and were exercised from a clean archive checkout using the pinned pnpm and a supported Node version. Build, lint, type-check, and test passed; root `dev` started both apps on isolated ports with a separate local Mongo database. The standard frontend port was already occupied by the user's running app during that check, so no default-port startup claim is made from the isolated run. `.claude/launch.json`'s `karmacircle-dev` config intentionally starts only the frontend.
 - **`docs/DockerSetup.md` lists backend env vars for what is actually a frontend-only `docker-compose.dev.yaml`.** The guide's "Step 3 - Add env variables" lists `MONGO_URI`, `RAZORPAY_KEY_ID`, `KEY_ID`, `KEY_SECRET` — none of which the frontend container reads (it only needs `VITE_API_URL`/`VITE_RAZORPAY_KEY_ID`, per `apps/web/.env.example`). Predates the monorepo migration; likely copy-pasted from backend docs at some point. Fix: rewrite that section to match what `apps/web`'s own `.env.example` actually documents.
-- **`QueryClientProvider` (`@tanstack/react-query`) wraps the whole app but nothing uses it.** All data fetching goes through SWR or raw `axios`. Either start using it deliberately or remove the wrapper/dependency to reduce confusion for future contributors.
+- ~~`QueryClientProvider` wraps the whole app but nothing uses it.~~ Removed 2026-11-29. The `@tanstack/react-query`, `@mui/x-date-pickers` and `dayjs` adapter packages are no longer imported by `App.tsx`; `@tanstack/react-query` and `@mui/x-date-pickers` are still listed in `package.json`.
 
 ## Local dev database can accumulate test-generated organizations
 
@@ -87,17 +87,72 @@ See the relevant feature specs ([organizations.md](./organizations.md), [events.
 
 ## Events — attendee capacity (built November 2026, PG-5)
 
-Capacity is now optional and real: an organizer sets a maximum when publishing or editing, the API reserves a spot atomically on join (`409 "This event is full."`), and the UI shows going and spots-left **only for an event with a capacity** (`capacityCounts` in `toDisplayEvent.ts`, then the existing `hasCapacity` checks). An event with no capacity says "No limit" and shows no numbers, because `registrationCount` is only trustworthy for a capped event (it is recounted when a capacity is set). Leaving (PG-3), the host attendee list with check-in and CSV (PG-6) and the organizer's join notice exist. Still missing: invitations and approval (PG-4), a waitlist (PG-14), and emailing attendees about changes (PG-18). Do not display a headcount for an event with no capacity.
+Capacity is now optional and real: an organizer sets a maximum when publishing or editing, the API reserves a spot atomically on join (`409 "This event is full."`), and the UI shows going and spots-left **only for an event with a capacity** (`capacityCounts` in `toDisplayEvent.ts`, then the existing `hasCapacity` checks). An event with no capacity says "No limit" and shows no numbers, because `registrationCount` is only trustworthy for a capped event (it is recounted when a capacity is set). Leaving (PG-3), the host attendee list with check-in and CSV (PG-6) and the organizer's join notice exist. Superseded 2026-11-26: this entry listed invitations and approval (PG-4), a waitlist (PG-14) and emails about changes (PG-18) as missing; all three are built. Do not display a headcount for an event with no capacity.
 
-Also built in November 2026: an event has a **timezone** (PG-11): the form reads its date and time pickers in it, and the pages show the event's own clock with the viewer's beside it. Known limits: a timezone is chosen from a plain select of every zone the browser knows (about 400 entries, no search box), the viewer note is shown only on the hero and the join panel (cards and lists show the event's clock alone), registration and check-in times are the viewer's clock, and older events have no timezone, so they still read in each viewer's own zone. The write-up supports a small safe format (PG-12) and Contribute opens the organization's Support dialog (PG-8); an event's own `raised` figure still cannot be set or paid into (PG-26). Also built in November 2026: an event has a **format** of In person, Online or **Hybrid** (PG-10), an optional **kind** and up to eight **tags** (PG-9), and can be a **draft** (PG-15) with publish, unpublish and delete-draft actions. Known limits: the directory's mobile toolbar now stacks three dropdowns plus the button, which is tall (the design system note says to revisit the multi-facet panel before a fourth dimension); a draft is held to the full create rules, so there is no half-finished draft; and the event kind is optional in the API but required by the form, so a legacy event with no kind must be given one before the edit form will save it.
+Also built in November 2026: an event has a **timezone** (PG-11): the form reads its date and time pickers in it, and the pages show the event's own clock with the viewer's beside it. Known limits: a timezone is chosen from a plain select of every zone the browser knows (about 400 entries, no search box), the viewer note is shown only on the hero and the join panel (cards and lists show the event's clock alone), registration and check-in times are the viewer's clock, and older events have no timezone, so they still read in each viewer's own zone. The write-up supports a small safe format (PG-12) and Contribute opens the organization's Support dialog (PG-8); an event's own `raised` figure still cannot be set or paid into (PG-26). Also built in November 2026: an event has a **format** of In person, Online or **Hybrid** (PG-10), an optional **kind** and up to eight **tags** (PG-9), and can be a **draft** (PG-15) with publish, unpublish and delete-draft actions. Known limits: the directory's mobile toolbar now stacks three dropdowns plus the button, which is tall (the design system note says to revisit the multi-facet panel before a fourth dimension); and the event kind is optional in the API but required by the form to publish, so a published legacy event with no kind must be given one before the edit form will save it. Superseded 2026-11-26: drafts are no longer held to the full create rules (see [events.md](./events.md#draft-rules-and-publishing-rules-2026-11-26)).
 
 ## Events - open issues (November 2026)
 
 - **An event hosted by an organization with a draft profile links to a page that says "Not found".** Since November 2026 a draft organization can publish events, but its public page (`/organization/:handle`) is only served once the profile is live, so the organizer panel's link on the event page leads to a 404 until the organizer finishes setup. The product call is that this is the organizer's choice; a one-off email at organization sign-up nudges them to finish their details (`sendOrganizationSetupReminder`, production only; no repeat reminders).
 - **`formatEventDate`'s JSDoc example does not match its output.** It says "Sat 12 Sep · 9:00 pm", but only the first ", " is replaced, so en-US yields "Sat · Sep 12, 9:00 PM". The format is locale-dependent by design.
-- **The create form shows only "Validation failed" for server-side rule failures.** Field-level messages (`response.data.errors`) from the API are not surfaced; the browser mirrors the API rules, so this mostly matters if the two drift. The edit form (November 2026) does surface the API's first field error in its toast.
 - **Events Playwright specs: fixed and run (2026-11-16).** `events-responsive.spec.ts` now creates future events that end after they start and moves the past one with the E2E-only backdate route, and `attendee-journey.spec.ts`, `online-event-publishing.spec.ts` and the new `event-management.spec.ts` (edit and cancel) were run for the first time. All 15 events specs pass on Chromium, Firefox and WebKit (45 of 45). Two specs needed their hosted-list link anchored (`^<name>`) because each row's "Edit <name>" link also contains the event name.
-- **Lint warnings (19, 0 errors) as of 2026-11-04:** 11 `tailwindcss/classnames-order` in `src/components/Navbar.tsx` (line 455), 6 Playwright conditional-in-test warnings in `e2e/events/events-responsive.spec.ts`, and 2 in `e2e/organizations/organizations-responsive.spec.ts`.
+- **Lint warnings (2, 0 errors) as of 2026-11-26:** both in `e2e/organizations/organizations-responsive.spec.ts` (conditional logic in a test).
+- **Occasional Playwright failures in full-suite runs (2026-11-26).** Across two full runs, these failed once and passed when repeated on their own: the "You are going" check in `event-access.spec.ts` and `event-attendees.spec.ts` (Firefox), the type-filter test in `events-responsive.spec.ts` (Firefox), and `organization-setup.spec.ts` (WebKit, where `getByText("Guwahati").first()` matched a hidden element). Cause not established.
+  On 2026-11-29 the "meeting link appears on joining" check in `event-attendee-states.spec.ts` timed out once on Firefox in a full events run and passed 8 of 8 when repeated.
+
+## Events - open points (2026-11-26)
+
+Found by reading the code; none was reproduced in a browser.
+
+- **The create stepper has no browser history.**
+  Browser Back on any step leaves the form (after the unsaved-changes question) instead of returning to the previous step (2026-11-29).
+- **Form text uses the 10px `text-caption` token elsewhere in the app.**
+  The event form and its preview moved to 12 to 14px on 2026-11-29; other pages were not changed.
+- **An organizer cannot set a fundraiser or the government badge.**
+  The form has no field and the API accepts neither (`fundraiser`, `isGovernmentSponsored`), so only seed data and test-only routes write them.
+  Waiting on a product decision; until then the badge stays server and seed set on purpose.
+- **Event emails are sent inside the request, with no queue and only a narrow retry.**
+  Cancel and edit use Resend's batch API in chunks of 100 and retry only a rate-limited chunk, so a very large event makes the request slow.
+  Invitations go one by one, and invitation, decline, request and join emails are not retried.
+  A send that fails for good is only logged.
+  The API limits are detailed in [the API known issues](../../apps/api/docs/specs/known-issues.md#events).
+- **One rejected message can lose a whole email batch.**
+  A refused cancel or update batch is logged and dropped without being split, and Resend refuses the whole batch when it rejects one message in it, so up to 99 other people miss the notice.
+- **A join that races a cancel or an unpublish can leave a registration unnotified.**
+  The join checks the event's status and then writes the registration without the version guard, so it can land after the cancellation emails were collected, or leave a registration on a draft.
+- **Anyone can claim an invitation by signing up with the invited address.**
+  There is no email verification, and an invitation is matched on the lower-cased account email.
+  Someone who knows an invited address can sign up with it if it has no account, or with a case variant of it (account emails are unique only case-sensitively), and join as the invited person.
+- **A timezone-only edit sends no email.**
+  The API compares the start and end instants, the mode, the venue and the meeting link, not `timezone`, although the clock shown on the page changes.
+  Choosing a zone with a different offset in the web form also moves the instants, which does send the update email.
+- **An event page left open across its start or end does not update by itself.**
+  There is no timer: the phase changes on the next re-render, such as the refetch when the window regains focus.
+  A join or leave offered in the meantime is refused by the API.
+- **Forgot password drops the return-to-event target.**
+  The link passes only the email, and neither reset page carries `returnTo`.
+
+## Landing and events visual review - open items (2026-11-26)
+
+Found in a browser review at 320, 375, 768, 1440 and 2560px, signed in as an organization.
+Fixed the same day: the tablet toolbar cut-off, the false "not found" on a failed event load, both navbar menus, one-line event titles, faint grey text on the three pages, the phone filter stacking, bare loading and error states, two time styles and the see-through join bar.
+Still open:
+
+- **Smaller:** small tap targets (avatar 30px, "All events" 23px, host name on cards 15px, footer links 16px); the event page tab title is generic; the landing open-source card sits closer to the screen edge than other sections at 320px; hero wording differs between phone and desktop.
+- **`OrganizationProfile.tsx` shows "not found" for any load failure**, the pattern the event page had (seen in code, not reproduced).
+- ~~Other screens still use faint text.~~ Text and placeholders were raised to `text-ink/65` across the app on 2026-11-29 (from the code, not checked in a browser). Icons and disabled controls stay fainter.
+
+## Code splitting and accessibility pass (2026-11-29)
+
+- **Checked in a browser 2026-11-29** at desktop width and the narrowest window (500 px), signed out and as a demo organization. Not checked on a real phone. Lighthouse results are in the README.
+- **`text-caption` is 10px** and is still used for real text.
+- **Mobile LCP is slow on the events (about 5 s) and event pages (about 6 s)** in local Lighthouse runs; see [performance-seo-audit.md](./performance-seo-audit.md#local-lighthouse-results-2026-11-29).
+
+## Events directory - endless scroll trade-offs (2026-11-27)
+
+- **The footer is only reachable after the last page.** Fine at today's size (two pages); with hundreds of events its links and the newsletter box are effectively out of reach from `/events`.
+- **Filters and search reset on return.** Going back from an event restores the loaded cards and the scroll position only for the default filters, because the filters live in component state, not the address.
+- **Other lists still use a button.** My Events' Attending view, the attendee list and `/organizations` have not moved to `InfiniteScroll`.
 
 ## Validation that doesn't actually block submission
 
@@ -147,7 +202,7 @@ Each feature folder now has a `SPEC.md` colocated inside it (e.g. [`apps/web/src
 - **`Donate.tsx`'s `loadScript` `useEffect` has no dependency array** — it re-injects the Razorpay checkout `<script>` tag into `document.body` on every render, not just on mount. Its login gate previously redirected to `/user/login`, a route that doesn't exist; that now correctly points at `/auth/signin`, and the gate reads Redux rather than an `isLoggedIn` cookie the API no longer sets. See [donate-shop-trending/SPEC.md](../../apps/web/src/features/donate-shop-trending/SPEC.md#pagesdonatetsx--broken-imports-not-routed-would-fail-to-build-if-reached).
 - **`AuthButton.tsx`** (already-unused, see above) **also navigates to `/auth/login`, a route that doesn't exist** (should be `/auth/signin`) — latent since the component isn't rendered anywhere today. See [authentication/SPEC.md](../../apps/web/src/features/authentication/SPEC.md#componentsauthbuttontsx--unused).
 - **`onboarding-profile/pages/UserProfile.tsx` (already unrouted, see above) mixes hardcoded placeholder text directly with real fetched data** (Lorem Ipsum and a hardcoded "Kolkata, West Bengal, India" address are concatenated onto, not replaced by, the real `about`/city/state/country fields) and **hardcodes `(He/Him)` as the pronoun line for every profile** — this prototype is not usable as a public profile page; routing it would require a product decision and further work. Its owner check now reads Redux identity; see [onboarding-profile/SPEC.md](../../apps/web/src/features/onboarding-profile/SPEC.md#pagesuserprofiletsx--not-routed-work-in-progress).
-- No app-wide React error boundary exists anywhere in the app — an uncaught render error (the `Dashboard.tsx`/`ProfileCompletion` crash that used to be the standing example is gone — that modal is no longer mounted) produces a blank white screen, not a fallback UI. See [error-handling/SPEC.md](../../apps/web/src/features/error-handling/SPEC.md#app-wide-error-conventions-this-feature-sits-next-to-not-owned-by-it-but-relevant-to-anyone-debugging-an-error-report).
+- ~~No app-wide React error boundary.~~ Routes are wrapped in `RouteErrorBoundary` since 2026-11-29; see [error-handling.md](./error-handling.md).
 - **Superseded, 2026-11-02: Google Places autocomplete note.** The old note described a Google Places integration and `VITE_GOOGLE_MAPS_API_KEY`; that implementation does not exist.
   Current code uses optional Geoapify autocomplete in `apps/web/src/features/onboarding-profile/utils/geoapify.ts`, enabled by `VITE_GEOAPIFY_API_KEY`.
   Without a key, address input remains plain text.

@@ -75,6 +75,11 @@ Treat any dev-server tuning separately from production optimization.
 
 ### PERF-02 - Unrelated routes and providers are eager (P1)
 
+**Addressed 2026-11-29:** every page but the landing page is lazy, and the two unused providers are gone.
+`vite build` on that day: the JavaScript loaded for `/` went from about 380 kB gzip (one 1,241 kB chunk) to about 225 kB gzip across the entry and its preloaded chunks.
+The Network trace in the acceptance line has not been run.
+The text below describes the state before the fix.
+
 **Evidence:** `routesConfig.tsx` statically imports profile, setup, dashboard, organization, and event pages through `route.ts`.
 Only auth/password routes are lazy; `Landing.tsx` separately lazy-loads the small HeroScene.
 `App.tsx` loads MUI date-picker localization globally and mounts an unused React Query provider.
@@ -88,6 +93,9 @@ Prefer real route boundaries over moving everything into one vendor chunk, which
 **Acceptance:** homepage Network trace excludes setup/dashboard/event-editor code until navigation; all deep links and route fallbacks work; measured initial JS decreases from this baseline.
 
 ### PERF-03 - Five global font stylesheet requests (P2)
+
+**Partly addressed 2026-11-29:** the Montserrat, Ubuntu and Open Sans requests were removed, leaving Poppins and Outfit.
+The text below describes the state before that.
 
 **Evidence:** `index.html` requests Montserrat, Ubuntu, Open Sans, Poppins, and Outfit on every route, including broad weight ranges.
 `index.css` defines shared Montserrat/Poppins/Outfit tokens and a system fallback stack.
@@ -136,6 +144,10 @@ Repeated marquee cards reuse the same URLs; duplicated markup does not mean dupl
 **Acceptance:** compare transferred image bytes at mobile/desktop sizes and cold/warm visits; confirm no visible degradation or new layout shifts.
 
 ### SEO-01 - Distinct public pages canonicalize to homepage (P1)
+
+**Partly addressed 2026-11-29:** the homepage canonical was removed from the events, event and organization-directory pages, and the home page now names `https://www.karmacircle.org/`.
+Those pages still declare no canonical of their own.
+The text below describes the state before that.
 
 **Evidence:** `ComponentHelmet.tsx` emits `href="/"` for both organizations and events.
 `DetailedEvent.tsx` also mounts its generic Events branch, inheriting homepage canonical and generic event metadata.
@@ -230,3 +242,11 @@ Production compression/caching, real API latency, exact font traffic, rendered l
 - [Google Search: JavaScript SEO, rendering, metadata, and status handling](https://developers.google.com/search/docs/crawling-indexing/javascript/javascript-seo-basics).
 - [Google Search: canonicalization](https://developers.google.com/search/docs/crawling-indexing/consolidate-duplicate-urls).
 - [Web Vitals: metrics and experience thresholds](https://web.dev/articles/vitals).
+
+## Local Lighthouse results (2026-11-29)
+
+Scores are in the [README](../../README.md#web-performance).
+Mobile LCP on the events and event pages waits on the JavaScript, then the API answer, then a 1200 px cover image.
+Marking the first card's image `eager` with high priority made the events page's mobile LCP worse in five runs against five (about 6.3 s against 5.1 s), so it was not kept.
+Responsive cover sizes are the likely next step and have not been tried.
+Home mobile LCP is the headline, held back until its reveal animation runs.

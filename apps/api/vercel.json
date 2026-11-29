@@ -1,5 +1,6 @@
 {
   "version": 2,
+  "regions": ["sin1"],
   "rewrites": [{ "source": "/(.*)", "destination": "/api" }],
   "github": {
     "enabled": false,

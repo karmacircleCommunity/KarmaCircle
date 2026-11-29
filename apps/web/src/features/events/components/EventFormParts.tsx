@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import type { EventMode } from "@features/events/types";
 
 /**
  * The small building blocks the event form is made of, shared by the main form
@@ -7,7 +8,7 @@ import type { ReactNode } from "react";
  */
 
 export const inputClasses =
-  "min-h-12 w-full rounded-lg border border-brand-secondary/15 bg-white px-4 py-3 font-outfit text-body text-ink outline-none transition focus:border-brand/55 focus:ring-2 focus:ring-brand/15";
+  "min-h-12 w-full rounded-lg border border-brand-secondary/15 bg-white px-4 py-3 font-outfit text-base text-ink outline-none transition focus:border-brand/55 focus:ring-2 focus:ring-brand/15 sm:text-body";
 
 export type FieldProps = {
   id: string;
@@ -16,7 +17,17 @@ export type FieldProps = {
   error?: string;
   hint?: string;
   count?: { value: number; max: number };
+  /** Marks the label with the red asterisk: publishing needs this field. */
+  required?: boolean;
 };
+
+/** The red asterisk beside a required label. The control itself carries
+ * `aria-required` where it can, so the mark is decoration to a screen reader. */
+export const RequiredMark = () => (
+  <span aria-hidden="true" className="ml-0.5 align-top text-sm text-error">
+    *
+  </span>
+);
 
 export const Field = ({
   id,
@@ -25,37 +36,85 @@ export const Field = ({
   error,
   hint,
   count,
+  required,
 }: FieldProps) => (
   <div className="min-w-0">
     <div className="mb-1.5 flex items-center justify-between gap-4">
-      <label
-        htmlFor={id}
-        className="font-outfit text-body font-medium text-ink/75"
-      >
-        {label}
-      </label>
+      <span>
+        <label
+          htmlFor={id}
+          className="font-outfit text-body font-medium text-ink/75"
+        >
+          {label}
+        </label>
+        {required && <RequiredMark />}
+      </span>
       {count && (
-        <span className="shrink-0 font-poppins text-caption text-ink/45 tabular-nums">
+        <span className="shrink-0 font-poppins text-xs text-ink/65 tabular-nums">
           {count.value} / {count.max}
         </span>
       )}
     </div>
     {children}
     {error && (
-      <p role="alert" className="mt-1.5 font-poppins text-caption text-error">
+      <p role="alert" className="mt-1.5 font-poppins text-sm text-error">
         {error}
       </p>
     )}
     {hint && !error && (
-      <p className="mt-1.5 font-poppins text-caption text-ink/50">{hint}</p>
+      <p className="mt-1.5 font-poppins text-sm leading-5 text-ink/65">
+        {hint}
+      </p>
     )}
   </div>
 );
 
+/** Where people go or how they join, as publishing asks for it. */
+const PUBLISH_PLACE: Record<EventMode, string> = {
+  Offline: "the full venue (street address, city, state or region and country)",
+  Online: "a video platform and meeting link",
+  Hybrid: "the full venue plus a video platform and meeting link",
+};
+
+/**
+ * Says in plain words, next to the two save buttons, how much a draft needs and
+ * how much more publishing needs. Both buttons point at it with
+ * `aria-describedby`. The rules themselves live in `utils/validateEvent.ts`.
+ */
+export const SaveRequirements = ({
+  id,
+  mode,
+  includeAddress,
+}: {
+  id: string;
+  mode: EventMode;
+  /** The page address is only chosen when the event is created. */
+  includeAddress: boolean;
+}) => (
+  <div id={id} className="font-poppins text-sm leading-6 text-ink/65">
+    <p className="m-0">
+      <strong className="font-semibold text-brand-secondary">
+        A draft needs
+      </strong>{" "}
+      only an event name{includeAddress ? ", a page address" : ""}, a format,
+      and a start and end date and time.
+    </p>
+    <p className="mt-1 mb-0">
+      <strong className="font-semibold text-brand-secondary">
+        Publishing also needs
+      </strong>{" "}
+      a description of at least 20 characters, a cover image, the kind of event
+      and {PUBLISH_PLACE[mode]}.
+    </p>
+    <p className="mt-1 mb-0">
+      Anything else you fill in is checked either way.
+    </p>
+  </div>
+);
+
 type FormSectionProps = {
-  number: string;
   title: string;
-  description: string;
+  description?: string;
   children: ReactNode;
   sectionKey?: string;
   hidden?: boolean;
@@ -67,9 +126,10 @@ type FormSectionProps = {
 /** The DOM id of the tab for a section, and of its panel. */
 export const sectionTabId = (key: string) => `event-section-tab-${key}`;
 export const sectionPanelId = (key: string) => `event-section-panel-${key}`;
+/** The DOM id of a section's heading, which the create stepper moves focus to. */
+export const sectionHeadingId = (key: string) => `event-section-heading-${key}`;
 
 export const FormSection = ({
-  number,
   title,
   description,
   children,
@@ -87,20 +147,21 @@ export const FormSection = ({
           "aria-labelledby": sectionTabId(sectionKey),
         }
       : {})}
-    className="rounded-2xl border border-brand-secondary/10 bg-surface-warm/55 p-5 sm:p-6"
+    className="min-w-0 sm:rounded-2xl sm:border sm:border-brand-secondary/10 sm:bg-white sm:p-6"
   >
-    <div className="mb-5 flex items-start gap-3">
-      <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-brand/10 font-outfit text-caption font-semibold text-brand">
-        {number}
-      </span>
-      <div>
-        <h2 className="m-0 font-outfit text-xl font-semibold tracking-tight text-brand-secondary">
-          {title}
-        </h2>
-        <p className="mt-1 font-poppins text-caption leading-5 text-ink/55">
+    <div className="mb-4">
+      <h2
+        id={sectionKey ? sectionHeadingId(sectionKey) : undefined}
+        tabIndex={-1}
+        className="m-0 font-outfit text-xl font-semibold tracking-tight text-brand-secondary outline-none"
+      >
+        {title}
+      </h2>
+      {description && (
+        <p className="mt-1 mb-0 font-poppins text-sm leading-5 text-ink/65">
           {description}
         </p>
-      </div>
+      )}
     </div>
     {children}
   </section>
