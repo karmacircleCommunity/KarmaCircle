@@ -28,6 +28,23 @@ From [Neon's free plan limits](https://neon.com/faqs/free-plan-limits-and-quotas
 - A 6 hour restore window.
 - A project that uses up its monthly compute is suspended until the next month.
 
+### Region
+
+KarmaCircle runs in Singapore:
+
+| Part | Region | Set in |
+|---|---|---|
+| Neon database, dev and production | AWS Asia Pacific 1, Singapore (`ap-southeast-1`) | Chosen when the Neon project is created |
+| API on Vercel | `sin1` | [vercel.json](../apps/api/vercel.json) |
+| Worker on Render | Singapore | Chosen when the Render service is created |
+
+Keep the database next to the API, not next to the user.
+A user's request crosses the long distance to the API once, while the API can query the database several times for that one request.
+Singapore is the choice that keeps both close to users in India.
+
+A Neon project's region cannot be changed later, so moving means creating a new project and copying the data across.
+The `regions` value in `vercel.json` takes effect on the next deploy of the code that contains it.
+
 ### Two connection strings
 
 | Name | Which string | Used by |
@@ -129,7 +146,7 @@ Keep it private and out of the repository.
 
 ## Your own free database in 10 minutes
 
-1. Sign up at [neon.com](https://neon.com) and create a project (PostgreSQL 17, the region nearest you).
+1. Sign up at [neon.com](https://neon.com) and create a project (PostgreSQL 17, the region nearest to where the API will run, which is your own computer here).
 2. In the Connect dialog, copy the pooled string and the direct string.
 3. Clone the repository and run `pnpm install --frozen-lockfile`.
 4. Copy `apps/api/.env.example` to `apps/api/.env` and set `DATABASE_URL` to the pooled string.

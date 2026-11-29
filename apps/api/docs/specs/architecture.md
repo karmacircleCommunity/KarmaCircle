@@ -132,6 +132,7 @@ Every column a service filters or sorts by is indexed; read the `.model.ts` file
 - **`npm run lint`** — `eslint . --ext .ts` per [.eslintrc.js](../../.eslintrc.js) (`eslint:recommended` + `@typescript-eslint/recommended`, `no-unused-vars` allows a leading-`_`-prefixed ignore pattern — see `_req`/`_next` throughout the middleware for that convention in use).
 - **Husky** (`prepare: husky install`) runs `lint-staged` (`eslint --fix` + implicitly whatever else is configured) pre-commit on staged `.ts` files; `commitlint.config.js` enforces Conventional Commits via a `commit-msg` hook, same as the frontend.
 - **Deploy**: `vercel.json` rewrites all traffic to `/api` (→ `api/index.ts`). This is the production path (see the README's "Production Release" badge pointing at a Vercel-hosted URL). `npm start` is the fallback for any non-Vercel host (a VM, a container, etc.) — nothing in the codebase assumes one deploy target over the other beyond that one `vercel.json` file.
+  `vercel.json` also pins the functions to `sin1` (Singapore), next to the database ([why](../../../../docs/DatabaseHosting.md#region)).
 
 ### Testing
 

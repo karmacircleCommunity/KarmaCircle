@@ -40,7 +40,8 @@ The API needs `WORKER_URL` and the same `WORKER_WAKE_SECRET` to wake the worker 
 
 Deploy production only: free instance hours are shared across the workspace, and a development worker would send nothing.
 
-- Create a free web service with root directory `apps/worker` and the Docker runtime.
+- Create a free web service in the Singapore region, with root directory `apps/worker` and the Docker runtime.
+  The worker belongs next to the database ([regions](../../docs/DatabaseHosting.md#region)).
 - Set the variables above, with `APP_ENV=production`.
 - Set the health check path to `/healthz`.
 - Call `POST /wake` on a schedule as a safety net, for example hourly from GitHub Actions.
