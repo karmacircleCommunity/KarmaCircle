@@ -24,6 +24,26 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
 
+    # The API's tests and the browser tests each use their own database on this
+    # throwaway server.
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: karmacircle
+          POSTGRES_PASSWORD: karmacircle
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U karmacircle" --health-interval 5s
+          --health-timeout 5s --health-retries 10
+
+    env:
+      TEST_DATABASE_URL:
+        postgresql://karmacircle:karmacircle@localhost:5432/karmacircle_test
+      E2E_DATABASE_URL:
+        postgresql://karmacircle:karmacircle@localhost:5432/karmacircle_e2e
+
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
