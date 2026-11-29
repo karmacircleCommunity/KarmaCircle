@@ -175,7 +175,9 @@ It is a reusable quality guide, not a requirement for general agentic-coding rea
 - [x] Document WOCS labels and apply them before eligible pull requests merge.
 - [x] Require a pull request summary of changed behavior, checks run, and known limitations.
 - [x] Request screenshots or other visual evidence when they materially help review a UI change.
-- [x] Keep deployment workflows separate from validation; production, dev, and same-repository preview deployments wait for the reusable CI workflow. Production and dev jobs are limited to their matching branches, and production merges require validation and review under the `main` ruleset.
+- [x] Keep deployment workflows separate from validation; production and dev deployments wait for the reusable CI workflow.
+  Pull request preview deployments were removed on 2026-11-29.
+  Production and dev jobs are limited to their matching branches, and production merges require validation and review under the `main` ruleset.
 
 ## 9. Completed first-pass summary (not scored)
 

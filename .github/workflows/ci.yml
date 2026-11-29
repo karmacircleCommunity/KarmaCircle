@@ -15,7 +15,9 @@ permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  group:
+    ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref
+    }}
   cancel-in-progress: true
 
 jobs:
@@ -39,10 +41,8 @@ jobs:
           --health-timeout 5s --health-retries 10
 
     env:
-      TEST_DATABASE_URL:
-        postgresql://karmacircle:karmacircle@localhost:5432/karmacircle_test
-      E2E_DATABASE_URL:
-        postgresql://karmacircle:karmacircle@localhost:5432/karmacircle_e2e
+      TEST_DATABASE_URL: postgresql://karmacircle:karmacircle@localhost:5432/karmacircle_test
+      E2E_DATABASE_URL: postgresql://karmacircle:karmacircle@localhost:5432/karmacircle_e2e
 
     steps:
       - name: Checkout
@@ -75,7 +75,8 @@ jobs:
 
       - name: Install Playwright browsers
         if: inputs.browser-tests != false
-        run: pnpm --filter karmacircle-frontend exec playwright install --with-deps
+        run:
+          pnpm --filter karmacircle-frontend exec playwright install --with-deps
 
       - name: Run API and browser tests
         if: inputs.browser-tests != false

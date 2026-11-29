@@ -20,6 +20,34 @@ Instead, the table below scores coverage against a fixed checklist, so a future 
 | Web (SPA) | XSS sinks, token storage, redirects, `VITE_` secrets, headers | no XSS sinks, headers added, CSP still open |
 | Dependencies | `npm audit --omit=dev` both apps | 7 advisories fixed, both now report 0 |
 
+## Automation abuse protection (2026-11-29)
+
+The repository is public, so anyone can open issues and pull requests.
+This section describes the workflows in `.github/workflows`.
+It supersedes the earlier notes below about preview deployments, the labeler and the invite workflow.
+Changes to workflow files take effect on `main` only after they are merged there.
+
+| Protection | How |
+|---|---|
+| No workflow runs with base-repository secrets on someone's pull request | No `pull_request_target`; the only `pull_request` workflows (`ci`, `prtitle-lint`) use no repository secret |
+| Deploy and migration secrets are used only on `main` and `dev` | Each deploy job checks the repository and the branch |
+| Least privilege | Each workflow declares `permissions`; only the release drafter can write |
+| No unbounded runs | Each job has `timeout-minutes`; superseded pull request runs are cancelled and deploys run one at a time |
+| Pinned code | Actions are pinned to commit SHAs and the Vercel CLI to an exact version |
+| Review of automation | `CODEOWNERS` names the owner for `.github/` and both `vercel.json` files |
+| No untrusted text in shell | No pull request title, branch name or issue text reaches a `run` script |
+
+Removed on 2026-11-29:
+
+- `web-prtests` (preview deployments), because it built pull request code with `VERCEL_TOKEN`.
+- `invite`, which invited accounts to the organization when an issue was labeled.
+- `greetings`, `add-labels-to-pr` and `auto-author-assign`, which ran on `pull_request_target`.
+
+**What workflow files cannot protect.**
+Anyone with write access can push a branch containing a new workflow that reads repository secrets.
+Treat write access as access to the deploy token and the database.
+Closing this needs either no other writers, or secrets moved into environments limited to `main` and `dev`.
+
 ## Fixed in this audit
 
 ### Critical: pwn request in `web-prtests.yml`

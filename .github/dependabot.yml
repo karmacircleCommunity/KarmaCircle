@@ -19,3 +19,13 @@ updates:
     schedule:
       interval: weekly
     open-pull-requests-limit: 10
+
+  - package-ecosystem: gomod
+    directory: /apps/worker
+    labels:
+      - dependencies
+    commit-message:
+      prefix: chore(deps)
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5

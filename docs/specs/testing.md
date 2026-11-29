@@ -6,7 +6,8 @@ The root [`CI` workflow](../../.github/workflows/ci.yml) runs for every pull req
 It installs the pinned pnpm workspace, runs lint and type checks, builds both apps, installs Playwright browsers, and runs the API and frontend suites with `pnpm test`.
 The four deploy workflows (`api-production`, `api-production-dev`, `web-prodtest`, `web-production-dev`) call the same workflow with `browser-tests: false` (since 2026-11-19).
 They lint, type-check and build, then run only the API Jest suite and the frontend unit tests, and skip the Playwright install and browser suite, which took about 25 minutes of a 27 minute deploy.
-Pull requests, and the PR preview workflow `web-prtests`, still run the full suite.
+Pull requests still run the full suite.
+The PR preview workflow `web-prtests` was removed on 2026-11-29 ([security](./security.md#automation-abuse-protection-2026-11-29)).
 The workflow uses the `pull_request` event, read-only repository permissions, and no repository secrets, so fork contributions can run the same checks safely.
 The GitHub ruleset for `main` requires the `validate` check for pull requests and requires one approval with review threads resolved.
 Tamal's account is the only bypass actor, so he can push directly to `main`.
@@ -88,7 +89,6 @@ From `apps/web`, or from the repo root with `--filter karmacircle-frontend`:
 From the repo root, plain `pnpm test` runs this suite **and** `apps/api`'s Jest suite together (Turborepo runs each workspace's own `test` script; neither depends on the other, so they run concurrently).
 
 The root CI workflow now runs the Playwright suite on every pull request.
-`web-prtests.yml` still has a disabled Cypress job commented out from before this migration; it is not the active test workflow.
 
 ## Known sharp edges (found while building this suite)
 

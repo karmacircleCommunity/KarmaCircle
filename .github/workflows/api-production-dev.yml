@@ -22,9 +22,13 @@ jobs:
       browser-tests: false
 
   Deploy-to-Dev:
-    if: github.ref == 'refs/heads/dev'
+    # Only a push or manual run on dev in this repository reaches the secrets.
+    if:
+      github.repository == 'karmacircleCommunity/KarmaCircle' && github.ref ==
+      'refs/heads/dev'
     needs: Validate
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     # One deploy at a time, so two never migrate the database together.
     concurrency:
       group: api-deploy-dev
@@ -56,7 +60,7 @@ jobs:
           fi
           pnpm --filter karmacircle-api db:migrate
       - name: Install Vercel CLI
-        run: npm install --global vercel@latest
+        run: npm install --global vercel@65.9.0
       - name: Pull Vercel Environment Information
         run:
           vercel pull --yes --environment=production --token=${{
