@@ -1,8 +1,8 @@
 # Contributing to KarmaCircle
 
 Thanks for helping improve KarmaCircle.
-This repository contains two independently deployed apps: `apps/web` (React and Vite) and `apps/api` (Express, TypeScript, and PostgreSQL).
-These contribution guidelines apply to both apps.
+This repository contains three independently deployed parts: `apps/web` (React and Vite), `apps/api` (Express, TypeScript, and PostgreSQL), and `apps/worker` (Go).
+These contribution guidelines apply to all of them.
 They describe the workflow for community contributors.
 Tamal, the project owner, works directly on `main` and does not need a pull request for his own changes.
 All other contributors must submit a pull request to `main` and pass its required review and CI checks.
@@ -21,27 +21,30 @@ Please do not open duplicate issues or pull requests made only to collect points
 
 ## Set up the project
 
-### Requirements
+Follow the [local development guide](./docs/LocalDevSetup.md).
+It is the one place setup steps are kept, and it covers the database, the environment files, demo data and the worker.
 
-- Node.js 20.19+ or 22.12+, matching the frontend tooling's supported versions.
+In short, you need:
+
+- Node.js 22.22.1 or newer; CI uses Node.js 22.
 - pnpm 11.22.0, as declared by the root `package.json`.
-- Docker Desktop, OrbStack, or another Docker-compatible runtime if you want if you prefer running the local databases in containers.
+- PostgreSQL 17, installed locally or [run in a container](./docs/DockerSetup.md).
+- Go 1.26, only if you work on the worker.
 
-### Install and configure
-
-Install the pinned pnpm version and workspace dependencies from the repository root:
+Install the workspace dependencies from the repository root:
 
 ```bash
 npm install --global pnpm@11.22.0
+```
+
+```bash
 pnpm install --frozen-lockfile
 ```
 
 The workspace explicitly allows install scripts for `esbuild`, which the build needs.
-The API and browser tests need a local PostgreSQL server.
 It blocks the optional `@scarf/scarf` install script.
 
-Copy the relevant `.env.example` files and follow the [full local setup guide](./docs/LocalDevSetup.md) to run the frontend, API, and local databases.
-The frontend and backend setup guides are also available for [frontend-only work](./docs/FrontendSetup.md) and [backend-only work](./apps/api/docs/BackendSetup.md).
+The [frontend](./docs/FrontendSetup.md) and [backend](./apps/api/docs/BackendSetup.md) guides list the commands for each app.
 Never commit `.env` files, credentials, or other secrets.
 
 ## Project conventions
@@ -50,9 +53,10 @@ Never commit `.env` files, credentials, or other secrets.
 - Follow the existing code patterns and formatting in the app you change.
 - Backend changes use TypeScript, ESLint, and Prettier.
 - Frontend changes use the existing React and Vite patterns and TypeScript checks where applicable.
+- Worker changes are formatted with `gofmt`.
 - Use conventional commit and pull request titles in lowercase, formatted as `type(scope): subject`.
 - Supported types are `feat`, `fix`, `docs`, `style`, `refactor`, `test`, and `chore`.
-- Do not rely on a pre-commit hook to run linting or formatting; the current pre-commit hook does not run `lint-staged`.
+- Git hooks are not installed automatically, and the root pre-commit hook does not run `lint-staged`, so run linting yourself.
 
 ## AI-assisted contributions
 
@@ -67,19 +71,41 @@ See the [AI-assisted development guide](./docs/AI-assisted-development.md) for K
 Run checks that cover the app you changed before opening a pull request.
 
 ```bash
-pnpm test
 pnpm lint
+```
+
+```bash
 pnpm type-check
+```
+
+```bash
 pnpm build
 ```
 
-`pnpm test` runs the API Jest suite and the frontend Playwright end-to-end suite.
-`pnpm lint` runs ESLint for both apps.
-`pnpm type-check` checks TypeScript in both apps.
-These commands provide the clean-checkout smoke procedure and match the pull request CI gates.
-The Playwright suite starts its own isolated test services.
-See the [testing guide](./docs/specs/testing.md) for browser setup and coverage details.
-The pull request CI workflow runs the same suites, lint, type checks, and app builds.
+```bash
+pnpm test
+```
+
+`pnpm lint` runs ESLint and `pnpm type-check` checks TypeScript in the web app and the API.
+`pnpm test` runs the API Jest suite, the web unit tests and the Playwright browser tests.
+It needs a local PostgreSQL server and the Playwright browsers; see [Running tests](./docs/LocalDevSetup.md#running-tests).
+The browser tests start their own isolated services.
+
+These commands do not cover the worker.
+For worker changes, run these from `apps/worker`:
+
+```bash
+go vet ./...
+```
+
+```bash
+go build ./...
+```
+
+The pull request CI workflow runs lint, type checks, app builds, the API tests and the web unit tests.
+It currently skips the browser tests because of a condition bug in the workflow, so run them yourself for changes to user-facing behavior.
+CI does not build or check the worker.
+See the [testing guide](./docs/specs/testing.md) for coverage details.
 Do not point tests at your local development database or send real email.
 If a check fails, include the failure and reason in your pull request instead of claiming it passed.
 

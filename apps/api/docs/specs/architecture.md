@@ -6,7 +6,7 @@
 
 **`src/app.ts` must keep a default-exported handler.** Vercel recognises `src/app.ts` as a zero-config Express entrypoint: the build fails with `No entrypoint found which imports express` without one, and the deployed function runs it directly for `GET /` (only `/`; every other path goes through `api/index.ts`). With no default export, the root URL answered 500 `FUNCTION_INVOCATION_FAILED` on both live APIs until 2026-11-19. Renaming the file breaks the build, and a `/` rewrite did not help, so the file now ends with a default handler that builds the app on first use. That path does not wait for the database, which `GET /` does not need.
 
-- **[src/server.ts](../../src/server.ts)** - the traditional path (`npm start` / `npm run dev`). Calls `connectToDatabase()`, then `createApp().listen(env.PORT)`, and registers `SIGTERM`/`SIGINT` handlers that close the HTTP server and the database pool before `process.exit(0)` (graceful shutdown; in-flight requests get to finish, no new connections are accepted).
+- **[src/server.ts](../../src/server.ts)** - the traditional path (`pnpm start` / `pnpm dev`). Calls `connectToDatabase()`, then `createApp().listen(env.PORT)`, and registers `SIGTERM`/`SIGINT` handlers that close the HTTP server and the database pool before `process.exit(0)` (graceful shutdown; in-flight requests get to finish, no new connections are accepted).
 - **[api/index.ts](../../api/index.ts)** - the Vercel serverless entry point (`vercel.json` rewrites every request to `/api`). Builds the same `createApp()` app once at module load (cold start), then on each invocation awaits a **module-scoped** connection gate (`createConnectionGate()`) before calling `app(req, res)` directly as a raw Node request handler (no `.listen()`, Vercel's runtime owns the HTTP server). Creating the gate once, outside the handler function, is what lets a warm serverless instance skip the connection check on every invocation; only a cold start pays for it. A failed attempt is forgotten, so the next request retries instead of failing until the instance restarts (fixed November 2026, was O-1); the request that hit the failure gets `503 { message: "Service temporarily unavailable" }`.
 
 Both entry points read configuration through [src/config/env.ts](../../src/config/env.ts) (see below) and log through [src/config/logger.ts](../../src/config/logger.ts) (`pino`, pretty-printed in `development`, silent in `test`, structured JSON otherwise).
@@ -141,8 +141,8 @@ Everything the API stores lives in PostgreSQL, through [Drizzle ORM](https://orm
 
 - A module's tables are defined in its `<name>.model.ts`, and `src/db/schema.ts` gathers them for drizzle-kit.
 - The SQL under `apps/api/migrations/` is the source of truth for a database.
-  Change a table in code, run `npm run db:generate`, read the SQL, commit both, then run `npm run db:migrate` against each database.
-  Nothing migrates a database on boot or on deploy.
+  Change a table in code, run `pnpm db:generate`, read the SQL, commit both, then run `pnpm db:migrate` against each database.
+  Nothing migrates a database on boot; the API deploy workflows run the migrations before each deploy ([hosting notes](../../../../docs/DatabaseHosting.md#on-deploy)).
 - Primary keys are `uuid`.
   Public identifiers are unchanged: usernames, organization handles and event `uid`s.
 - Emails are the link between tables (`organizations.owner_email`, `organization_follows.follower_email`), with foreign keys that cascade.
@@ -154,14 +154,16 @@ Every column a service filters or sorts by is indexed; read the `.model.ts` file
 
 ## Build, lint, test, deploy
 
-- **`npm run dev`** — `tsx watch src/server.ts`, hot-reloads on file change.
-- **`npm run build`** — `tsc -p tsconfig.json`, emits `dist/`. `tsconfig.json` includes `src/**/*.ts` and `api/**/*.ts`, excludes `tests/**/*.ts` — the test suite is never part of the production build.
-- **`npm run db:generate` / `db:migrate` / `db:seed`** - write a migration from the schema, apply migrations to `DATABASE_URL`, and load demo data. Where to host the database and how deploys migrate it: [docs/DatabaseHosting.md](../../../../docs/DatabaseHosting.md).
-- **`npm start`** — `node dist/src/server.js` (post-build; this is what the `main` field in `package.json` also points at).
-- **`npm run typecheck`** — `tsc --noEmit`, not part of `build`; run it explicitly (or via CI) to catch type errors without emitting.
-- **`npm run lint`** — `eslint . --ext .ts` per [.eslintrc.js](../../.eslintrc.js) (`eslint:recommended` + `@typescript-eslint/recommended`, `no-unused-vars` allows a leading-`_`-prefixed ignore pattern — see `_req`/`_next` throughout the middleware for that convention in use).
-- **Husky** (`prepare: husky install`) runs `lint-staged` (`eslint --fix` + implicitly whatever else is configured) pre-commit on staged `.ts` files; `commitlint.config.js` enforces Conventional Commits via a `commit-msg` hook, same as the frontend.
-- **Deploy**: `vercel.json` rewrites all traffic to `/api` (→ `api/index.ts`). This is the production path (see the README's "Production Release" badge pointing at a Vercel-hosted URL). `npm start` is the fallback for any non-Vercel host (a VM, a container, etc.) — nothing in the codebase assumes one deploy target over the other beyond that one `vercel.json` file.
+The commands below are run from `apps/api`.
+
+- **`pnpm dev`** - `tsx watch src/server.ts`, hot-reloads on file change.
+- **`pnpm build`** - `tsc -p tsconfig.json`, emits `dist/`. `tsconfig.json` includes `src/**/*.ts` and `api/**/*.ts`, excludes `tests/**/*.ts` - the test suite is never part of the production build.
+- **`pnpm db:generate` / `db:migrate` / `db:seed`** - write a migration from the schema, apply migrations to `DATABASE_URL`, and load demo data. Where to host the database and how deploys migrate it: [docs/DatabaseHosting.md](../../../../docs/DatabaseHosting.md).
+- **`pnpm start`** - `node dist/src/server.js` (post-build; this is what the `main` field in `package.json` also points at).
+- **`pnpm type-check`** - `tsc --noEmit`, not part of `build`; run it explicitly (or via CI) to catch type errors without emitting.
+- **`pnpm lint`** - `eslint . --ext .ts` per [.eslintrc.js](../../.eslintrc.js) (`eslint:recommended` + `@typescript-eslint/recommended`, `no-unused-vars` allows a leading-`_`-prefixed ignore pattern - see `_req`/`_next` throughout the middleware for that convention in use).
+- **Git hooks**: `apps/api/.husky/` holds a `lint-staged` pre-commit hook and a `commitlint` commit-message hook, but no script installs them, so a fresh clone runs neither. Superseded, 2026-11-30: this entry described a `prepare` script that does not exist.
+- **Deploy**: `vercel.json` rewrites all traffic to `/api` (→ `api/index.ts`). This is the production path, served at `https://api.karmacircle.org`. `pnpm start` is the fallback for any non-Vercel host (a VM, a container, etc.) - nothing in the codebase assumes one deploy target over the other beyond that one `vercel.json` file.
   `vercel.json` also pins the functions to `sin1` (Singapore), next to the database ([why](../../../../docs/DatabaseHosting.md#region)).
 - **Two lockfiles are live.**
   `vercel build` installs this app's dependencies with npm from `apps/api/package-lock.json`, the nearest lockfile, so that file decides what the deployed API runs.

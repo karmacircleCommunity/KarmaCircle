@@ -23,7 +23,7 @@ If the same arbitrary value would then exist in two places, stop and add a token
 
 - Never write a raw brand hex (`#a8623e`, `rgba(168,98,62,...)`). Use `var(--color-brand)` or `color-mix(in srgb, var(--color-brand) N%, transparent)`.
 - Never write a raw status color (`text-red-600`, `bg-amber-500`). Use `text-error` / `text-warning` / `text-success` / `text-info`.
-- Never write `leading-<decimal>` for a unitless ratio. See [03-typography.md](./03-typography.md#leading-is-a-trap).
+- Never write `leading-<decimal>` for a unitless ratio. See [03-typography.md](./03-typography.md#leading-decimal-is-a-trap).
 - Never write a hand-authored global CSS rule outside `@layer`. See [04-spacing-layout.md](./04-spacing-layout.md#the-cascade-rule).
 - Never render `<Button>` with no `className`. It ships no shape. See [08-components-shared.md](./08-components-shared.md#button).
 - Never add a looping animation on or near a reading surface. See [07-motion.md](./07-motion.md#the-loop-bar).

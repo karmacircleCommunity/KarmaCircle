@@ -1,15 +1,28 @@
 # Fork and clone KarmaCircle
 
 1. Create a fork from the [KarmaCircle repository](https://github.com/karmacircleCommunity/KarmaCircle).
-2. Clone your fork to your computer.
-3. Add the upstream repository so you can fetch updates.
-4. Read [CONTRIBUTING.md](../CONTRIBUTING.md), then follow the [local development guide](./LocalDevSetup.md) or the app-specific [frontend](./FrontendSetup.md) and [backend](../apps/api/docs/BackendSetup.md) guides.
+2. Clone your fork, replacing `YOUR-GITHUB-NAME` with your GitHub account name:
 
 ```bash
 git clone https://github.com/YOUR-GITHUB-NAME/KarmaCircle.git
+```
+
+```bash
 cd KarmaCircle
+```
+
+3. Add the original repository as `upstream`, so you can fetch updates:
+
+```bash
 git remote add upstream https://github.com/karmacircleCommunity/KarmaCircle.git
 ```
 
-Replace `YOUR-GITHUB-NAME` with your GitHub account name.
-Keep your fork in sync with the repository's default branch before starting assigned work.
+4. Fetch the latest changes before starting assigned work:
+
+```bash
+git fetch upstream
+```
+
+5. Read [CONTRIBUTING.md](../CONTRIBUTING.md), then follow the [local development guide](./LocalDevSetup.md).
+
+Keep your fork in sync with the `main` branch.

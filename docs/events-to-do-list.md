@@ -150,6 +150,8 @@ Check the preview, the slow-network behavior, and what is shown when the image i
 
 ## 3. Database (MongoDB)
 
+Superseded, 2026-11-29: the API moved to PostgreSQL, so the items below record work done on the earlier database.
+
 ### DB-1 Cover images are stored inside the event document
 Status: done (2026-11-23). Priority: P1.
 The browser sent the image as a text string and it was saved in the event record, so the public list returned every cover image in every response.

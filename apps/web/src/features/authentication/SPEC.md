@@ -149,7 +149,7 @@ Also exports `individualInitialFormState` and `organizationInitialFormState` —
 A higher-order component: `DonotRenderWhenLoggedIn(Component) → WrappedComponent`.
 Applied once to `Auth` in [routesConfig.tsx](../../../src/app/routes/routesConfig.tsx), and that one wrapped component is mounted at both `/auth/signup` and `/auth/signin`.
 Guard condition: `useSelector(selectIsLoggedIn)` alone redirects (`<Navigate to="/" />`).
-Previously also required `Cookies.get("Token")` — dropped August 2026, since that cookie is `httpOnly` for Google OAuth sessions and so can never be read here, meaning a Google-signed-in user would fail this guard and land back on the sign-in page. See [state-management.md](../../../../../docs/specs/state-management.md#is-the-user-logged-in--one-real-check-one-stale-outlier).
+Previously also required `Cookies.get("Token")` - dropped August 2026, since that cookie is `httpOnly` for Google OAuth sessions and so can never be read here, meaning a Google-signed-in user would fail this guard and land back on the sign-in page. See [state-management.md](../../../../../docs/specs/state-management.md#authentication-checks-across-routed-ui).
 This HOC protects exactly these two routes; there is no equivalent "require login" guard anywhere in the app.
 
 ## `components/AuthButton.tsx` — unused

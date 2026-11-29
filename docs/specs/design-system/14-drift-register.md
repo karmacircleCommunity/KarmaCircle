@@ -10,6 +10,8 @@ Status key: **OPEN** (still in the code) / **FIXED** (corrected, kept for one cy
 
 ---
 
+<a name="d1"></a>
+
 ## D1 — Brand hex frozen inside shadows — OPEN
 
 `rgba(168,98,62,0.5)` and `rgba(168,98,62,0.55)` are `--color-brand` at 50% and 55%, written as literals.
@@ -23,6 +25,8 @@ The card hover and the toast shadow already use this form; copy them.
 
 ---
 
+<a name="d2"></a>
+
 ## D2 — Raw status colors still in four files — OPEN
 
 The September 2026 migration onto `text-error` / `text-warning` covered auth and the setup wizard. It did not cover:
@@ -34,11 +38,15 @@ The September 2026 migration onto `text-error` / `text-warning` covered auth and
 | `features/events/components/CreateEvent.tsx` | 11 |
 | `features/events/components/CreateEvents.tsx` | 8 |
 
+Superseded, 2026-11-30: `CreateEvent.tsx` has since been deleted, so its row above and its lines under D8 no longer apply. The counts were not rechecked.
+
 Plus one amber badge: [features/organizations/components/OrganizationSetupGate.tsx:101](../../../apps/web/src/features/organizations/components/OrganizationSetupGate.tsx#L101) uses `border-amber-500/30 bg-amber-500/10 text-amber-700`.
 
 **Fix:** `text-error`; and `border-warning/30 bg-warning/10 text-warning` for the badge.
 
 ---
+
+<a name="d3"></a>
 
 ## D3 — Mulish is declared but not loaded — OPEN
 
@@ -52,6 +60,8 @@ Do not leave it ambiguous.
 
 ---
 
+<a name="d4"></a>
+
 ## D4 — Two Google Font faces loaded and never used — FIXED 2026-11-29
 
 [apps/web/index.html](../../../apps/web/index.html) loads **Ubuntu (400)** and **Open Sans (400)**.
@@ -61,6 +71,8 @@ Two render-blocking stylesheet requests for nothing.
 **Fix:** delete both `<link>` tags.
 
 ---
+
+<a name="d5"></a>
 
 ## D5 — `Modal`'s close button is an empty Bootstrap class — OPEN
 
@@ -73,6 +85,8 @@ The button is therefore an invisible, empty click target with `aria-label="Close
 Same component, two further gaps: `max-[525px]:text-center` contradicts the mobile left-alignment rule, and there is no `role="dialog"`, `aria-modal`, focus trap or Escape handler.
 
 ---
+
+<a name="d6"></a>
 
 ## D6 — Browser and PWA chrome colors are not the brand — OPEN
 
@@ -91,6 +105,8 @@ Same component, two further gaps: `max-[525px]:text-center` contradicts the mobi
 
 ---
 
+<a name="d7"></a>
+
 ## D7 — Broken icon references in `index.html` — OPEN
 
 - `<link rel="apple-touch-icon" href="/logo192.png">` — **`public/logo192.png` does not exist.**
@@ -99,6 +115,8 @@ Same component, two further gaps: `max-[525px]:text-center` contradicts the mobi
 `og:image` / `twitter:image` hotlink `raw.githubusercontent.com` and point at an **SVG**, which social-card scrapers do not reliably render.
 
 ---
+
+<a name="d8"></a>
 
 ## D8 — One-off hexes that should be tokens or existing utilities — OPEN
 
@@ -116,6 +134,8 @@ Same component, two further gaps: `max-[525px]:text-center` contradicts the mobi
 
 ---
 
+<a name="d9"></a>
+
 ## D9 — `Header.tsx` is legacy — OPEN
 
 [components/header/Header.tsx](../../../apps/web/src/components/header/Header.tsx):
@@ -130,6 +150,8 @@ Same component, two further gaps: `max-[525px]:text-center` contradicts the mobi
 
 ---
 
+<a name="d10"></a>
+
 ## D10 — `BacktoTop` is not keyboard reachable — OPEN
 
 [components/buttons/BacktoTop.tsx:56](../../../apps/web/src/components/buttons/BacktoTop.tsx#L56) is a `<div onClick>` with no `role`, no `aria-label` and no `tabIndex`.
@@ -138,6 +160,8 @@ Same component, two further gaps: `max-[525px]:text-center` contradicts the mobi
 
 ---
 
+<a name="d11"></a>
+
 ## D11 — Two `.css` files remain inside features — OPEN
 
 `features/onboarding-profile/pages/UserProfile.css` and `features/donate-shop-trending/pages/Donate.css` predate the Tailwind migration.
@@ -145,12 +169,16 @@ Same component, two further gaps: `max-[525px]:text-center` contradicts the mobi
 
 ---
 
+<a name="d12"></a>
+
 ## D12 — Legacy arbitrary breakpoints — OPEN
 
 `max-[540px]:` (20), `max-[991px]:` (14), `max-[525px]:` (11), `max-[767px]:` (2) each exist in exactly one component family and duplicate a nearby standard tier.
 Consolidate onto `sm:` / `lg:` and the three `@custom-variant` tiers when touching those files.
 
 ---
+
+<a name="d13"></a>
 
 ## D13 — The `karmacircle-brand` repo is a manual copy — OPEN, structural
 
@@ -162,6 +190,8 @@ Nothing enforces the two staying identical.
 Note the mirror is **not** total — see D14 for the two places the brand repo now deliberately diverges, and why copying them back here would be wrong.
 
 ---
+
+<a name="d14"></a>
 
 ## D14 — The brand site has tokens this app doesn't, and one it must not copy back — OPEN
 
@@ -199,6 +229,8 @@ No equivalent is needed here while the app stays light-only; `--color-border-mut
 
 ---
 
+<a name="d15"></a>
+
 ## D15 — `OrganizationCard`'s hover no longer matches `EventCard` — OPEN, deliberate
 
 The "standardized August 2026" card hover ([06-radius-elevation.md](./06-radius-elevation.md#card-hover-standardized-august-2026)) — `-translate-y-1` plus a brand glow — was shared identically by all three cards. September 2026: direct feedback that `/organizations` specifically read as "nothing happens" on hover led to [features/organizations/components/OrganizationCard.tsx](../../../apps/web/src/features/organizations/components/OrganizationCard.tsx) alone gaining a richer variant — `-translate-y-1.5`, a bigger shadow bloom, the name shifting to `text-brand`, and the arrow gaining a filled circle behind it (see that file's own doc comment for the exact classes).
@@ -208,6 +240,8 @@ The "standardized August 2026" card hover ([06-radius-elevation.md](./06-radius-
 **Fix, if `/events` gets the same complaint:** copy `OrganizationCard`'s hover classes onto `EventCard` and fold the two variants back into one entry in [07-motion.md](./07-motion.md#app-wide-interaction-conventions), rather than letting a third variant appear.
 
 ---
+
+<a name="d16"></a>
 
 ## D16 — One native `<select>` remains outside the event form — OPEN
 

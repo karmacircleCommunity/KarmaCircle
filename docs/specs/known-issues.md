@@ -8,10 +8,10 @@ Treat entries here as **things to be aware of**, not necessarily things to fix u
 
 [performance-seo-audit.md](./performance-seo-audit.md) tracks the full RCA, measurements, source evidence, and acceptance checks.
 This audit used the supplied dev-server screenshot, static source inspection, and a successful production build; browser/Lighthouse and deployed-site verification remain pending.
-All findings remain open.
+Findings are open unless marked otherwise.
 
-- **PERF-01/02:** large development icon-family modules and eager non-home routes; production main JavaScript remains oversized (see [performance-seo-audit.md](./performance-seo-audit.md) for dated measurements).
-- **PERF-03/04:** multiple global font stylesheet requests, plus public rendering gated by session verification for persisted logged-in users.
+- **PERF-01:** large development icon-family modules. PERF-02, eager non-home routes, was addressed on 2026-11-29 (see [performance-seo-audit.md](./performance-seo-audit.md) for dated measurements).
+- **PERF-03/04:** global font stylesheet requests (partly addressed 2026-11-29), plus public rendering gated by session verification for persisted logged-in users.
 - **PERF-05/06:** profile hero animation/runtime work and responsive raster delivery before assigning measured user impact.
 - **SEO-01/02:** directory and event pages declare no canonical (the wrong homepage one was removed 2026-11-29); both sitemaps list obsolete routes and disagree.
 - **SEO-03/04/05:** catch-all status-200 configuration risks soft 404s, public details lack distinct metadata, and utility/token routes lack an explicit noindex policy.
@@ -24,8 +24,7 @@ Read it before touching any component, and delete an entry there in the same com
 
 ## Build / config
 
-- **Superseded, 2026-11-02: root task orchestration had not been smoke-tested from a clean checkout.** Root scripts now map to both workspace apps and were exercised from a clean archive checkout using the pinned pnpm and a supported Node version. Build, lint, type-check, and test passed; root `dev` started both apps on isolated ports with a separate local Mongo database. The standard frontend port was already occupied by the user's running app during that check, so no default-port startup claim is made from the isolated run. `.claude/launch.json`'s `karmacircle-dev` config intentionally starts only the frontend.
-- **`docs/DockerSetup.md` lists backend env vars for what is actually a frontend-only `docker-compose.dev.yaml`.** The guide's "Step 3 - Add env variables" lists `MONGO_URI`, `RAZORPAY_KEY_ID`, `KEY_ID`, `KEY_SECRET` — none of which the frontend container reads (it only needs `VITE_API_URL`/`VITE_RAZORPAY_KEY_ID`, per `apps/web/.env.example`). Predates the monorepo migration; likely copy-pasted from backend docs at some point. Fix: rewrite that section to match what `apps/web`'s own `.env.example` actually documents.
+- **Superseded, 2026-11-02: root task orchestration had not been smoke-tested from a clean checkout.** Root scripts now map to both workspace apps and were exercised from a clean archive checkout using the pinned pnpm and a supported Node version. Build, lint, type-check, and test passed; root `dev` started both apps on isolated ports with a separate local database (MongoDB at the time). The standard frontend port was already occupied by the user's running app during that check, so no default-port startup claim is made from the isolated run. `.claude/launch.json`'s `karmacircle-dev` config intentionally starts only the frontend.
 - ~~`QueryClientProvider` wraps the whole app but nothing uses it.~~ Removed 2026-11-29. The `@tanstack/react-query`, `@mui/x-date-pickers` and `dayjs` adapter packages are no longer imported by `App.tsx`; `@tanstack/react-query` and `@mui/x-date-pickers` are still listed in `package.json`.
 
 ## Local dev database can accumulate test-generated organizations
@@ -33,9 +32,9 @@ Read it before touching any component, and delete an entry there in the same com
 `apps/web/e2e/organizations/organization-setup.spec.ts` creates a fresh
 `"Riverbank Relief <SUFFIX>"` organization every run (`<SUFFIX>` is that
 run's `Date.now()` timestamp, digit-mapped through `"ABCDEFGHIJ"`). This is
-meant to run against the isolated in-memory e2e server, but if it's ever run
+meant to run against the isolated e2e server and its own database, but if it's ever run
 against a real local dev database instead (`E2E_API_URL` pointed at `apps/api`
-directly), those organizations land in the real `organizations` collection
+directly), those organizations land in the real `organizations` table
 and show up in `/organizations` looking like garbled test data. `apps/api/scripts/clean-e2e-orgs.ts`
 (September 2026) finds and, with `--force`, removes them by that exact name
 pattern — dry-run by default. Not a code bug, but worth knowing about if a
@@ -45,12 +44,13 @@ local directory ever looks unexpectedly full of near-identical
 ## Real file upload still doesn't exist
 
 `Organization.logo`/`cover`/`gallery` and each `leadership[].photo` (see
-[organizations.md](./organizations.md#leadership-social-links-sponsorship-and-events-september-2026))
+[organizations.md](../../apps/api/docs/specs/organizations.md#leadership-social-links-sponsorship-and-events-september-2026))
 are all plain pasted URLs, matching the pattern `website` already used —
 this was an explicit, deliberate choice (not an oversight) when the
 leadership/social/sponsorship fields were added in September 2026, made
 because building a real upload endpoint needs a storage decision (disk vs.
-Mongo GridFS vs. a cloud bucket) that pass didn't make. It's on the backlog
+database storage vs. a cloud bucket) that pass didn't make. Event covers have
+used Vercel Blob since November 2026; these organization images have not. It's on the backlog
 as a real follow-up, not quietly dropped.
 
 ## Routing
@@ -201,7 +201,7 @@ Each feature folder now has a `SPEC.md` colocated inside it (e.g. [`apps/web/src
 - **`donate-shop-trending/services/PaymentGateway.ts` reads `data.currency`/`data.id` instead of `data.data.currency`/`data.data.id`** off the Axios response — both would be `undefined`, which would very likely break Razorpay's checkout widget (`order_id` is required) even after `Donate.tsx`'s broken imports and login-gate are fixed. See [donate-shop-trending/SPEC.md](../../apps/web/src/features/donate-shop-trending/SPEC.md#servicespaymentgatewayts--displayrazorpaymoney).
 - **`Donate.tsx`'s `loadScript` `useEffect` has no dependency array** — it re-injects the Razorpay checkout `<script>` tag into `document.body` on every render, not just on mount. Its login gate previously redirected to `/user/login`, a route that doesn't exist; that now correctly points at `/auth/signin`, and the gate reads Redux rather than an `isLoggedIn` cookie the API no longer sets. See [donate-shop-trending/SPEC.md](../../apps/web/src/features/donate-shop-trending/SPEC.md#pagesdonatetsx--broken-imports-not-routed-would-fail-to-build-if-reached).
 - **`AuthButton.tsx`** (already-unused, see above) **also navigates to `/auth/login`, a route that doesn't exist** (should be `/auth/signin`) — latent since the component isn't rendered anywhere today. See [authentication/SPEC.md](../../apps/web/src/features/authentication/SPEC.md#componentsauthbuttontsx--unused).
-- **`onboarding-profile/pages/UserProfile.tsx` (already unrouted, see above) mixes hardcoded placeholder text directly with real fetched data** (Lorem Ipsum and a hardcoded "Kolkata, West Bengal, India" address are concatenated onto, not replaced by, the real `about`/city/state/country fields) and **hardcodes `(He/Him)` as the pronoun line for every profile** — this prototype is not usable as a public profile page; routing it would require a product decision and further work. Its owner check now reads Redux identity; see [onboarding-profile/SPEC.md](../../apps/web/src/features/onboarding-profile/SPEC.md#pagesuserprofiletsx--not-routed-work-in-progress).
+- **`onboarding-profile/pages/UserProfile.tsx` (already unrouted, see above) mixes hardcoded placeholder text directly with real fetched data** (Lorem Ipsum and a hardcoded "Kolkata, West Bengal, India" address are concatenated onto, not replaced by, the real `about`/city/state/country fields) and **hardcodes `(He/Him)` as the pronoun line for every profile** - this prototype is not usable as a public profile page; routing it would require a product decision and further work. Its owner check now reads Redux identity; see [onboarding-profile/SPEC.md](../../apps/web/src/features/onboarding-profile/SPEC.md#pagesuserprofiletsx--retained-inactive-prototype-not-routed).
 - ~~No app-wide React error boundary.~~ Routes are wrapped in `RouteErrorBoundary` since 2026-11-29; see [error-handling.md](./error-handling.md).
 - **Superseded, 2026-11-02: Google Places autocomplete note.** The old note described a Google Places integration and `VITE_GOOGLE_MAPS_API_KEY`; that implementation does not exist.
   Current code uses optional Geoapify autocomplete in `apps/web/src/features/onboarding-profile/utils/geoapify.ts`, enabled by `VITE_GEOAPIFY_API_KEY`.

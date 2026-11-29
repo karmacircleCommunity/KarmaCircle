@@ -62,19 +62,19 @@ PWA support is not wanted for now (2026-11-29).
 
 - Environment variables are read via `import.meta.env.*` and must be prefixed `VITE_`.
   The frontend reads `VITE_API_URL`, optional `VITE_GEOAPIFY_API_KEY`, and `VITE_RAZORPAY_KEY_ID`.
-  See [LocalDevSetup.md](../LocalDevSetup.md) for which ones are required or optional.
-- `eslint.config.js` and `.prettierrc` define lint/format rules; `husky` + `lint-staged` run `eslint --fix` and `prettier --write` on staged `.js`/`.jsx`/`.ts`/`.tsx` files pre-commit.
-- `commitlint.config.js` enforces Conventional Commits via a husky `commit-msg` hook.
+  See [LocalDevSetup.md](../LocalDevSetup.md#web-app-appswebenv) for which ones are required or optional.
+- `eslint.config.js` and the root `.prettierrc` define lint/format rules. `apps/web/package.json` configures `lint-staged`, but the root pre-commit hook has it commented out.
+- `commitlint.config.js` sets Conventional Commits, used by the `.husky/commit-msg` hook. No script installs the hooks, so a fresh clone does not run them.
 
 ## TypeScript
 
-`tsconfig.json` at the repo root added TypeScript to the project (replacing `jsconfig.json`, which it superseded — its `paths` are the same alias table, kept in sync with `vite.config.mjs`).
+`apps/web/tsconfig.json` added TypeScript to the project (replacing `jsconfig.json`, which it superseded - its `paths` are the same alias table, kept in sync with `vite.config.mjs`).
 It sets `allowJs: true` / `checkJs: false` and `moduleResolution: "bundler"` (matching Vite's own resolution); `allowJs`/`checkJs` are vestigial now that the conversion is complete (no `.js`/`.jsx` files remain under `apps/web/src/`), kept only because there's no reason to churn the config.
-Vite/esbuild already strip types from `.ts`/`.tsx` at bundle time with no config changes needed; `npm run type-check` (`tsc --noEmit`) is the actual type-checking step and isn't part of `npm run build`.
+Vite/esbuild already strip types from `.ts`/`.tsx` at bundle time with no config changes needed; `pnpm type-check` (`tsc --noEmit`) is the actual type-checking step and isn't part of `pnpm build`.
 `eslint.config.js` adds `typescript-eslint`'s recommended rules scoped to `**/*.{ts,tsx}` only, alongside the existing JS/React rules.
 The conversion happened feature-by-feature (not as one repo-wide pass) ending with the shared layer (`apps/web/src/components/`, `apps/web/src/services/`, `apps/web/src/statics/`, `apps/web/src/utils/`) — see [README.md](./README.md#typescript).
 The sibling-`.d.ts`-bridge convention this doc used to describe for shared JS dependencies (e.g. a `apps/web/src/statics/Constants.d.ts` next to the still-JS `Constants.js`) no longer applies — every former bridge target got real types directly and the bridge files were deleted.
-Each feature's type surface lives in a colocated `types/` folder (`apps/web/src/features/<name>/types/`, or `apps/web/src/types/` for cross-feature types), split by declaration kind rather than combined into one file: `interfaces.ts` for `interface` declarations, `enums.ts` for `enum` declarations, `types.ts` for type aliases. See [CLAUDE.md](../../CLAUDE.md#coding-conventions-for-this-repo).
+Each feature's type surface lives in a colocated `types/` folder (`apps/web/src/features/<name>/types/`, or `apps/web/src/types/` for cross-feature types), split by declaration kind rather than combined into one file: `interfaces.ts` for `interface` declarations, `enums.ts` for `enum` declarations, `types.ts` for type aliases. See [CLAUDE.md](../../CLAUDE.md#coding-conventions--appsweb-frontend).
 
 ## Directory layout
 

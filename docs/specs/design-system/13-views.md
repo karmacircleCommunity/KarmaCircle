@@ -45,7 +45,8 @@ There is no third shell. If a new flow needs one, it needs `SplitPanelLayout` wi
 
 ## Ambiguity warning
 
-`apps/web` has several places where two components do overlapping things: two profile-edit modals, a live `CreateEvents.tsx` form plus its retired profile-editor copy `CreateEvent.tsx`, and two auth-validation systems.
+`apps/web` has several places where two components do overlapping things: two profile-edit modals, and two auth-validation systems.
+Superseded, 2026-11-30: the retired event form `CreateEvent.tsx` has been deleted, and `CreateEvents.tsx` is the one event form.
 `UserProfile.tsx` is an unrouted legacy profile prototype; the only routed public profile is the organization profile.
 All are catalogued in [docs/specs/known-issues.md](../known-issues.md).
 
