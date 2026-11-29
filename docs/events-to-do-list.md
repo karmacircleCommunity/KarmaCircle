@@ -206,6 +206,8 @@ What is left: `zod` 3 to 4 is a breaking upgrade that touches every schema in th
 The remaining critical `tar` and the npm tooling flaws live inside `semantic-release`'s bundled `npm`, which is development-only and never ships with the API.
 `apps/web` was not touched, and `vite` in the web app has open advisories of its own.
 `npm audit` also does not run in CI yet.
+Update (2026-11-29): the web app and worker advisories that have a patch or minor fix are applied, which supersedes the two lines above about `apps/web` and which lockfile counts.
+What is still open, and why, is in [security.md](./specs/security.md#alert-triage-2026-11-29).
 
 ### S-4 Large request bodies are accepted on every route
 Status: done (2026-11-19). Priority: P2.
