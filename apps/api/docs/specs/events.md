@@ -1,33 +1,37 @@
 # Events Module
 
 [src/modules/events/](../../src/modules/events/) - list events (all, or one by `uid`), create an event as the authenticated host, edit it and cancel it, let an attendee join and leave (with an optional capacity), and give the host an attendee list with check-in.
-Owns the `Event`, `EventRegistration` and `EventInvite` models.
+Owns the `events`, `event_registrations` and `event_invites` tables (PostgreSQL since 2026-11-29).
 
 Besides the routes, controller, service, validation and model files, the module has `event.presenter.ts` (the one way an event becomes a response, see "Meeting link privacy") and `event.notifications.ts` (the emails that follow a change, see "Emails").
 
 ## `event.model.ts`
 
-`model<IEvent>("Event", ...)`, `{ timestamps: true }` (adds
-`createdAt`/`updatedAt` automatically).
+`events` has a `uuid` primary key, a unique `uid`, check constraints on `mode`, `status`, `access`, `capacity` and `registration_count`, and a check that only a draft may lack a `description`.
+Unset optional columns are left out of responses; `about`, `tags`, `bringAlong` and `languages` are `text[]` and default to `[]`; `agenda`, `cost` and `fundraiser` are `jsonb`.
+Responses keep the earlier shape: the id is `_id`, and `__v` is the `version` column.
+`createdAt` and `updatedAt` are set automatically.
+
+`event_registrations` is unique on `(event_uid, user_id)` and `event_invites` on `(event_uid, email)`.
+Both point at `events.uid`, and registrations at `users.id`, with cascading foreign keys, so deleting a draft also removes its invitations.
 
 | Field                                              | Type                                                               | Notes                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | -------------------------------------------------- | ------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `name`, `description` | `string` (trimmed; `name` required, `description` required unless `status` is `draft`) | See "Drafts and publishing rules" |
 | `uid`                                              | `string` (required, unique URL-safe slug)                          | The final path segment for the event's KarmaCircle page at `/events/:uid`; it is not an external website URL                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| `hostUsername`, `hostName`                         | `string` (required)                                                | **Set by the server** from the authenticated caller's own `User` record — never accepted from the request body (see below)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
-| `organizerHandle`                                  | `string?`, indexed                                                 | **September 2026, tightened later the same month.** The real link to the `organizations` collection, set by the server (never from the request body) from the host's own `Organization` record. `createEvent()` now rejects a non-organization host outright (`403 NOT_AN_ORGANIZATION` - see `event.service.ts` below), so this is never unset for a newly created event; still `?`/optional on the schema only for defensive typing against a pre-existing/malformed document. `hostUsername`/`hostName` above are unchanged and stay as the free-text snapshot; this is the field an organization's public profile actually queries by (see below) |
+| `hostUsername`, `hostName`                         | `string` (required)                                                | **Set by the server** from the authenticated caller's own account - never accepted from the request body (see below)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `organizerHandle` | `string` (required), foreign key to `organizations.handle`, indexed | The organization that owns the event, set by the server from the host's own record (never from the request body). `createEvent()` rejects a non-organization host (`403 NOT_AN_ORGANIZATION`). It is the one ownership rule, and what an organization's public profile queries by |
 | `coverImage` | `string?` (trimmed) | Required to publish, see "Drafts and publishing rules" |
 | `mode`                                             | `"Online" \| "Offline" \| "Hybrid"` (required, `enum`) | Where it happens. **`Hybrid` (November 2026, PG-10)** has a venue and a live stream, so it needs the in-person fields and the online ones and keeps both sets of notes. `enum:` is the only hard constraint on a field in this module otherwise |
 | `address`, `city`, `state`, `country`, `mapIframe` | `string?` (trimmed)                                                | Offline events require address, city, state, and country; the legacy `mapIframe` field remains optional and is not rendered by event detail                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | `platform`, `platformLink` | `string?` (trimmed) | A published Online or Hybrid event requires a platform and an absolute HTTP or HTTPS meeting URL; drafts and Offline events do not. `platformLink` is private, see "Meeting link privacy" |
 | `startTime`, `endTime`, `startDate`, `endDate`     | `Date` (all required)                                              | Four separate date/time fields rather than two combined datetimes — see the frontend's own event-creation spec for how its date/time pickers populate these                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | `isGovernmentSponsored`                            | `boolean`, default `false`                                         | **September 2026.** A trust badge, not a real government API integration — mirrors `Organization.verified` exactly: server/seed-set only, absent from `createEventSchema` entirely, so a client-supplied value is silently stripped by Zod before it ever reaches `event.service.ts` (see `tests/events.test.ts`). Letting an event's own creator self-declare government backing would be trivially fake-able, which is the whole reason `Organization.verified` isn't client-writable either                                                                                                                                                        |
-| `access`                                           | `open` \| `approval` \| `invite`, absent on old events           | **November 2026 (PG-4).** Who can join. Organizer-settable on create and edit. Always read through `effectiveAccess()`: an event with no `access` is `open`, or `approval` if its old `inviteOnly` flag was set. The JSON the API returns always carries `access` and never `inviteOnly` |
-| `inviteOnly`                                       | `boolean?`, retired                                                | **Retired November 2026.** Never written or accepted any more; kept in the schema only so old documents can be read (see `access`). Create and edit drop it like any unknown field |
+| `access` | `open` \| `approval` \| `invite`, default `open` | **November 2026 (PG-4).** Who can join. Organizer-settable on create and edit |
 | `waitlistEnabled`                                  | `boolean`, default `true`                                          | **November 2026 (PG-14).** Whether a full event takes a waitlist. Organizer-settable on create and edit |
 | `capacity`                                         | `number?` (integer, 1 to 100000)                                   | **November 2026 (PG-5).** Most people who can join; absent means no limit. Settable on create and edit (`null` removes it on edit)                                                                                                                                                                                                              |
-| `registrationCount`                                | `number`, default `0`                                              | **November 2026 (PG-5).** How many people are registered, kept in step with `EventRegistration` by `joinEvent` and `leaveEvent` with atomic `$inc`s so the last spot cannot be taken twice. **Only trustworthy for an event with a `capacity`**: `updateEvent` recounts it from the registrations whenever it sets a capacity, which also covers events saved before the field existed, and the web only shows going and spots left when a capacity exists |
-| `status`                                           | `"draft" \| "published" \| "cancelled"`, default `"published"`   | **November 2026 (PG-2, PG-15).** Where the event is in its life. A **draft** is saved but visible only to its own organization; **published** is public; **cancelled** stays public with a badge. Postponed is still to do. A document with no stored status reads as `published`. Create may send `draft` or `published`; after that only the publish, unpublish and cancel routes change it (an edit body with `status` is a `400`) |
+| `registrationCount` | `number`, default `0` | **November 2026 (PG-5).** How many registrations are `going`. Changed only in a transaction that holds the event's row lock, so it cannot drift or let the last spot go twice. Setting a capacity recounts it; the web shows going and spots left only when a capacity exists |
+| `status`                                           | `"draft" \| "published" \| "cancelled"`, default `"published"`   | **November 2026 (PG-2, PG-15).** Where the event is in its life. A **draft** is saved but visible only to its own organization; **published** is public; **cancelled** stays public with a badge. Postponed is still to do. Create may send `draft` or `published`; after that only the publish, unpublish and cancel routes change it (an edit body with `status` is a `400`) |
 | `cancelledAt`                                      | `Date?`                                                            | Set when `status` becomes `cancelled`, never cleared (there is no reinstate)                                                                                                                                                                                                                                                                  |
 | `timezone`                                         | `string?` (an IANA name such as `Asia/Kolkata`, or `UTC`)           | **November 2026 (PG-11).** Which clock the organizer meant. `startTime` and `endTime` are exact instants either way; this does not move them. Validated against the runtime's own timezone database (`isValidTimeZone`) and only the full `Area/Location` form is accepted (legacy abbreviations such as `IST` are refused because they are ambiguous). Optional, so older events and clients keep working; the web form always sends one. Editable, never removable (`null` is a `400`) |
 | `eventType`                                        | `"volunteering" \| "fundraiser" \| "workshop" \| "awareness" \| "meetup" \| "cultural" \| "other"`? | **November 2026 (PG-9).** What kind of event it is. Optional in the API for compatibility with older events and clients; the web form requires it. No `hackathon` value: whether hackathons are an event type is still decided in PG-27 |
@@ -43,26 +47,18 @@ Besides the routes, controller, service, validation and model files, the module 
 | `minimumAge`                                       | `number?`                                                          | Set only where there's a real restriction                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | `contactEmail`                                     | `string?`                                                          | Shown on the detail page's join panel                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 
-All of the September 2026 fields above follow the same nested-sub-schema
-convention `organization.model.ts` established for
-`leadership`/`socialLinks`/`sponsorship` — `_id: false` sub-schemas for
-structured fields (`agenda`, `cost`, `fundraiser`) rather than flat scalars, and
-a plain default for the two booleans.
-
-**Capacity (November 2026, PG-5).** An event can carry a `capacity`. Joining
-reserves a spot first with one atomic update (`findOneAndUpdate` on the event,
-matching only while there is no capacity or `registrationCount < capacity`, with
-`$inc: { registrationCount: 1 }`); no match is `409 "This event is full."`. If the
-registration cannot then be saved, the spot is given back. An attendee who is
-already registered still gets `200 alreadyJoined` from a full event, because that
-check comes before the reservation. Leaving gives a spot back (never below zero).
-`GET /events` returns `capacity` and `registrationCount` with every event; the
-count is an aggregate, never identities.
+**Capacity (November 2026, PG-5).** An event can carry a `capacity`.
+Join, leave, approve, decline, check-in and invite each run in one transaction that first locks the event row (`select ... for update`), so those changes to one event happen one at a time.
+The event cannot be filled, cancelled or taken offline halfway through any of them.
+A full event answers `409 "This event is full."` or waitlists the person.
+An attendee who is already registered still gets `200 alreadyJoined` from a full event.
+Leaving gives a spot back (never below zero).
+`GET /events` returns `capacity` and `registrationCount` with every event; the count is an aggregate, never identities.
 
 **Public reads remain unauthenticated, while joining requires `requireAuth`.**
 `POST /events/:uid/join` stores one registration per event and authenticated user and, depending on the event's access level, makes the person going, pending or waitlisted (see "Access levels, requests, the waitlist and invitations" below); it blocks past events, and sends a confirmation email to the account email only to a person who is going, and only in production.
 In development and test, delivery is suppressed: `emailSent` is `false` and so is `emailFailed`.
-A production email failure does not undo registration; the response then has `emailSent: false` and `emailFailed: true`.
+In production `emailSent: true` means the confirmation was queued with the registration; the worker sends and retries it, so `emailFailed` is always `false`.
 Edits, cancellations, declines and new requests also send email (see "Emails").
 A new registration of a person who is going emails the organization owner (see `POST /events/:uid/join`).
 The separate organization dashboard aggregates registration counts but does not return attendee identities.
@@ -71,19 +67,14 @@ See the frontend's [event lifecycle reference](../../../../docs/specs/events.md#
 
 ## Meeting link privacy
 
-`platformLink` is returned only when the caller is the organization that hosts the event, or holds a registration for it with status `going` (a registration with no stored status counts as `going`).
+`platformLink` is returned only when the caller is the organization that hosts the event, or holds a registration for it with status `going`.
 Everyone else gets the event without the field: signed-out visitors, signed-in people who have not joined, `pending`, `waitlisted` and `declined` people, invited people who have not joined, and other organizations.
 `platform`, `linkDelivery` and `joinRequirements` stay public.
 
-Two layers keep this true:
-
-- The model's `toJSON` transform deletes `platformLink`, so serializing an event document can never leak it by accident.
-- `presentEvents` and `presentEvent` in `event.presenter.ts` restore it for the callers above.
-  Every response that carries an event goes through them: `GET /events` (single by `uid` or `slug`, and every list including `?host=`), `GET /events/mine`, `GET /events/invitations`, and the create, edit, publish, unpublish and cancel responses.
-  A new route that returns events must use them too.
-  A list costs the same number of queries as one event (the viewer, their organization, and one registration query).
-
-A `lean()` query skips `toJSON`, so a lean event must never be sent to a client as it is.
+One door keeps this true: `presentEvents` and `presentEvent` in `event.presenter.ts` drop the link from every event and put it back only for the callers above.
+Every response that carries an event goes through them: `GET /events` (single by `uid` or `slug`, and every list including `?host=`), `GET /events/mine`, `GET /events/invitations`, and the create, edit, publish, unpublish and cancel responses.
+An `IEvent` still holds the link, so a new route that returns events must use them too.
+A list costs the same number of queries as one event (the viewer, their organization, and one registration query).
 The organization dashboard builds its event rows field by field and leaves the link out.
 The confirmation, invitation and update emails do not contain the link either.
 `tests/events-link-privacy.test.ts` covers each viewer on each read.
@@ -115,7 +106,7 @@ Other optional fields keep their own rules, so send them as `null` or leave them
 - for `Hybrid`: all six.
 
 The publishing rules apply to `POST /events/create` with `status: "published"` or no status, and to `POST /events/:uid/publish`.
-`PATCH` of a published (or legacy, status-less) event keeps it complete: the mode's fields must be present after the edit, and a `description` or `coverImage` that the edit **sends** must not be blank (and a description must reach 20 characters).
+`PATCH` of a published event keeps it complete: the mode's fields must be present after the edit, and a `description` or `coverImage` that the edit **sends** must not be blank (and a description must reach 20 characters).
 An older published event saved without a cover, or with a short description, can therefore still have other things edited.
 `PATCH` of a draft uses the draft rules.
 
@@ -140,83 +131,54 @@ A description under 20 characters reads "Description should be between 20 and 20
 
 ## Changes at the same time
 
-The event schema uses Mongoose's `optimisticConcurrency`: every `save()` of a loaded event succeeds only if nobody saved or deleted it since it was read.
+Every change to an event's status or editable fields moves its `version` on, and `updateEvent`, `publishEvent` and `unpublishEvent` write only if the version is still the one they read (`saveEvent`).
 This keeps the rules a change was judged by true when it lands, so a draft cannot be published while another request is emptying it, and an edit or unpublish that read the event before a cancel cannot overwrite the cancellation.
-The loser gets `409 "This event just changed. Reload and try again."` and sends no email.
+The loser gets `409 "This event just changed. Reload and try again."` and queues no email.
 
-- `updateEvent`, `publishEvent` and `unpublishEvent` save through `saveEvent`, which turns `VersionError` and `DocumentNotFoundError` into that `409`.
-- `cancelEvent` is a conditional `findOneAndUpdate` that also increments `__v`; losing it is the same `409`.
+- `cancelEvent` is one conditional update; losing it is the same `409`.
 - `deleteDraft` deletes only while the event is still a draft, and answers the same `409` otherwise.
-- `scripts/migrate-event-covers.ts` increments `__v` when it replaces a cover.
+- `scripts/migrate-event-covers.ts` moves the version on when it replaces a cover.
   Any new direct update of the status or an editable field must do the same.
-- The `registrationCount` increments (join, leave, approve, decline) deliberately leave `__v` alone, so people joining never make an organizer's save fail.
+- Join, leave, approve and decline deliberately leave the version alone, so people joining never make an organizer's save fail.
+  They are serialised by the event's row lock instead (see Capacity above), which an organizer's save also takes.
 
 `tests/events-concurrency.test.ts` forces each interleaving.
 
 ## Emails
 
-All event email lives in `src/config/mailer.ts`, goes out in production only, escapes every value a person typed, and is best effort: a failed send is logged and never fails the request.
-The change is saved before any email is attempted, and the request answers after the sends finish.
+All event email is written in `src/config/mailer.ts`, escapes every value a person typed, and is sent by the worker, not by the request (see [jobs.md](./jobs.md)).
+`event.notifications.ts` is the one door: a service makes its change inside `transactionWithEmails`, and each email it queues there is saved with the change or not at all.
+The worker is woken after the commit.
+Emails are queued in every environment; the worker sends them only in production.
 
-| When | Who | Mailer function |
+| When | Who | Renderer |
 | --- | --- | --- |
-| A person goes straight in, or is approved | that person | `sendEventJoinConfirmation` |
-| A person goes straight in | the organizer | `sendEventJoinOrganizerNotice` |
-| A new `pending` or `waitlisted` registration | the organizer, linking to the attendee page, with the person's name and never their email | `sendEventRequestOrganizerNotice` |
-| A person is invited | the invited address | `sendEventInvitation` |
-| A published event is cancelled | everyone `going`, `pending` or `waitlisted` | `sendEventCancellations` |
-| A published event's time, mode, venue or meeting link changes | everyone `going` | `sendEventUpdates` |
-| A person is declined or removed | that person, only when the decline changed something | `sendEventDecline` |
+| A person goes straight in, or is approved | that person | `renderEventJoinConfirmation` |
+| A person goes straight in | the organizer | `renderEventJoinOrganizerNotice` |
+| A new `pending` or `waitlisted` registration | the organizer, linking to the attendee page, with the person's name and never their email | `renderEventRequestOrganizerNotice` |
+| A person is invited | the invited address | `renderEventInvitation` |
+| A published event is cancelled | everyone `going`, `pending` or `waitlisted` | `renderEventCancellations` |
+| A published event's time, mode, venue or meeting link changes | everyone `going` | `renderEventUpdates` |
+| A person is declined or removed | that person, only when the decline changed something | `renderEventDecline` |
 
 An edit counts as a change only when what an attendee plans around is different: `startTime` or `endTime` (compared to the minute), `mode`, the venue (`address`, `city`, `state`, `country`) of an event that has one, or the meeting link of an event that has one.
-Resending the same values, editing anything else, editing a draft, and clearing a leftover field the mode ignores send nothing.
+Resending the same values, editing anything else, editing a draft, and clearing a leftover field the mode ignores queue nothing.
 The update email says what changed (new times, new format, new venue, or that there is a new meeting link) and links to the event page.
-
-The cancellation and update emails use Resend's batch API (`resend.batch.send`): one message per recipient, never a shared `to` list, in requests of up to 100 (`EMAIL_BATCH_SIZE`) made one after the other.
-The SDK reports a refused request as `{ error }` instead of throwing.
-A request refused with `rate_limit_exceeded` is tried again after 0.5, 1 and 2 seconds (`RATE_LIMIT_RETRY_DELAYS_MS`).
-Nothing from a refused request was accepted, so a retry sends nothing twice.
-Any other failure, or a rate limit that outlasts the retries, is logged with the number of recipients, and the remaining batches still go out.
-`tests/events-emails.test.ts` covers who is told and when, and `tests/mailer.test.ts` covers the contents.
+One message per recipient, never a shared `to` list; a long list is split into jobs of up to 100 messages.
 
 ## `event.service.ts`
 
-- **`findByUid(uid)`** / **`findAll(filters, pagination)`** - no projection; privacy is applied when the result is presented (see "Meeting link privacy").
-  `findAll` builds one `$and` of the optional filters (`host`, `search`, `period`, `mode`, `type`, `access`; see `GET /events`), sorts by `startTime` then `_id`, and counts with the same filter.
-- **`createEvent(email, data)`** — `409 EVENT_UID_ALREADY_EXISTS` if `data.uid`
-  is already taken. A friendly `Event.exists({ uid })` pre-check answers the
-  common case; because that check is not race-safe on its own, `event.save()` is
-  wrapped so a Mongo `11000` duplicate-key error from the schema's unique `uid`
-  index (two organizers submitting the same address at once) is also turned into
-  `AppError(409, EVENT_UID_ALREADY_EXISTS)` (`'Please choose another unique event
-  uid !'`). The unique index is the real guard (fixed November 2026, was CH-7).
-  Looks up the host via `findByEmail(email)` (from `requireAuth`'s
-  `req.auth.email`) — `401 UNAUTHORIZED` if that somehow fails (same "token
-  valid but account gone" edge case as
-  [organizations.md](./organizations.md#get-organizationsdashboard)).
-  **`403 NOT_AN_ORGANIZATION` if that host isn't an organization** (tightened
-  after September 2026's own launch of this pass - previously an individual host
-  was allowed through with `organizerHandle` left `undefined`, which meant a
-  card/detail page for one of those events had no organization to link back to;
-  every event on the circle is meant to be an NGO-run drive). For an
-  organization host, resolves the `Organization` record via `organizations`'
-  `findOrCreateForOwner` (not `findByOwnerEmail`) - the same backfill
-  `organization.controller.ts#getMine`/`updateMine` already rely on, so a
-  pre-split legacy organization account still resolves to a real document rather
-  than `null`. Builds the `Event` as
-  `{ ...data, hostName: host.name, hostUsername: host.userName, organizerHandle: organization.handle }`
-  — **`hostName`/`hostUsername`/`organizerHandle` in the request body, if sent,
-  are silently overwritten** by the authenticated caller's own values; there's
-  no way to create an event on someone else's behalf through this endpoint,
-  which is presumably intentional.
-- **`leaveEvent(email, uid)`**, **`listAttendees`**, **`exportAttendeesCsv`**,
-  **`setCheckIn`**, **`findOrganizerEmail`** (November 2026, PG-3, PG-5 and
-  PG-6) - see the leave, attendees, join and Capacity sections above.
-  `updateEvent` applies `capacity` through `applyCapacity`: a number recounts
-  `registrationCount` from the real registrations and is refused with `409
-  "Capacity cannot be lower than the N people already registered."` if it would be
-  below them; `null` removes the limit.
-- **`updateEvent(email, uid, data)`** / **`cancelEvent(email, uid)`** (November 2026, PG-1 and PG-2) - both start with `findManagedEvent` (event exists, caller is an organization, caller hosts it by the shared `isHostedBy` rule) and `assertEventStillOpen` (`409` for a cancelled or ended event).
+- **`findByUid(uid)`** / **`findAll(filters, pagination)`** - privacy is applied when the result is presented (see "Meeting link privacy").
+  `findAll` combines the optional filters (`host`, `search`, `period`, `mode`, `type`, `access`; see `GET /events`), sorts by `startTime`, then creation time, then `id`, and counts with the same filter.
+- **`createEvent(email, data)`** - `409 EVENT_UID_ALREADY_EXISTS` (`'Please choose another unique event uid !'`) if `data.uid` is taken.
+  A pre-check answers the common case; the insert's `on conflict (uid) do nothing` is the real guard against two organizers submitting the same address at once.
+  Looks up the caller by `req.auth.email` (`401 UNAUTHORIZED` if the account is gone), answers `403 NOT_AN_ORGANIZATION` for a personal account and `400` for an account with no name, then uses `findOrCreateForOwner` so an organization account without a record gets one.
+  `hostName`, `hostUsername` and `organizerHandle` come from the server; the same keys in the request body are ignored.
+- **`joinEvent`**, **`leaveEvent`**, **`approveRegistration`**, **`declineRegistration`**, **`setCheckIn`**, **`inviteByEmail`** - each runs in one transaction holding the event's row lock.
+- **`listAttendees`**, **`exportAttendeesCsv`**, **`listInvites`**, **`revokeInvite`**, **`getRegistrationStatus`** - host or caller scoped reads and the invite removal.
+  `updateEvent` applies `capacity` while holding the lock: a number recounts the people going and refuses a lower limit.
+- **`findHostedSummary(handle, listSize)`** - the events half of the organization dashboard.
+- **`updateEvent(email, uid, data)`** / **`cancelEvent(email, uid)`** (November 2026, PG-1 and PG-2) - both start with `findManagedEvent` (event exists, caller is an organization, caller hosts it by `organizerHandle`) and `assertEventStillOpen` (`409` for a cancelled or ended event).
   `updateEvent` merges the body onto the stored event, re-checks the rules for its status with `assertEventRules` (a future start is required only if `startTime` changed), applies the body with `event.set`, unsets the other mode's fields, saves, and returns the event with what changed for the people going (`null` for a draft or when nothing they plan around moved).
   `cancelEvent` flips `status` and sets `cancelledAt` in one conditional update, so two simultaneous cancels cannot both succeed and email everyone twice (see "Changes at the same time").
   `joinEvent` refuses a cancelled event.
@@ -241,15 +203,14 @@ Only the organization that hosts the event can call it.
 - **Cross-field rules** run in the service on the stored event merged with the body (`assertEventRules`, shared with create through `addEventRuleIssues` in `event.validation.ts`): the end must follow the start, an http(s) meeting link where the mode uses one, and the completeness rules for the event's status (see "Drafts and publishing rules").
   A **start time that is left alone may already be in the past** (an event in progress can still fix a typo), but a **new start time must be in the future** (`requireFutureStart` is only set when the body's `startTime` differs from the stored one).
   A failure is the usual `400 { message: "Validation failed", errors: [{ path, message }] }`.
-- **Switching mode** drops the other mode's fields from the document (Offline
+- **Switching mode** drops the other mode's fields from the event (Offline
   to Online unsets `address`, `city`, `state`, `country`, `mapIframe`; Online to
   Offline unsets `platform`, `platformLink`), so a stale address is never stored
   but hidden.
 - **Ownership** (`findManagedEvent`, shared with cancel): `404` for an unknown
   event, `401` if the token's account is gone, `403 NOT_AN_ORGANIZATION` for a
   personal account, `403 FORBIDDEN` for another organization's event. An event
-  matches its host by `organizerHandle` or, for events saved before that field
-  existed, by `hostUsername`.
+  matches its host by `organizerHandle`.
 - **Locked events:** `409 "A cancelled event cannot be edited."` and `409 "An
   event that has already ended cannot be edited."` (an event is editable until
   its `endTime`).
@@ -283,14 +244,12 @@ No auth. `validate(listEventsQuerySchema, "query")` —
 If either is set: `findByUid` → `404 NOT_FOUND` if none, single event object
 (`page`/`limit` accepted but ignored on this branch). Otherwise: the events as
 `{ data, pagination }` - `eventService.findAll({ host, search, period, mode,
-type, access }, { skip, limit })` runs the `find` and a `countDocuments` in
+type, access }, { skip, limit })` runs the page query and a count in
 parallel over the same filter, so `pagination.total` counts every matching event,
 not the page size. The response shape is unchanged. **`host`**
 (August 2026, matching widened September 2026) narrows that list to one host's
-own events, matched with `$or` against **either** `organizerHandle` (the real
-link) **or** the legacy `hostUsername` string — so an event created before
-`organizerHandle` existed still matches with no backfill migration needed, since
-an organization's `hostUsername` has always equalled its `handle`. It backs the
+own events, matching `organizerHandle` or `hostUsername` (the same value for every event created here).
+It backs the
 frontend's Hosting view of My events and, new in September 2026, an
 organization's public profile ("Events hosted"); the filter is server-side
 precisely so a host with more events than one page still sees all of them (see
@@ -305,10 +264,9 @@ and with each other:
 
 - **`search`** - trimmed, at most 100 characters; a blank value is ignored. A
   case-insensitive literal match (regex characters are escaped) on `name`,
-  `city` or `hostName`. It is an unindexed scan.
-- **Indexes (November 2026, was DB-3):** `(startTime, _id)` serves the directory's order (and the past list); `(endTime)` keeps the upcoming list and its count to the events that have not ended; `(hostUsername, startTime, _id)` and `(organizerHandle, startTime, _id)` serve a host's list, one per branch of its `$or`, in either direction; `uid` is unique.
-  `tests/event-indexes.test.ts` asks MongoDB for the query plans and fails on a collection scan or a blocking sort.
-  Mongoose builds missing indexes when the app connects, but never drops old ones: the retired `organizerHandle_1` index on `events` and `eventUid_1` on `eventregistrations` stay in a database that already has them until someone drops them by hand (harmless, only extra write cost).
+  `city`, `hostName` or a tag (`ILIKE`, with `%` and `_` taken literally). It is an unindexed scan.
+- **Indexes (was DB-3):** `(start_time, created_at, id)` serves the directory's order; `(end_time)` keeps the upcoming list and its count to the events that have not ended; `(host_username, start_time, created_at, id)` and `(organizer_handle, start_time, created_at, id)` serve a host's list; `uid` is unique.
+  Pagination stays page and limit based, so lists use offset, not keyset, pagination.
 - **`period`** - `upcoming` (`endTime >= now`, server clock, so a running event is included) or `past` (`endTime < now`).
   Left out, every event is returned.
 - **`mode`** - `Online`, `Offline` or `Hybrid`.
@@ -326,7 +284,7 @@ and with each other:
 - **`requestCount`** - on the host's own list only (the caller owns the `host`
   handle), each event also carries how many people are pending or waitlisted, from
   one grouped query for the page.
-- **Order** - `startTime` then `_id` (the tiebreaker, so a page boundary never
+- **Order** - `startTime`, then creation time, then `_id` (the tiebreaker, so a page boundary never
   repeats or skips an event), soonest first, except `period=past` (most recent
   first). A host-filtered list with no `period` is newest first, so a host with
   more events than one page keeps its newest and upcoming ones and loses its
@@ -422,12 +380,12 @@ object).
 Requires `requireAuth`; registration identity and confirmation destination come from the authenticated account, never the request body.
 Returns `404` for an unknown event, `409` for a cancelled event, `409` once `startTime` has passed, and `403` for an invite-only event when the person is not invited.
 An attendee who is already registered gets `200 alreadyJoined` (with the standing they hold) next.
-Then, for an event with a capacity, **`409 "This event is full."`** when no spot is left (see Capacity above: the spot is reserved atomically before the registration is written and returned if the write fails).
-A unique compound index on `(eventUid, userId)` makes the write idempotent across retries and concurrent clicks.
-**A new registration of a person who is going also emails the organization owner** (`sendEventJoinOrganizerNotice`: the attendee's name and the running total, never their email; a new request or waitlist spot sends `sendEventRequestOrganizerNotice` instead), production only and best effort like the attendee's own confirmation, and the owner is found from `organizerHandle` (or the host user for an older event).
+Then, for an event with a capacity, **`409 "This event is full."`** when no spot is left and there is no waitlist (see Capacity above).
+The row lock and the unique `(event_uid, user_id)` constraint make the write idempotent across retries and concurrent clicks.
+**A new registration of a person who is going also emails the organization owner** (`renderEventJoinOrganizerNotice`: the attendee's name and the running total, never their email; a new request or waitlist spot queues `renderEventRequestOrganizerNotice` instead), and the owner is found from `organizerHandle`.
 There is no opt-out or digest yet, so a very popular event sends one email per registration.
 New registration returns `201 { joined: true, alreadyJoined: false, emailSent, emailFailed }`; an existing registration returns `200` with `alreadyJoined: true` and both email flags `false`.
-`emailFailed` (2026-11-27) is `true` only when a confirmation was tried and did not go out, so a client can tell that apart from none being sent (development and test, or a repeat join).
+`emailFailed` is kept for clients and is always `false` now that the worker sends (see [jobs.md](./jobs.md)).
 A production confirmation failure is logged, while the saved registration remains successful.
 
 ## `DELETE /events/:uid/registration` (leave)
@@ -450,12 +408,12 @@ identities.
 
 - **`GET /events/:uid/attendees`** - `?page=&limit=` (default 20, maximum 100) and
   an optional `search` (at most 100 characters, a literal case-insensitive match
-  on name or email, regex characters escaped). Registrations oldest first. Returns
+  on name or email, `%` and `_` taken literally). Registrations oldest first. Returns
   `{ event: { uid, name, status, capacity }, data: [{ id, name, email, joinedAt,
   checkedIn, checkedInAt }], pagination, summary: { registered, checkedIn } }`;
   `pagination.total` counts the matches and `summary` counts the whole event.
 - **`PATCH /events/:uid/attendees/:registrationId`** - body `{ checkedIn: boolean }`
-  (strict). `registrationId` must be a 24-character ObjectId (`400` otherwise),
+  (strict). `registrationId` must be a UUID (`400` otherwise),
   and must belong to this event (`404` if not). Checking in someone already
   checked in keeps the original `checkedInAt`; `checkedIn: false` unsets it. A
   **cancelled** event answers `409 "A cancelled event has no check-in."`.
@@ -476,7 +434,7 @@ refined by `isValidTimeZone`: `UTC` or an `Area/Location` name that
 `Intl.DateTimeFormat` accepts). A bad name is a `400` on path `timezone`. It never
 changes `startTime` or `endTime`; the web form reads its date and time pickers in the
 chosen zone and sends the resulting instants. `GET /events` returns it with every
-event that has one. The join confirmation email (`sendEventJoinConfirmation`) writes
+event that has one. The join confirmation email (`renderEventJoinConfirmation`) writes
 the start in the event's own zone with the zone named ("10:00 AM GMT+5:30") when
 there is one, and in UTC with the old " UTC" suffix when there is not or the stored
 value is unusable. `tests/events-timezone.test.ts` covers the validator,
@@ -521,8 +479,7 @@ Requires `requireAuth`; resolves the caller from the auth cookie and returns onl
 Accepts shared `page`/`limit` parameters (default page 1, limit 20, max 100) and `period=upcoming|past` (default `upcoming`).
 Upcoming events have `endTime >= now` (including one running now) and sort by `startTime` ascending; past events have `endTime < now` and sort by `startTime` descending.
 The endpoint does not accept a user identifier and never returns registration attendee details.
-The registration schema indexes `userId` for this attendee lookup, alongside its unique `(eventUid, userId)` constraint and `(eventUid, status, createdAt)` for the attendee list.
-A separate `eventUid` index was removed in November 2026 because those two compound indexes already start with it.
+`userId` is `users.id`. An index on `user_id` serves this attendee lookup, alongside the unique `(event_uid, user_id)` constraint and the `(event_uid, status, created_at, id)` index for the attendee list.
 
 ## Access levels, requests, the waitlist and invitations (November 2026, PG-4 and PG-14)
 
@@ -540,14 +497,14 @@ has a **status**.
   A declined person cannot ask again; only the organizer can approve them later.
   `note` (up to 300 characters after trimming, `joinBodySchema`) is stored when a new request or waitlist spot is created, and shown on the attendee list.
   A blank note is not stored, and asking again does not change an earlier note.
-- **`POST /events/:uid/join`** (optional body `{ note? }`, ignored when the person goes straight in): an invited email becomes `going`, on any level, even when full and past the capacity, and marks the invitation used; an `invite` event without an invitation is `403`; an `open` event takes a spot atomically, or waitlists the person when full and `waitlistEnabled`, or answers `409 "This event is full."` when the waitlist is off; an `approval` event makes the person `pending`, or `waitlisted` when it is already full and the waitlist is on.
+- **`POST /events/:uid/join`** (optional body `{ note? }`, ignored when the person goes straight in): an invited email becomes `going`, on any level, even when full and past the capacity, and marks the invitation used; an `invite` event without an invitation is `403`; an `open` event takes a spot, or waitlists the person when full and `waitlistEnabled`, or answers `409 "This event is full."` when the waitlist is off; an `approval` event makes the person `pending`, or `waitlisted` when it is already full and the waitlist is on.
   Response: `{ message, joined, status, alreadyJoined, emailSent, emailFailed }` (`201`, or `200` for a repeat).
   Only a person who is going gets the confirmation and the organizer's joined notice; a new request or waitlist spot emails the organizer a request notice.
 - **Waitlist.** Promotion is manual: nobody moves up when a spot opens or the
   capacity is raised. Approving or moving someone up on a full event is allowed and
   goes past the capacity (Full is a soft limit, and the page shows no spots left,
   never a count past the cap).
-- **`POST /events/:uid/attendees/:registrationId/approve`** and **`/decline`** (host only, `requireAuth`): approve moves a pending, waitlisted or declined person to `going` and takes a spot (idempotent for someone already going), and emails them the join confirmation in production; decline sets `declined`, releases the spot if they were going and clears their check-in.
+- **`POST /events/:uid/attendees/:registrationId/approve`** and **`/decline`** (host only, `requireAuth`): approve moves a pending, waitlisted or declined person to `going` and takes a spot (idempotent for someone already going), and queues them the join confirmation; decline sets `declined`, releases the spot if they were going and clears their check-in.
   The declined person is emailed, unless they were already declined.
   `409` for a cancelled event (`"This event was cancelled."`) and for either action after the event ended (`"This event has already ended, so who is going can no longer change."`), `404` for an unknown registration, `403` for anyone but the host.
   Response `{ attendee }`.
@@ -558,7 +515,7 @@ has a **status**.
   The CSV export and check-in apply to people who are going.
 - **Invitations.** `POST /events/:uid/invites` `{ emails: string[] }` (1 to 50, at
   most 200 per event; lower-cased, de-duplicated) saves an `EventInvite` per new
-  email and emails each one (`sendEventInvitation`, production only, best effort).
+  email and emails each one (`renderEventInvitation`, queued).
   Emails already invited, or already holding a registration for the event, are
   skipped and reported: `{ invited, skipped: [{ email, reason }] }` with
   `already-invited` or `already-registered` (to settle someone who already asked,
@@ -579,9 +536,8 @@ has a **status**.
 - **Leaving.** `DELETE /events/:uid/registration` works for going, pending and
   waitlisted people (a spot is released only when they were going); a declined
   person gets `409`.
-- **Tests:** `tests/events-access.test.ts` (the levels and the legacy
-  flag, requests, notes, approve and decline, the waitlist, invitations, host-only
-  and cancelled rules).
+- **Tests:** `tests/events-access.test.ts` (the levels, requests, notes,
+  approve and decline, the waitlist, invitations, host-only and cancelled rules).
 
 ## Cover images (November 2026, DB-1)
 
@@ -607,14 +563,17 @@ storage and the event keeps only its https link. The upload endpoints are in the
 - **Moving old covers:** `scripts/migrate-event-covers.ts --dry-run` lists events
   whose cover is still a data URL, and `--confirm` uploads each to Blob and
   replaces it with the link. It is safe to run twice and never overwrites a cover
-  that changed while it ran. It needs `MONGO_URI` and `BLOB_READ_WRITE_TOKEN`.
+  that changed while it ran. It needs `DATABASE_URL` and `BLOB_READ_WRITE_TOKEN`.
 - **Tests:** `tests/uploads.test.ts` (tickets for both drivers, the local upload
   and its checks, serving, an event keeping the link) and
-  `tests/cover-migration.test.ts`.
+  `tests/cover-migration.test.ts` covered it against MongoDB and is excluded since the move.
 
 ## Tests
 
-`tests/events.test.ts` covers create, list, host filter, the create-validation rules above (valid and invalid values, boundaries, and the `11000` path, tested by mocking the pre-check to return `null` so the real unique index rejects the second save), join, the registration check, and `/events/mine`.
+These suites were moved to PostgreSQL on 2026-11-29 and have not been run since; see [testing.md](./testing.md#coverage).
+`tests/event-indexes.test.ts` and `tests/cover-migration.test.ts` are excluded.
+
+`tests/events.test.ts` covers create, list, host filter, the create-validation rules above (valid and invalid values, boundaries, and two creates racing for one address), join, the registration check, and `/events/mine`.
 Its "join rules and My Events" block covers: joining an invite-only event without an invitation (`403`), an already-started event (`409`), an unknown event (`404`); the registration check for an unknown event (`404`), for a known event not joined (`{ joined: false }`) and without sign-in (`401`); and `/events/mine` defaulting to upcoming, `period=past` order, paging for both periods, a page past the end, `limit=101` and an unknown `period` returning `400`, and one attendee's registrations never showing for another.
 Order of checks in `joinEvent`: event not found (`404`), attendee not found (`401`), cancelled (`409`), already started (`409`), already registered (`200`, or `403` if the organizer declined them), invite-only without an invitation (`403`), then the capacity, so a cancelled event always answers `409 "This event was cancelled."`, an invite-only event that has also started answers `409`, and a full event still reports "already joined" to its own attendees.
 `tests/events-directory.test.ts` covers the list filters (see `GET /events`).
@@ -622,11 +581,11 @@ Order of checks in `joinEvent`: event not found (`404`), attendee not found (`40
 `tests/events-hybrid.test.ts` (PG-10) covers a Hybrid event needing both field sets (each missing field named), the link rule, both sets of notes kept, editing Online or Offline into Hybrid (and the missing fields it asks for), Hybrid into Online or Offline dropping the other side, an untouched Hybrid edit, the three-way mode filter and an unknown mode.
 `tests/events-types.test.ts` (PG-9) covers saving a kind and tags (lower-cased, trimmed, de-duplicated), every invalid kind and tag, all seven kinds, the eight-tag limit, editing and clearing, the kind filter (alone, with the mode, leaving untyped events out, unknown kind) and the tag search.
 `tests/events-drafts.test.ts` (PG-15) covers saving a draft and the status values refused, who can see one (visitor, another organization, the owner, the host list, an invalid cookie), drafts being unjoinable, off the dashboard and editable, publish (including a stale start and the `409`s), unpublish (including the registration rule) and deleting a draft.
-`tests/events-capacity.test.ts` covers leaving (removes the registration and My Events entry, can rejoin, only the caller's own, `404` twice, `401`, `409` after the start, still allowed on a cancelled event) and capacity (optional, validation, counting, refusing when full, a repeat join not counted twice, **eight people racing for two spots get exactly two**, a freed spot reused, the counter never below zero, returned publicly, and edit: set and recount, below the registered, equal, removal with `null`, invalid, untouched).
-`tests/events-attendees.test.ts` covers the attendee list (order, totals, paging, search, `401`, `404`, `403` for a personal account and another organization, never on public routes), check-in (idempotent, undo, bad id and body, another event's registration, cancelled, guards), the CSV (content, formula neutralizing, host only) and the organizer notice (sent per new registration, not for a repeat or refused join, a failure does not undo the registration, the legacy host lookup).
+`tests/events-capacity.test.ts` covers leaving (removes the registration and My Events entry, can rejoin, only the caller's own, `404` twice, `401`, `409` after the start, still allowed on a cancelled event) and capacity (optional, validation, counting, refusing when full, a repeat join not counted twice, a freed spot reused, the counter never below zero, returned publicly, and edit: set and recount, below the registered, equal, removal with `null`, invalid, untouched).
+`tests/events-attendees.test.ts` covers the attendee list (order, totals, paging, search, `401`, `404`, `403` for a personal account and another organization, never on public routes), check-in (idempotent, undo, bad id and body, another event's registration, cancelled, guards), the CSV (content, formula neutralizing, host only) and the organizer notice (sent per new registration, not for a repeat or refused join).
 `tests/events-details.test.ts` covers the optional details: create, null ignored on create, mode-specific fields, the server-only badge and fundraiser, every validation rule, trimming, and edit (add, clear with `null` and `[]`, untouched, validation, mode switch).
-`tests/events-manage.test.ts` (November 2026) covers edit and cancel: a new event is `published`; edit changes only the sent fields, keeps or replaces the cover, rejects a bad cover, `uid`, an unknown key such as `isGovernmentSponsored`, an empty body, bad lengths, an end not after the start, a new start in the past and a mode change missing its fields; a running event can fix a typo, mode switches drop the old fields both ways, a non-http link is rejected, registrations survive an edit, `401`, `404`, `403` (personal account, another organization) and `409` (cancelled, ended) are checked, plus a legacy event with no `organizerHandle`.
-Cancel marks the event and keeps it public and in My Events, blocks new joins with `409`, answers `409` to a second cancel or an ended event, checks `401`, `404` and `403`, and shows a document with no stored status reading as published.
+`tests/events-manage.test.ts` (November 2026) covers edit and cancel: a new event is `published`; edit changes only the sent fields, keeps or replaces the cover, rejects a bad cover, `uid`, an unknown key such as `isGovernmentSponsored`, an empty body, bad lengths, an end not after the start, a new start in the past and a mode change missing its fields; a running event can fix a typo, mode switches drop the old fields both ways, a non-http link is rejected, registrations survive an edit, `401`, `404`, `403` (personal account, another organization) and `409` (cancelled, ended) are checked.
+Cancel marks the event and keeps it public and in My Events, blocks new joins with `409`, answers `409` to a second cancel or an ended event, checks `401`, `404` and `403`.
 See [testing.md](./testing.md) for counts.
 
 ## What's known-broken here

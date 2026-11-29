@@ -276,10 +276,11 @@ for the schema.
 
 **Registration is saved.** Joining calls authenticated `POST /events/:uid/join`
 and saves one registration per account, which is going, pending (asked to join an
-approval event), waitlisted (the event was full) or declined. The API sends
-confirmation to the account email only in production, and only to a person who is
-going; development and test suppress delivery and report `emailSent: false` with
-`emailFailed: false`, and the page warns about email only when `emailFailed` is true. Events
+approval event), waitlisted (the event was full) or declined. The API queues a
+confirmation to the account email, only for a person who is going, and a worker
+sends it in production. `emailSent` is `true` when it was queued in production;
+`emailFailed` is always `false` since 2026-11-29, so the page's email warning no
+longer appears. Events
 that have started are rejected by the API, and so is a person who is not invited to an
 invite-only event. `going`/`spotsLeft` come from the event's capacity
 (`capacityCounts`); do not derive counts from registrations. See

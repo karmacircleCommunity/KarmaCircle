@@ -1,9 +1,9 @@
 <!-- TOC -->
 
-- [Local dev setup (frontend + backend + MongoDB)](#local-dev-setup-frontend--backend--mongodb)
+- [Local dev setup (frontend + backend + database)](#local-dev-setup-frontend--backend--database)
   - [0. Prerequisites](#0-prerequisites)
   - [1. Install dependencies](#1-install-dependencies)
-  - [2. Start MongoDB](#2-start-mongodb)
+  - [2. Start the database](#2-start-the-database)
   - [3. Set up the backend (`apps/api`)](#3-set-up-the-backend-appsapi)
   - [4. Set up the frontend (`apps/web`)](#4-set-up-the-frontend-appsweb)
   - [5. Run both](#5-run-both)
@@ -13,15 +13,16 @@
 
 <!-- /TOC -->
 
-# Local dev setup (frontend + backend + MongoDB)
+# Local dev setup (frontend + backend + database)
 
-This guide starts both apps against a MongoDB server running on your computer.
-It does not need a MongoDB Atlas account, production credentials, or personal data.
+This guide starts both apps against a PostgreSQL server running on your computer.
+To use a hosted database instead, or to set up one for a deployment, see [DatabaseHosting.md](./DatabaseHosting.md).
+It does not need a hosted database account, production credentials, or personal data.
 
 ## 0. Prerequisites
 
 - Node.js 20.19+ or 22.12+, and pnpm 11.22.0 as pinned in the root package manifest.
-- A local MongoDB server. Install MongoDB on your computer, use an existing local MongoDB, or use the optional Docker shortcut below.
+- PostgreSQL 17, installed locally (for example with Homebrew), or the optional Docker shortcut below.
 
 ## 1. Install dependencies
 
@@ -32,33 +33,39 @@ npm install --global pnpm@11.22.0
 pnpm install --frozen-lockfile
 ```
 
-## 2. Start MongoDB
+## 2. Start the database
 
-The API needs MongoDB running, but it does not need pre-existing records.
-An empty local database is enough to start the apps; organizations and events will show no results until you create or add data.
+It does not need existing records.
 
-If MongoDB is already installed on your computer, start its service and confirm it answers locally:
+With Homebrew:
 
 ```bash
-mongosh "mongodb://localhost:27017/karmacircle" --quiet --eval "db.runCommand({ping:1})"
+brew install postgresql@17
 ```
 
-Or use Docker as a shortcut if you have a Docker-compatible runtime installed and running:
+```bash
+brew services start postgresql@17
+```
+
+```bash
+/opt/homebrew/opt/postgresql@17/bin/createdb karmacircle_dev
+```
+
+Confirm it answers:
+
+```bash
+/opt/homebrew/opt/postgresql@17/bin/pg_isready
+```
+
+Or use Docker as a shortcut if you have a Docker-compatible runtime (such as OrbStack) installed and running:
 
 ```bash
 docker compose -f docker-compose.local.yml up -d
 ```
 
-This starts a `mongo:7` container (`karmacircle-local-mongo`) on `localhost:27017`, with a named Docker volume so your local development data survives restarts.
-This optional local-only database is not used in CI or production.
-
-Confirm it's actually up:
-
-```bash
-docker exec karmacircle-local-mongo mongosh --quiet --eval "db.runCommand({ping:1})"
-```
-
-Should print `{ ok: 1 }`.
+This starts `postgres:17` on `localhost:5432` (user and password `karmacircle`, database `karmacircle_dev`) with a named volume so your local data survives restarts.
+Set `DATABASE_URL` in step 3 to `postgresql://karmacircle:karmacircle@localhost:5432/karmacircle_dev` if you use it.
+This local-only database is not used in CI or production.
 
 ## 3. Set up the backend (`apps/api`)
 
@@ -66,15 +73,16 @@ Should print `{ ok: 1 }`.
 cp apps/api/.env.example apps/api/.env
 ```
 
-The example file contains working local defaults for the API and local MongoDB.
+The example file contains working local defaults for the API and the local database.
 It contains development-only placeholder secrets, not credentials for a real account or deployment.
 Keep these values local and use a separate development database.
-Never point `MONGO_URI` at production or a database containing important personal data.
+Never point `DATABASE_URL` at production or a database containing important personal data.
 
 | Variable | Local setting | Notes |
 |---|---|---|
-| `MONGO_URI` | `mongodb://localhost:27017/karmacircle` | Local MongoDB from step 2, whether installed directly or run through Docker. |
+| `DATABASE_URL` | `postgresql://localhost:5432/karmacircle_dev` | Local PostgreSQL from step 2. |
 | `PORT` | `5050` | API port; keep callback and frontend URLs in sync if changed. |
+| `WORKER_URL`, `WORKER_WAKE_SECRET` | `http://localhost:8080`, empty | Optional. Where the Go worker listens ([apps/worker](../apps/worker/README.md)). Without a worker, queued email waits in the `jobs` table; locally nothing is sent either way. |
 | `JWT_SECRET`, `SECRET_KEY` | Local-only placeholders in example | Required to boot. Replace with random local values before using real accounts; never reuse in production. |
 | `CLIENT_ID`, `CLIENT_SECRET` | Local placeholders in example | Required to boot, but Google sign-in works only with your own Google Cloud OAuth credentials and registered callback. |
 | `CALLBACK_URL` | `http://localhost:5050/auth/google/callback` | Must match API port and Google Cloud callback when using OAuth. |
@@ -89,6 +97,20 @@ Never point `MONGO_URI` at production or a database containing important persona
 
 If you want real Google sign-in, set `CLIENT_ID` and `CLIENT_SECRET` from your own Google Cloud project and register the exact `CALLBACK_URL` there.
 Never use production OAuth credentials for local development.
+
+Create the PostgreSQL tables, then load demo data (run both from `apps/api`):
+
+```bash
+pnpm db:migrate
+```
+
+```bash
+pnpm db:seed
+```
+
+`pnpm db:seed` writes demo accounts, organizations, events, products and reports.
+The demo accounts share one published password, written in the seed scripts, so keep them on local or throwaway databases.
+Run `pnpm db:migrate` again after pulling a change that adds a file under `apps/api/migrations/`.
 
 ## 4. Set up the frontend (`apps/web`)
 
@@ -122,10 +144,11 @@ Stop both with `Ctrl-C`.
 
 ```bash
 curl http://localhost:5050/health
-# {"status":"ok","mongo":"connected"}
+# {"status":"ok","postgres":"connected"}
 ```
 
-This confirms the API and MongoDB connection.
+This confirms the API and its database connection.
+`GET /health/live` answers without touching the database.
 The frontend development server reports `http://localhost:3000/` when ready.
 No browser account or real email is needed for this startup check.
 `http://localhost:5050/docs` provides Swagger UI when you want to inspect API routes.
@@ -133,8 +156,8 @@ No browser account or real email is needed for this startup check.
 ## Stopping / cleaning up
 
 - Stop the dev servers: `Ctrl-C` in each terminal.
-- If using Docker, stop Mongo while keeping its data: `docker compose -f docker-compose.local.yml stop`.
-- Remove the Docker MongoDB container and volume only when you intend to erase its data: `docker compose -f docker-compose.local.yml down -v`.
+- If using Docker, stop the database while keeping its data: `docker compose -f docker-compose.local.yml stop`.
+- Remove the Docker container and volume only when you intend to erase its data: `docker compose -f docker-compose.local.yml down -v`.
 
 ## Known gotchas
 

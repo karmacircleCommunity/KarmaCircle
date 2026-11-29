@@ -6,22 +6,22 @@ A catalog of the cross-cutting bugs, gaps, and unresolved inconsistencies found 
 
 **Resolved.** Every "list everything" endpoint (`GET /user`, `GET /organizations`, `GET /display/users`, `GET /display/organizations`, `GET /events`, `GET /product/allproducts`) now takes `?page=&limit=` and returns `{ data, pagination: { page, limit, total, totalPages } }` instead of a bare array — see [architecture.md](./architecture.md#pagination). This is a **response-shape change** on the listed routes. Per [api-contract.md](./api-contract.md), the only currently-reachable frontend caller of any of them was `GetAllOrganizations()` (`GET /organizations`, no `userName`), and per the frontend's own `donate-shop-trending/SPEC.md` that function is only invoked from `Donate.tsx` — a page with no registered route in the frontend today — so this shipped with **no live frontend breakage**. It will still need `GetAllOrganizations()`'s caller updated to read `response.data.data` (and the frontend's own specs updated) whenever `Donate.tsx`/that call site is fixed or routed.
 
-## Indexing
+## Move to PostgreSQL (2026-11-29)
 
-**Resolved.** Every field actually filtered/looked up on is now indexed — see [architecture.md](./architecture.md#indexes) for the full list. `User.userName` got a plain (not unique) index deliberately: it's still only enforced unique at the application layer (`generateUniqueUsername`, a real check-then-write race), and a plain index is always safe to add regardless of whether duplicates already exist in a live deployment, where a `unique: true` index build would fail outright on any existing collision. **Update 2026-11-23 (DB-6):** `userName` is now `unique: true`. A production database that already holds two users with the same name cannot build the index; the app keeps running without it and logs an index error, so check the logs after a deploy. A signup that loses the race gets a `409`.
+The whole API is on PostgreSQL; see [architecture.md](./architecture.md#data-layer).
 
-## User discriminator
+Open:
 
-**Resolved.** Individuals and organizations used to share one `User` collection distinguished only by an unconstrained `userType?: string` field, with no schema-level split — see [users.md](./users.md#the-user-model-is-shared-by-five-modules). `user.model.ts` now sets `discriminatorKey: "userType"` on the base schema and exports `Individual`/`Organization` Mongoose discriminator models off the same physical `user` collection. Both discriminators add no fields yet — there's no organization-only data today — but new organization-only fields now have a real home instead of landing loosely on the shared base schema. `auth.service.ts`'s two document-construction sites (`signup`, `findOrCreateGoogleUser`) go through `getUserModel(userType)` instead of `new User(...)`/`User.create(...)` directly, so a document's discriminator always matches the `userType` it's created with; anything other than exactly `"organization"` defaults to `Individual`, same as the old unconstrained-string behavior for absent/garbage values. Every existing `userType`-filtered query (`findIndividuals`, `findByType`, `GET /organizations`, `GET /display/*`) is unchanged — the discriminator key is still a normal queryable field on the base model. See `tests/auth.test.ts`'s "userType discriminator" tests for the regression coverage.
+- **No test suite has run.**
+  A manual `curl` pass on 2026-11-29 exercised accounts, organizations, events, registrations, products, reports, payment verification, local uploads and the dashboard against a local database, and found no faults.
+  Google sign-in, Razorpay order creation, production email, Docker Compose, the Vercel functions and the CI workflows have not been exercised.
+- **The moved test suites have never run.**
+  They type check against PostgreSQL; see [testing.md](./testing.md).
+- Old MongoDB data was not copied.
+  PostgreSQL starts fresh.
+- `GET /health` queries PostgreSQL on every call, so frequent uptime checks belong on `GET /health/live` ([DatabaseHosting.md](../../../../docs/DatabaseHosting.md#scale-to-zero)).
 
-## Mongoose discriminator-key bulk updates silently no-op
-
-`User.updateOne()`/`User.updateMany()` (the Mongoose model methods) silently do nothing when the update tries to `$set` the schema's `discriminatorKey` field — `userType` here — against this project's actual MongoDB deployment.
-The call resolves with `{ acknowledged: false }` and no thrown error, so nothing gets written and nothing surfaces the failure.
-Confirmed directly while writing `scripts/migrate-club-to-organization.ts` (August 2026): `User.updateMany({ userType: "club" }, { $set: { userType: "organization" } })` matched a real document and returned `{ acknowledged: false }`, leaving the document unchanged, while the identical `$set` on any other field (e.g. `description`) worked normally through the same model.
-The raw MongoDB driver has no such restriction — `mongoose.connection.db.collection("users").updateMany(...)` with the exact same filter/update updated the document correctly.
-This means: if you ever need to bulk-change `userType` on existing documents (a migration, an admin "convert this individual account to an organization" feature, etc.), go through the raw driver via `mongoose.connection.db.collection("users")`, not `User.updateMany()`/`User.updateOne()` — see `scripts/migrate-club-to-organization.ts` for the working pattern.
-Ordinary single-document `.save()` calls that change `userType` on an already-loaded Mongoose document were not tested here and may behave differently; this finding is specifically about the bulk `updateOne`/`updateMany` query-API path.
+Superseded: the earlier "Indexing", "User discriminator" and "Mongoose discriminator-key bulk updates silently no-op" entries described MongoDB, which PostgreSQL replaced.
 
 ## Cross-repo contract breaks
 
@@ -48,14 +48,14 @@ See [users.md](./users.md) and [auth.md](./auth.md) for the full per-route detai
 ## Users
 
 - `config.hasCompletedProfile` defaults to `false`; `PATCH /user/complete` is now the one route that sets it `true` — see contract break #4 above.
-- `sanitize()` strips `_id` along with `password`/`__v` — the user object returned from signup/signin/dashboard has no id field at all; only `GET /user`'s `PUBLIC_FIELDS`-projected responses include `_id`. A frontend or future backend feature that needs a stable per-user id from a sanitized response has to use `email`/`userName` instead — there is currently no id in that shape.
-- **`userName` uniqueness: resolved (2026-11-23).** The schema now declares `unique: true`; `generateUniqueUsername`'s pre-check stays, and a race that slips past it ends as a `409` from the error handler.
-- **There is no way to delete a user account, or anything else: the API defines no `DELETE` route at all.** Confirmed by grepping every module's `.routes.ts`: there is not a single `.delete(` handler across auth, users, events, organizations, products, payments, or reports. So a user cannot close their account, and an operator cannot remove one through the API; the only route to deletion today is editing MongoDB directly. Worth treating as a real gap rather than a curiosity: "delete my account" is a baseline expectation for a product handling names, emails and profile data, and it's a standing obligation under GDPR/DPDP-style right-to-erasure rules for a platform with Indian and potentially EU users. Deciding this also means deciding the semantics, hard delete versus anonymise-in-place, since a user's `events`/`cart` references and any organization they own would otherwise be left dangling. Not a quick add; scope it deliberately.
+- `sanitize()` drops the id along with `password`, so the user object returned from signup/signin/dashboard has no id field at all; only the lookup and list routes include `_id`. A frontend or future backend feature that needs a stable per-user id from a sanitized response has to use `email`/`userName` instead - there is currently no id in that shape.
+- **`userName` uniqueness: resolved (2026-11-23).** The column is unique; `generateUniqueUsername`'s pre-check stays, and a race that slips past it ends as a `409` from the error handler.
+- **There is no way to delete a user account: the API has no route for it.** So a user cannot close their account, and an operator cannot remove one through the API; the only route to deletion today is editing the database directly. Worth treating as a real gap rather than a curiosity: "delete my account" is a baseline expectation for a product handling names, emails and profile data, and it's a standing obligation under GDPR/DPDP-style right-to-erasure rules for a platform with Indian and potentially EU users. Deciding this also means deciding the semantics, hard delete versus anonymise-in-place, since a user's `events`/`cart` references and any organization they own would be affected (the database cascades a deleted account to its organization and follows, while event data in MongoDB would be left dangling). Not a quick add; scope it deliberately.
 
 ## Events
 
 No open issues specific to this module are cataloged.
-The event `uid` create race was fixed in November 2026 (`createEvent` maps a Mongo `11000` on save to `409`), and `platform`/`platformLink` are required to publish an online event.
+The event `uid` create race was fixed in November 2026 (a taken address is a `409`), and `platform`/`platformLink` are required to publish an online event.
 Editing (`PATCH /events/:uid`, PG-1), cancelling (`POST /events/:uid/cancel`, PG-2), leaving (`DELETE /events/:uid/registration`, PG-3), capacity (PG-5), the host attendee list with check-in and CSV (PG-6) the optional detail fields (PG-7), Hybrid mode (PG-10), the event kind and tags (PG-9) and drafts with publish, unpublish and delete (PG-15) shipped in November 2026.
 Access levels, approval requests, the waitlist and invitations (PG-4, PG-14), event list indexes, and cover images in object storage (DB-1) shipped in November 2026 too.
 Emails about edits, cancellations, declines and new requests, private meeting links and lighter draft rules shipped in November 2026 as well.
@@ -64,35 +64,29 @@ Open work is tracked in [docs/events-to-do-list.md](../../../../docs/events-to-d
 
 A deliberate limit, recorded so it is not mistaken for a bug: a cancelled event cannot be reinstated, and only a draft can be deleted.
 
-Known limits of the November 2026 additions: `registrationCount` is only trustworthy for an event with a `capacity` (it is recounted when a capacity is set, and the web shows going and spots left only then); the organizer notice sends one email per registration with no opt-out or digest, so a very popular event is noisy; the attendee list is paged (100 maximum) and the CSV loads every registration into memory, which is fine at the 100000 capacity ceiling but would want streaming past that; check-in has no time window (an organizer can check anyone in at any time before the event is cancelled); and `fundraiser` and the government-backed badge still cannot be set through the API.
+Known limits of the November 2026 additions: the organizer notice sends one email per registration with no opt-out or digest, so a very popular event is noisy; the attendee list is paged (100 maximum) and the CSV loads every registration into memory, which is fine at the 100000 capacity ceiling but would want streaming past that; check-in has no time window (an organizer can check anyone in at any time before the event is cancelled); and `fundraiser` and the government-backed badge still cannot be set through the API.
 Drafts: a draft still needs its name, address, mode and a future start, a published event with any registration can only be cancelled, never taken offline, and `GET /events` reads the cookie through `optionalAuth` on a public route, so a signed-in caller can get a different (larger) answer than a visitor does (an organization's own drafts and request counts, and meeting links).
 A timezone is optional in the API (older events have none and are shown in each viewer's own zone, as they always were), and it cannot be removed once set; the formatted write-up is stored as typed text and only the web interprets the formatting, so any other client sees the raw marks.
 The event kind is optional in the API (older events have none, and an API client may omit it) while the web form requires it, so a legacy event opened in the edit form must be given a kind before it can be saved.
 
 Limits of the event emails and the draft rules:
 
-- Emails are sent inside the request, with no queue.
-  Cancel and update notices go in batches of 100 with a short retry when rate-limited; a very large event still makes the request slow and can outlast the serverless function's time limit (the change itself is already saved).
-  A batch that fails for good is only logged.
-- Resend refuses a whole batch when it rejects any one message in it, so one address it will not accept loses that notice for up to 99 others.
-  Splitting a refused batch and sending the halves would close this.
-- Invitations are still sent one request at a time with no retry, so a request for many addresses can hit the rate limit; the decline, request and join emails are single sends with no retry.
-- Joining does not move the event's version (on purpose), so a join that lands in the same instant as a cancel or an unpublish can leave a registration that was not emailed, or one on a draft.
-  Setting a capacity recounts the registrations, so a join in that same instant can leave the count off by one.
+- Email needs the worker: with none running, jobs wait in the table.
+- Resend refuses a whole batch when it rejects any one message in it, so one address it will not accept loses that notice for up to 99 others (the worker marks the job `dead`).
+- A very large cancel or update renders every message inside the request and its transaction.
 - Every qualifying edit sends its own email, with no digest and no opt-out.
 - Moving only the `timezone` of a published event sends nothing, although the clock time people read changes.
 - `startDate` and `endDate` are still required on a draft, beside `startTime` and `endTime`.
 - Optional fields outside the eight draft fields (for example `contactEmail`, `timezone` and `eventType`) still refuse an empty string.
 - The web keeps its own copy of the reserved event addresses, which has to be changed together with `RESERVED_EVENT_UIDS`.
-- A `lean()` event query skips the transform that removes `platformLink`, so a new route must send events through `event.presenter.ts`.
+- An `IEvent` holds the private meeting link, so a new route must send events through `event.presenter.ts`.
 
 ## Products
 
 - **`POST /product/cart/add`'s auth/ownership gap is fixed.** It used to identify whose cart to mutate purely by an `email` string in the request body — anyone who knew a user's email could push an arbitrary `productId` into that user's cart with no token, no session, nothing tying the caller to the account being modified. It's now `requireAuth`-gated and always mutates `req.auth.email`'s own cart; the body no longer has an `email` field at all. See [products.md](./products.md#post-productcartadd) and `tests/products.test.ts` for the regression test.
-- `productId` in that same call is still never checked against the `Product` collection — a cart can reference ids that don't exist.
+- `productId` in that same call is still never checked against `products` - a cart can reference ids that don't exist.
 - No de-duplication and no remove/clear operation exist for the cart — `cart` can only ever grow, including duplicate entries for the same product.
 - `POST /product/addproduct` has no auth either — any caller can create products. May be intentional pending an admin-role system that doesn't exist yet in this codebase.
-- The `Product` model's registered name (`"Products"`, plural) is inconsistent with every other model in the codebase (`"user"`, `"Event"`, `"report"`, all singular) — no functional impact, just a naming inconsistency to match if you ever touch this.
 
 ## Payments
 

@@ -75,6 +75,7 @@ The sibling-`.d.ts`-bridge pattern this doc used to describe (`Constants.d.ts`, 
 | [authentication.md](./authentication.md) | Sign in, sign up, Google OAuth, logout, route guarding, password/email validation |
 | [onboarding-profile.md](./onboarding-profile.md) | Individual editor, legacy completion components, unrouted UserProfile prototype |
 | [dashboard.md](./dashboard.md) | The logged-in organization/org dashboard |
+| [worker.md](./worker.md) | The Go background worker in `apps/worker`: PostgreSQL job queue, queued emails and the profile view rollup |
 | [organizations.md](./organizations.md) | The Organizations directory, `OrganizationCard`, and the public organization profile at `/organization/:userName` |
 | [organization-editing-plan.md](./organization-editing-plan.md) | Shipped owner-edit flow, remaining profile gaps, market patterns, and phased roadmap |
 | [events.md](./events.md) | Events listing, shared event creation flow, event cards |

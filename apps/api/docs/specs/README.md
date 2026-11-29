@@ -9,7 +9,7 @@ This directory mirrors the structure of the frontend's own `docs/specs/` (see be
 
 ## What this project is
 
-This is `karmacircle-api`, the Express/TypeScript/MongoDB backend for **KarmaCircle**, a platform that connects NGOs, charities, organizations, and individual users.
+This is `karmacircle-api`, the Express/TypeScript/PostgreSQL backend for **KarmaCircle**, a platform that connects NGOs, charities, organizations, and individual users.
 It's one of two apps in this monorepo — its consumer is [apps/web](../../../web) (package name `karmacircle-frontend`), a Vite + React SPA.
 There is no server-rendered UI in this repo — it is a pure JSON API.
 See [../../../../CLAUDE.md](../../../../CLAUDE.md) for how the two apps relate and how to read the frontend's own graph/specs when a change touches both sides.
@@ -17,7 +17,7 @@ See [../../../../CLAUDE.md](../../../../CLAUDE.md) for how the two apps relate a
 ## Tech stack
 
 - **Express 4** on **Node** (`>=18`), written in **TypeScript** (`strict: true`), compiled with `tsc` for production and run via `tsx watch` in dev.
-- **MongoDB** via **Mongoose 7** — one connection, opened once at boot (`src/config/database.ts`), reused by every module.
+- **PostgreSQL** via **Drizzle ORM** and `pg` for everything stored; SQL migrations in `apps/api/migrations/`.
 - **Zod** for request validation (`src/middleware/validate.ts` + one `<module>.validation.ts` per module) — also used to parse/validate `process.env` at startup (`src/config/env.ts`), so a missing/malformed env var fails fast with a readable error instead of `undefined` propagating into runtime code.
 - **JWT (`jsonwebtoken`) + a browser cookie named `Token`** for session auth — not sessions/Redis, not `express-session`. See [auth.md](./auth.md).
 - **Passport** (`passport-google-oauth20`) for the Google OAuth login flow, mounted alongside the JWT scheme — see [auth.md](./auth.md).
@@ -25,7 +25,7 @@ See [../../../../CLAUDE.md](../../../../CLAUDE.md) for how the two apps relate a
 - **Razorpay** SDK for payment-order creation — see [payments.md](./payments.md).
 - **Helmet, compression, cors, express-rate-limit, pino/pino-http** for the standard middleware stack — see [architecture.md](./architecture.md).
 - **swagger-jsdoc + swagger-ui-express** — every route file carries `@openapi` JSDoc blocks; the generated spec is served at `/docs`. Treat a route's JSDoc block as documentation of intent, not as a guarantee it matches the Zod schema next to it — cross-check both when in doubt.
-- **Jest + ts-jest + Supertest + mongodb-memory-server** for tests (`tests/*.test.ts`) — an in-memory Mongo instance per test run, no real database needed. Every module has a test file. A separate standalone e2e server (`tests/e2e/server.ts`) also exists, used only by `apps/web`'s Playwright suite. See [testing.md](./testing.md).
+- **Jest + ts-jest + Supertest** for tests against a local PostgreSQL test database. A separate standalone e2e server (`tests/e2e/server.ts`) serves `apps/web`'s Playwright suite. See [testing.md](./testing.md).
 - **Vercel serverless** is the production deploy target (`api/index.ts` wraps `createApp()` as a handler, `vercel.json` rewrites everything to it); `npm start` (plain `node dist/src/server.js` after `npm run build`) is the non-Vercel path. Both boot the exact same `createApp()` from `src/app.ts`. See [architecture.md](./architecture.md).
 
 ## Folder structure
@@ -37,27 +37,28 @@ Every module folder follows the same file-per-concern pattern (not every module 
 |---|---|
 | `<name>.routes.ts` | Express `Router`, path definitions, middleware wiring, `@openapi` JSDoc |
 | `<name>.controller.ts` | Thin HTTP layer — reads `req`, calls the service, shapes the response. No business logic. |
-| `<name>.service.ts` | Business logic and all Mongoose queries |
+| `<name>.service.ts` | Business logic and all database queries |
 | `<name>.validation.ts` | Zod schemas + their inferred `z.infer` types, used by both `validate()` middleware and the controller's request-body casts |
-| `<name>.model.ts` | Mongoose `Schema`/`model`, only in modules that own a collection (`users`, `organizations`, `events`, `products`, `reports`, and — since September 2026, for its `Order` model — `payments`; `directory`/`auth` don't have one; see below) |
+| `<name>.model.ts` | The module's own Drizzle tables, only in modules that own data; `directory` and `auth` own none |
 
 `src/config/` (env, database, logger, passport, swagger), `src/middleware/` (auth, error-handler, rate-limit, validate), `src/constants/` (`STATUS_CODE`/`STATUS_MESSAGE`), and `src/utils/` (`asyncHandler`, `pagination`) hold everything shared across modules - see [architecture.md](./architecture.md) for what each does.
 `src/routes/index.ts` mounts every module's router onto its base path; `src/app.ts` assembles the whole Express app (middleware stack + mounted routes); `src/server.ts` and `api/index.ts` are the two ways that app actually gets served (see [architecture.md](./architecture.md#two-entry-points)).
 
 ## Module map
 
-| Spec | Covers | Mongoose model? | Auth required? |
+| Spec | Covers | Owns data? | Auth required? |
 |---|---|---|---|
 | [architecture.md](./architecture.md) | App shell, middleware stack, config, two entry points, build/deploy | — | — |
 | [testing.md](./testing.md) | Jest+Supertest (per-module coverage), and the standalone e2e server `apps/web`'s Playwright suite drives | — | — |
-| [auth.md](./auth.md) | Email/password signup+signin, password update, Google OAuth (Passport), JWT issuance, cookie shapes, `requireAuth` middleware | reuses `users`' `User` model | mixed (see file) |
-| [users.md](./users.md) | Look up a user (or list individuals) by username, fetch/update/complete the authenticated user's own profile, the shared `User` model (used by `auth`/`organizations`/`directory`/`events`/`products` too) | ✅ `User` | `GET /user/profile`, `PATCH /user/update`, `PATCH /user/complete` |
-| [organizations.md](./organizations.md) | The organization's own record: public directory + profile, owner-only setup/edit, the draft→live gate, the tag/domain taxonomy; plus the legacy account-lookup and dashboard branches | ✅ `Organization` (its own collection, owned by a `users` login) | `GET/PATCH /organizations/me`, `GET /organizations/dashboard` |
-| [directory.md](./directory.md) | Public, unfiltered "list every user" / "list every organization" endpoints — no pagination, no auth | reuses `users`' `User` model | no |
-| [events.md](./events.md) | List all events / one event by `uid`, create, edit and cancel an event as the authenticated host, join and leave with an optional capacity, host attendee list, check-in and CSV | ✅ `Event`, `EventRegistration` | `POST /events/create`, `PATCH /events/:uid`, `POST /events/:uid/cancel`, `DELETE /events/:uid/registration`, `GET /events/:uid/attendees` (and `/export`), `PATCH /events/:uid/attendees/:id`, `POST /events/:uid/publish`, `POST /events/:uid/unpublish`, `DELETE /events/:uid` (drafts) |
-| [payments.md](./payments.md) | Create a Razorpay order (amount → order id); an organization's real "Support" flow with signature-verified persistence | ✅ `Order` (the sponsorship flow only — the original generic route still persists nothing) | no |
-| [products.md](./products.md) | Add a product, list/get products, add a product to a user's cart (writes into `User.cart`) | ✅ `Product` | `POST /product/cart/add` only |
-| [reports.md](./reports.md) | "Report a problem" form submission, rate-limited per email | ✅ `ReportProblem` | no |
+| [auth.md](./auth.md) | Email/password signup+signin, password update, Google OAuth (Passport), JWT issuance, cookie shapes, `requireAuth` middleware | reuses the `users` table | mixed (see file) |
+| [users.md](./users.md) | Look up a user (or list individuals) by username, fetch/update/complete the authenticated user's own profile, the shared `users` table (used by `auth`/`organizations`/`directory`/`events`/`products` too) | ✅ `users` (PostgreSQL) | `GET /user/profile`, `PATCH /user/update`, `PATCH /user/complete` |
+| [organizations.md](./organizations.md) | The organization's own record: public directory + profile, owner-only setup/edit, the draft→live gate, the tag/domain taxonomy; plus the legacy account-lookup and dashboard branches | ✅ `organizations` and two more (PostgreSQL), owned by a `users` login | `GET/PATCH /organizations/me`, `GET /organizations/dashboard` |
+| [directory.md](./directory.md) | Public, unfiltered "list every user" / "list every organization" endpoints - no pagination, no auth | reuses the `users` table | no |
+| [events.md](./events.md) | List all events / one event by `uid`, create, edit and cancel an event as the authenticated host, join and leave with an optional capacity, host attendee list, check-in and CSV | ✅ `events`, `event_registrations`, `event_invites` (PostgreSQL) | `POST /events/create`, `PATCH /events/:uid`, `POST /events/:uid/cancel`, `DELETE /events/:uid/registration`, `GET /events/:uid/attendees` (and `/export`), `PATCH /events/:uid/attendees/:id`, `POST /events/:uid/publish`, `POST /events/:uid/unpublish`, `DELETE /events/:uid` (drafts) |
+| [payments.md](./payments.md) | Create a Razorpay order (amount → order id); an organization's real "Support" flow with signature-verified persistence | ✅ `payment_orders` (the sponsorship flow only) | no |
+| [products.md](./products.md) | Add a product, list/get products, add a product to a user's cart (writes into `users.cart`) | ✅ `products` | `POST /product/cart/add` only |
+| [reports.md](./reports.md) | "Report a problem" form submission, rate-limited per email | ✅ `problem_reports` | no |
+| [jobs.md](./jobs.md) | The queue the API writes for the Go worker, and the daily view totals it reads back | ✅ `jobs` | no |
 | [api-contract.md](./api-contract.md) | Every route this API exposes, cross-referenced against exactly what the frontend calls (`src/services/ApiEndpoints.ts` / `KarmaCircleApi.ts` in the KarmaCircle repo) — **read this before changing any route path, method, or response shape** | — | — |
 | [known-issues.md](./known-issues.md) | Cross-cutting bugs and gaps found while writing these specs (most now resolved — the file tracks what's still open vs. fixed) — read this before touching `auth`/`users` | — | — |
 

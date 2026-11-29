@@ -151,7 +151,7 @@ Now `app.set("trust proxy", 1)`.
 
 ### Medium: rate limit counted per server (`rate-limit.ts`)
 The limiter kept its counts in each server's memory, and Vercel runs many servers at once, so every one started from zero and the sign-in limit was easy to get around.
-The auth limiter (sign-in, sign-up, password reset) now counts in MongoDB through `mongo-rate-limit-store.ts`, so all servers share one count.
+The auth limiter (sign-in, sign-up, password reset) now counts in PostgreSQL through `postgres-rate-limit-store.ts` (MongoDB until 2026-11-29), so all servers share one count.
 The general limiter stays in memory on purpose, and a database error lets the request through.
 
 ### Medium: payment verification race (`payment.service.ts`)

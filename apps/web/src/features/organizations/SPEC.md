@@ -351,9 +351,8 @@ all map 1:1 onto flat top-level PATCH keys the way every prior field did:
   a toggle has no "untouched" reading; it's always in a defined state.
 - The five `social*` form fields **always reassemble into one `socialLinks`
   object**, never sent individually. This is load-bearing, not a style
-  choice: the backend's `PATCH /organizations/me` `.set()`s the whole
-  `socialLinks` subdocument at once (Mongoose's normal per-key-merge doesn't
-  apply to a subdocument replace), so sending only the one platform the
+  choice: the backend's `PATCH /organizations/me` replaces the whole
+  `socialLinks` object at once, so sending only the one platform the
   visitor just edited would silently wipe every other platform already
   saved. Sending the complete current form state (seeded from the server,
   edited locally) every time is what keeps this safe — see
@@ -464,7 +463,7 @@ it too.
   `OrganizationProfile.tsx`. Seven files, all mechanical.
 - **"Let an organization upload leadership photos/logo/cover directly"** →
   that's the file-upload gap above; it needs a storage decision (disk vs.
-  Mongo GridFS vs. a cloud bucket) this pass deliberately didn't make, not a
+  database storage vs. a cloud bucket) this pass deliberately didn't make, not a
   quick add.
 - **"Add a webhook for sponsorship payments"** → new module or a new file in
   `payments`, `POST /payment/webhook/razorpay`, verified against a new
