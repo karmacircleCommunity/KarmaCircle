@@ -433,7 +433,7 @@ describe("Auth", () => {
   });
 
   describe("userType discriminator", () => {
-    it("signing up with userType 'organization' is not listed via GET /user, and stays out of the directory until its profile is complete", async () => {
+    it("signing up with userType 'organization' stays out of the directory until its profile is complete", async () => {
       const organization = {
         email: "organization@example.com",
         password: "hunter2",
@@ -452,24 +452,18 @@ describe("Auth", () => {
       expect(
         organizationList.body.data.map((o: { name: string }) => o.name),
       ).not.toContain(organization.name);
-
-      const individualList = await request(app).get("/user");
-      expect(
-        individualList.body.data.map((u: { email: string }) => u.email),
-      ).not.toContain(organization.email);
     });
 
-    it("signing up with no userType defaults to an individual, listed via GET /user", async () => {
+    it("signing up with no userType defaults to an individual", async () => {
       const individual = { email: "solo@example.com", password: "hunter2" };
       const signupRes = await request(app)
         .post("/auth/signup")
         .send(individual);
       expect(signupRes.status).toBe(201);
 
-      const individualList = await request(app).get("/user");
-      expect(
-        individualList.body.data.map((u: { email: string }) => u.email),
-      ).toContain(individual.email);
+      expect((await findByEmail(individual.email))?.userType).toBe(
+        "individual",
+      );
     });
   });
 });

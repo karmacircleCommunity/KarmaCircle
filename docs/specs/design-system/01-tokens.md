@@ -36,10 +36,11 @@ For a shadow that must retheme, use `color-mix(in srgb, var(--color-brand) 55%, 
 
 | Token | Value | Utility | Uses in `.tsx` |
 | --- | --- | --- | --- |
-| `--font-outfit` | `"Outfit", sans-serif` | `font-outfit` | 223 |
-| `--font-poppins` | `"Poppins", sans-serif` | `font-poppins` | 144 |
-| `--font-mont` | `"Montserrat", sans-serif` | `font-mont` | 5 |
+| `--font-outfit` | `"Outfit", sans-serif` | `font-outfit` | 386 |
+| `--font-poppins` | `"Poppins", sans-serif` | `font-poppins` | 304 |
+| `--font-mont` | `"Montserrat", sans-serif` | `font-mont` | 1 |
 
+Counts in this table were recounted on 2026-11-30 from non-comment `.tsx` source, variant-prefixed uses included; they are a snapshot, so recount before relying on one.
 Role assignment is in [03-typography.md](./03-typography.md).
 
 ## Font-size tokens

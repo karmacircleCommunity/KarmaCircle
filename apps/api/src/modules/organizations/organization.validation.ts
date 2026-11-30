@@ -1,16 +1,12 @@
 import { z } from "zod";
 import { paginationQuerySchema } from "../../utils/pagination";
-import { ORGANIZATION_DOMAINS, ORGANIZATION_TAGS } from "./organization.taxonomy";
+import {
+  ORGANIZATION_DOMAINS,
+  ORGANIZATION_TAGS,
+} from "./organization.taxonomy";
 
 export const listOrganizationsQuerySchema = z
   .object({
-    /**
-     * Kept for backwards compatibility: `GET /organizations?userName=` is
-     * still the lookup `Profile.tsx` uses for an account page, and still
-     * answers out of the users collection. Everything else on this route
-     * now reads the organizations collection. See organizations.md.
-     */
-    userName: z.string().optional(),
     search: z.string().trim().min(1).optional(),
     tag: z.enum(ORGANIZATION_TAGS).optional(),
     domain: z.enum(ORGANIZATION_DOMAINS).optional(),
@@ -104,6 +100,10 @@ export const updateOrganizationSchema = z
   })
   .strict();
 
-export type ListOrganizationsQuery = z.infer<typeof listOrganizationsQuerySchema>;
-export type OrganizationHandleParam = z.infer<typeof organizationHandleParamSchema>;
+export type ListOrganizationsQuery = z.infer<
+  typeof listOrganizationsQuerySchema
+>;
+export type OrganizationHandleParam = z.infer<
+  typeof organizationHandleParamSchema
+>;
 export type UpdateOrganizationInput = z.infer<typeof updateOrganizationSchema>;

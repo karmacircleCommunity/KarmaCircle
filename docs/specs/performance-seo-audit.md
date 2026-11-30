@@ -1,7 +1,9 @@
 # Performance and SEO audit
 
 Audit date: 2026-10-26.
-Status: initial RCA and remediation backlog; application fixes have not started.
+Status: remediation backlog.
+Some findings were addressed on 2026-11-29; see the dated notes under PERF-02, PERF-03 and SEO-01.
+Superseded: this line said application fixes had not started.
 Scope: supplied homepage Network screenshot, current frontend source/configuration, cached development dependencies, and a fresh production build.
 
 ## Conclusion
@@ -171,6 +173,8 @@ Do not add account setup or reset-token URLs.
 **Acceptance:** parse sitemap successfully; no duplicates; each listed URL has intended content, canonical, and success status on the deployed site.
 
 ### SEO-03 - Catch-all success responses risk soft 404s (P1)
+
+**Since 2026-11-29:** `apps/web/vercel.json` rewrites every path that is not a file to `/`, dotted paths included, except `/assets/` and `/_vercel/`.
 
 **Evidence:** `apps/web/vercel.json` rewrites extensionless paths to `/` with status 200, including unknown paths.
 `Error404.tsx` changes visible content and metadata but has no `noindex` directive.

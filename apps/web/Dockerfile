@@ -1,21 +1,20 @@
-# Use an official Node.js image as the base image
+# The web development server. Build it from the repository root, which holds the
+# pnpm lockfile: see docs/DockerSetup.md.
 FROM node:22-alpine
 
-# Set the working directory in the container
 WORKDIR /app
 
-# Copy package.json and package-lock.json to the container
-COPY package*.json ./
-COPY vite.config.mjs .
+RUN npm install --global pnpm@11.22.0
 
-# Install project dependencies
-RUN npm install
+# Manifests first, so dependencies are reinstalled only when they change.
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY apps/api/package.json apps/api/
+COPY apps/web/package.json apps/web/
+RUN pnpm install --frozen-lockfile --filter karmacircle-frontend
 
-# Copy the rest of the application code to the container
-COPY . .
+COPY apps/web apps/web
 
-# Expose the port that the Vite server will run on
 EXPOSE 3000
 
-# Start the Vite development server
-CMD ["npm", "run", "dev"]
+WORKDIR /app/apps/web
+CMD ["node_modules/.bin/vite", "--port", "3000"]

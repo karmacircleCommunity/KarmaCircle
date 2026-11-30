@@ -161,11 +161,13 @@ const EventMobileActionBar = ({
         ) : live ? (
           <p className="m-0 mt-0.5 font-poppins text-caption leading-4 text-ink/65">
             {signInPrompt ??
-              (kind === "going"
-                ? "You are going"
-                : checkingRegistration || registrationCheckFailed
-                  ? "Registration unknown"
-                  : "Joining has closed")}
+              (kind === "host"
+                ? "You are hosting"
+                : kind === "going"
+                  ? "You are going"
+                  : checkingRegistration || registrationCheckFailed
+                    ? "Registration unknown"
+                    : "Joining has closed")}
           </p>
         ) : signInPrompt ? (
           <p className="m-0 truncate font-poppins text-caption text-ink/65">
@@ -197,6 +199,14 @@ const EventMobileActionBar = ({
         )
       ) : signInButton ? (
         signInButton
+      ) : kind === "host" ? (
+        <Link
+          to={`/organization/events/${event.id}/attendees`}
+          tabIndex={hidden ? -1 : undefined}
+          className="inline-flex shrink-0 items-center justify-center rounded-full border-none bg-brand px-5 py-2.5 font-poppins text-body font-medium text-white no-underline shadow-[0_10px_26px_-14px_var(--color-brand)]"
+        >
+          Attendees
+        </Link>
       ) : live ? (
         joinLink ? (
           <a

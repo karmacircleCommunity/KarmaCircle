@@ -82,7 +82,7 @@ On a large live table, build them with `CREATE INDEX CONCURRENTLY` outside the m
 ## Run it again
 
 From `apps/api`, against a local PostgreSQL.
-The scripts refuse any database other than a local `karmacircle_perf`, and they empty it first.
+The scripts refuse any database other than a local `karmacircle_perf`, and `perf:seed` empties it first.
 
 ```bash
 pnpm perf:seed --baseline

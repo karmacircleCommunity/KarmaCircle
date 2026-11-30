@@ -101,10 +101,9 @@ Of 74 Dependabot alerts, 45 are fixed with patch and minor updates and 29 stay o
 - **Recommended next step.**
   Remove `semantic-release` and its plugins from `apps/api`, which clears all but one of the 24 bundled `npm` alerts.
   The one left is a `minimatch` alert that the linter's copy also matches.
-- **`apps/web/package-lock.json`** is read only by the optional local container (`apps/web/Dockerfile`).
-  CI and deploys of the web app use `pnpm-lock.yaml`.
-  Moving that container to pnpm would let the file be deleted.
-- **`apps/api/package-lock.json` is used in production**, see the [API deploy notes](../../apps/api/docs/specs/architecture.md#build-lint-test-deploy).
+- **One lockfile.**
+  Both `package-lock.json` files were removed on 2026-11-30, and everything installs from `pnpm-lock.yaml` ([API deploy notes](../../apps/api/docs/specs/architecture.md#build-lint-test-deploy)).
+  The counts above were taken while they existed, so alerts raised against them should close once the removal reaches `main` and is scanned.
 - **Worker.**
   `govulncheck` found standard library flaws in Go 1.26.5; `apps/worker/go.mod` now requires Go 1.26.11, and the scan reports none.
 
@@ -149,6 +148,7 @@ Reported privately by Humaira Akram (humaira924.github.io), confirmed by reading
   The latest 100 Vercel team events were reviewed against the current one-member roster.
   Long responses had truncated actor fields and initially looked like activity from another principal, but narrow event queries confirmed that the returned events came from the current team member.
   The four preview deployments on the `codex/agentic-readiness` branch match merged PR #1380 and its commit history; no unrecognized actor or deployment was found in this event window.
+- Superseded, 2026-11-29: `web-prtests` was removed and `KarmaCircle-BE` can no longer deploy ([Automation abuse protection](#automation-abuse-protection-2026-11-29)). The entries here that describe the preview workflow or `KarmaCircle-BE` deploys record the earlier setup.
 - **Current usage:** `VERCEL_TOKEN` remains in the preview workflow and production deployment workflows in this repository.
   The separate, active `karmacircleCommunity/KarmaCircle-BE` repository also uses its own `VERCEL_TOKEN` in two production workflows.
 - Production, dev, and same-repository preview deployment jobs call the reusable CI workflow and wait for it to pass; production jobs are restricted to `main`, and dev jobs to `dev`.
@@ -237,6 +237,7 @@ The credential value is deliberately not copied into this document or terminal o
 - `checkout` upgraded from v1/v2/v3 to v4 with `persist-credentials: false` where the token is not needed afterwards.
 - Vercel CLI is installed at the exact reviewed version `65.9.0` in the frontend preview workflow, and production workflows still install `vercel@latest`.
   Pin exact versions in production workflows when those workflows are next updated.
+  Superseded: the preview workflow is gone, and all four deploy workflows now install `vercel@65.9.0`.
 - The frontend Vercel project uses the repository's pinned pnpm version and frozen workspace lockfile during deployment.
 - `BetaHuhn/deploy-to-vercel-action@latest` is now `@v1`.
 - Every active action reference across the workflows is pinned to a full commit SHA, including the welcome action that previously tracked `main`.
@@ -263,7 +264,8 @@ The general limiter stays in memory on purpose, and a database error lets the re
 ### Medium: payment verification race (`payment.service.ts`)
 `verifySponsorshipPayment` read the order, then set it to paid, then incremented the organization total, non-atomically.
 Two concurrent verify calls with a valid signature both passed the status check and both credited the organization.
-The status flip is now a single `findOneAndUpdate` conditioned on not-yet-paid, and only the winner credits.
+The status flip and the credit now run in one transaction, with an update conditioned on not-yet-paid, so only the winner credits.
+Superseded, 2026-11-29: this named a MongoDB `findOneAndUpdate`.
 
 ### Low: unauthenticated uncapped order creation
 `POST /payment/razorpay` accepted any positive amount from anyone.
@@ -282,15 +284,18 @@ Still unauthenticated, see open items.
 ## Still open (not fixed here)
 
 Ordered by what I would do first.
+Items 17 and 18 were added on 2026-11-30 and are not ranked yet.
 
 1. **Review MongoDB Atlas access logs and restrict network access.**
    The API no longer connects to MongoDB; this item concerns the old clusters, whose current state has not been rechecked.
    GitHub alert #1 is resolved as revoked, but its validity remains unknown and both Atlas projects still allow `0.0.0.0/0`.
    Both clusters are Free tier, which does not provide Atlas Database Access History or downloadable cluster logs.
    That prevents reviewing the exposed credential's use unless the cluster tier is changed.
+   Superseded, 2026-11-30: production no longer depends on these Atlas entries; the rest of this item records the earlier constraint.
    Vercel deployment events for the KarmaCircle projects show the Hobby plan, which does not include Static IPs.
    Vercel documents Static IPs for Pro and Enterprise plans; enable an eligible network option or change the database connection architecture before removing the current broad Atlas entries, or production may stop reaching Atlas.
 2. **Repair the legacy `KarmaCircle-BE` Vercel output configuration and audit deployment history.**
+   Superseded, 2026-11-29: its GitHub Actions are disabled and its deploy secrets deleted, so no repair is needed to deploy.
    The replacement `VERCEL_TOKEN` is installed in both repositories, the former never-expiring token was revoked, and the current KarmaCircle frontend and API deployments passed.
    The older backend workflow authenticates successfully but its build expects a `public` directory that TypeScript compilation does not create.
    Fix the Vercel output configuration or retire the obsolete deployment workflow, then run a successful deployment before considering that legacy project healthy.
@@ -319,24 +324,25 @@ Ordered by what I would do first.
 5. **Google OAuth `state` is used as `userType` with no CSRF nonce** (`auth.controller.ts`, `config/passport.ts`).
    It enables login CSRF and lets a crafted link choose the account type.
    Fix: sign `state` with a nonce cookie and verify it in the callback.
-6. **`GET /auth/logout` is a GET that mutates** (bumps `tokenVersion`), so any page can log a user out with an image tag or a link.
+6. **`GET /auth/logout` is a GET that mutates** (bumps `tokenVersion`), so a link from another site can log a user out (`SameSite=Lax` cookies are sent on top-level navigation).
    Fix: make it `POST`, and update the frontend caller.
 7. **`POST /payment/razorpay` is unauthenticated** (limited to 10 in 15 minutes per address since 2026-11-29).
    The frontend caller is the older donate flow that its own spec marks as not fully wired.
    Fix: put `requireAuth` on it, or delete the route with that flow.
 8. **Password policy is weak:** signup accepts a 1-character password, update/reset require 5.
    Align all three at 8 or more (and update the signup form and tests).
-9. **`JWT_SECRET` has no minimum length** (`env.ts`, `.min(1)`), and `.env.example` ships `thiswillbeyourrandomkey`.
+9. **`JWT_SECRET` has no minimum length** (`env.ts`, `.min(1)`), and `.env.example` ships the placeholder `local-only-change-me`.
    Enforce 32+ characters when `NODE_ENV=production`, after confirming the production secret already meets it, otherwise the deploy will not boot.
 10. **No CSP on the SPA.**
    Needs an allowlist for `checkout.razorpay.com`, Geoapify, Google fonts, and the API origin, tested in a browser before shipping, so it was left out rather than risk breaking checkout.
 11. **GitHub Actions and workspace dependency updates need review.**
    All active workflow actions are pinned to full commit SHAs, including the welcome action that previously tracked `main`.
-   `.github/dependabot.yml` now proposes weekly GitHub Actions and npm workspace updates; review and merge those updates through the normal pull request checks.
+   `.github/dependabot.yml` now proposes weekly GitHub Actions, npm workspace and worker Go module updates; review and merge those updates through the normal pull request checks.
 12. **`signin` returns faster for unknown emails** (no bcrypt compare), a timing user-enumeration signal.
     Signup's 409 and `/auth/check-email` already reveal existence, so this is low value until those are changed.
 13. **`/docs` (Swagger UI) is served in production.**
     It is low; gate it behind `NODE_ENV !== "production"`.
+    On 2026-11-30 the deployed page was blank, and the fix that serves its assets was not yet deployed.
     The JSON body limit that was also noted here is now 1 MB.
 14. **`POST /user/report` is unauthenticated.**
     Since 2026-11-29 it is limited to 5 an hour per address and its fields have maximum lengths; reports are never deleted.
@@ -350,11 +356,15 @@ Ordered by what I would do first.
 16. **Generic secret scanning and validity checks are off.**
    GitHub reports `secret_scanning_non_provider_patterns` and `secret_scanning_validity_checks` disabled for this public repository as of 2026-11-02.
    Generic-pattern scanning for organization-owned repositories may require GitHub Secret Protection; confirm entitlement with an organization owner before enabling it.
+17. **Account records are private. Fixed 2026-11-30.**
+    An account is returned only to its owner; the public account list and lookup routes were removed ([directory module](../../apps/api/docs/specs/directory.md)).
+18. **Payment verification requires the Razorpay secret. Fixed 2026-11-30.**
+    Without `RAZORPAY_KEY_SECRET` the verify route answers `503` and changes no order ([payments](../../apps/api/docs/specs/payments.md)).
 
 ## Review checklist for future changes
 
 - A workflow touching secrets: trigger is `push`/`pull_request` (same-repo only), never `pull_request_target` with a PR checkout.
 - A new route: goes through `validate(...)`, `asyncHandler(...)`, and `requireAuth` unless it is deliberately public.
-- A body spread into a Mongoose model: allowlist the fields, never `...req.body`.
+- A body spread into a database insert or update: allowlist the fields, never `...req.body` (this rule was first written for Mongoose models).
 - A new `VITE_*` variable: assume it is public.
 - A new money path: signature verified, state transition atomic, amount capped.

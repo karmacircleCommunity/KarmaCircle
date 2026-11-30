@@ -48,7 +48,9 @@ It needs a partial index on `(run_at, id)` where `status = 'queued'`.
 Two jobs run at once.
 Requests to Resend are spaced at least 600ms apart.
 
-`POST /wake` needs the bearer secret, compared in constant time, and refuses a request with a body.
+`POST /wake` needs the bearer secret, compared in constant time, whenever `WORKER_WAKE_SECRET` is set, and refuses a request with a body.
+Production mode requires the secret; without one the worker listens on `127.0.0.1` only.
+`GET /healthz` answers `200` without querying the database.
 
 The worker does not poll.
 It drains the queue when it starts, when `POST /wake` is called, and when the next queued job falls due.

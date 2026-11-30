@@ -75,6 +75,8 @@ Status on 2026-11-30:
 - Production started with an empty database, so the public lists hold only what has been added since.
 - The worker runs in development mode, so queued email is not sent yet.
 - The dev environment has no worker.
+- The online [API docs](https://api.karmacircle.org/docs) page loads blank until the fix in the code is deployed.
+- CI uses Node.js 22, while the production API runs on Node.js 26.
 
 ## Quick start
 

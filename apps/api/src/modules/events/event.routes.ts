@@ -183,7 +183,7 @@ router.get(
  *       401: { description: Unauthorized }
  *       403: { description: The event is invite-only and the person was not invited, or the organizer declined them }
  *       404: { description: Event not found }
- *       409: { description: Event has already started, was cancelled, or is full with no waitlist }
+ *       409: { description: Event has already started, was cancelled, is full with no waitlist, or the caller hosts it }
  */
 router.post(
   "/:uid/join",

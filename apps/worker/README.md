@@ -7,7 +7,7 @@ How it works is described in [docs/specs/worker.md](../../docs/specs/worker.md).
 
 ## Run locally
 
-You need Go 1.26 and the local database.
+You need Go 1.26.11 or newer (the version in `go.mod`) and the local database.
 The `jobs` and `organization_view_daily` tables come from the API's migrations, so complete [steps 2 to 4 of the local setup](../../docs/LocalDevSetup.md#2-start-postgresql) first.
 
 From `apps/worker`:

@@ -1,14 +1,9 @@
 import { randomUUID } from "crypto";
-import { SQL, and, asc, count, eq, gt, sql } from "drizzle-orm";
+import { SQL, and, eq, gt, sql } from "drizzle-orm";
 import { DbExecutor, db } from "../../config/database";
 import { withoutNulls } from "../../db/rows";
-import { IUser, UserType, users } from "./user.model";
+import { IUser, users } from "./user.model";
 import { CompleteProfileInput, UpdateProfileInput } from "./user.validation";
-
-interface Page<T> {
-  data: T[];
-  total: number;
-}
 
 type UserRow = typeof users.$inferSelect;
 
@@ -34,15 +29,10 @@ export function sanitize(user: IUser) {
   return rest;
 }
 
-/** The shape the lookup and list routes return: `sanitize` plus `_id`. */
-export function toPublicUser(user: IUser) {
-  return { _id: user.id, ...sanitize(user) };
-}
-
 export async function generateUniqueUsername(email: string): Promise<string> {
   let userName = email.split("@")[0];
 
-  while (await findByUsername(userName)) {
+  while (await isUsernameTaken(userName)) {
     userName = `${email.split("@")[0]}${Math.floor(Math.random() * 10000)}`;
   }
 
@@ -59,9 +49,8 @@ export async function findByEmail(email: string) {
   return findOne(eq(users.email, email));
 }
 
-export async function findByUsername(userName: string) {
-  const user = await findOne(eq(users.userName, userName));
-  return user && toPublicUser(user);
+async function isUsernameTaken(userName: string) {
+  return (await findOne(eq(users.userName, userName))) !== null;
 }
 
 /** The one read `requireAuth` makes. `null` when there is no such account. */
@@ -72,41 +61,6 @@ export async function findTokenVersion(email: string): Promise<number | null> {
     .where(eq(users.email, email))
     .limit(1);
   return row?.tokenVersion ?? null;
-}
-
-async function findPage(
-  where: SQL | undefined,
-  pagination: { skip: number; limit: number },
-): Promise<Page<ReturnType<typeof toPublicUser>>> {
-  const [rows, [{ total }]] = await Promise.all([
-    db
-      .select()
-      .from(users)
-      .where(where)
-      .orderBy(asc(users.createdAt), asc(users.id))
-      .offset(pagination.skip)
-      .limit(pagination.limit),
-    db.select({ total: count() }).from(users).where(where),
-  ]);
-  return { data: rows.map((row) => toPublicUser(toUser(row))), total };
-}
-
-export async function findByType(
-  userType: UserType,
-  pagination: { skip: number; limit: number },
-) {
-  return findPage(eq(users.userType, userType), pagination);
-}
-
-export async function findIndividuals(pagination: {
-  skip: number;
-  limit: number;
-}) {
-  return findByType("individual", pagination);
-}
-
-export async function findAll(pagination: { skip: number; limit: number }) {
-  return findPage(undefined, pagination);
 }
 
 export async function createUser(
@@ -130,22 +84,22 @@ function toUserUpdate(data: UpdateProfileInput) {
   };
 }
 
+/** `false` if there is no such account. */
 async function update(
   email: string,
   values: Partial<typeof users.$inferInsert>,
-) {
+): Promise<boolean> {
   // An empty body changes nothing, and SQL has no empty `set`.
   if (Object.values(values).every((value) => value === undefined)) {
-    const user = await findByEmail(email);
-    return user && toPublicUser(user);
+    return (await findByEmail(email)) !== null;
   }
 
-  const [row] = await db
+  const updated = await db
     .update(users)
     .set(values)
     .where(eq(users.email, email))
-    .returning();
-  return row ? toPublicUser(toUser(row)) : null;
+    .returning({ id: users.id });
+  return updated.length === 1;
 }
 
 export async function updateProfile(email: string, data: UpdateProfileInput) {

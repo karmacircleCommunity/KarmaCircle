@@ -232,7 +232,7 @@ const Events = () => {
                     onChange: (value) => setWhen(value as TimeFilter),
                   },
                   {
-                    legend: "Format",
+                    legend: "Access and format",
                     options: TYPE_FILTERS,
                     value: type,
                     defaultValue: ALL_FORMATS,

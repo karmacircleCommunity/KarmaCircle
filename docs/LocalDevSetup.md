@@ -19,6 +19,7 @@ On another system, install the same tools with your own package manager and adju
 - Git.
 - Node.js 22.22.1 or newer.
   CI uses Node.js 22.
+  The production API runs on Node.js 26, because `apps/api/package.json` asks only for 18 or newer.
 - pnpm 11.22.0, as pinned in the root `package.json`.
 - PostgreSQL 17, installed locally or run in a container ([Docker setup](./DockerSetup.md)).
 - Go 1.26, only for the worker.
@@ -45,6 +46,9 @@ npm install --global pnpm@11.22.0
 ```bash
 pnpm install --frozen-lockfile
 ```
+
+The install also sets up the Git hooks.
+Before a commit they run ESLint and Prettier on the staged web and API code, and they check that the message follows Conventional Commits.
 
 ## 2. Start PostgreSQL
 
@@ -223,6 +227,10 @@ psql karmacircle_dev -c "select id, kind, status, attempts from jobs order by id
 | `pnpm build` | Production builds of both |
 | `pnpm test` | API tests, web unit tests and browser tests |
 | `pnpm --filter karmacircle-api db:generate` | Writes a migration after a schema change |
+
+Turborepo replays the saved result of `lint`, `type-check` and `build` for an app whose files have not changed.
+For `build`, the app's `.env` files count as its files too.
+Tests always run again.
 
 The Turborepo commands do not include the Go worker.
 Check it from `apps/worker`:

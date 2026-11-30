@@ -1,6 +1,6 @@
 tasks:
-  - init: npm install
-    command: npm run dev
+  - init: npm install --global pnpm@11.22.0 && pnpm install --frozen-lockfile
+    command: pnpm dev
     openMode: tab-after
 
 ports:

@@ -14,7 +14,8 @@ The page reads `GET /organizations/dashboard` and refreshes the aggregate data e
 - Metric cards show followers, organizations followed, hosted events, attendee registrations, verified support contributions, and 30-day profile views.
 - Analytics shows total and recorded views, average daily views, busiest day, and a daily line/area chart for 7, 30, or 90 days. Sample views use a separate series from recorded views.
 - Hosted events lists the eight most recently scheduled events, with attendee registration totals; `Manage events` and the empty-state action link to `/events/mine?tab=hosting`, where organization owners can create events and manage their hosted list.
-- Community lists the latest five followers; the total is shown separately.
+- Community lists the latest followers the API returns (up to eight); the total is shown separately.
+- Support received lists up to five of the latest contributions.
 - Support received separates verified contribution totals from sample totals, and labels sample supporter rows explicitly.
 - Demo records carry `isDemo` markers. They are excluded from verified raised totals and displayed as sample activity; sample contributions are not payments.
 - Dashboard data revalidates every 60 seconds while the page is open.
@@ -49,18 +50,21 @@ For this header, prioritize organization context, one obvious edit action, a cle
 It returns the owner's private organization record, sanitized account profile, aggregate metrics, 90 days of daily profile-view counts (including the sample-view portion), recent hosted events, recent supporter names/amounts with demo markers, and recent follower names with demo markers.
 Supporter email addresses are never returned.
 
-`OrganizationFollow` stores authenticated follows by organization handle and follower email.
+The `organization_follows` table stores authenticated follows by organization handle and follower email.
 The public profile's follow button now persists through `POST` and `DELETE /organizations/{handle}/follow` and loads its state from `GET` on the same path.
 The dashboard reports the account's organization follows and followers.
 The API response already maps to all ten refinement areas; the header uses `organization.name` as its source of truth and adds no duplicate header-specific API field.
 See the [backend response contract and dashboard-area mapping](../../apps/api/docs/specs/organizations.md#response-contract-and-dashboard-area-mapping).
 
-`OrganizationAnalyticsEvent` stores profile-view events only and expires records after one year.
+The `organization_analytics_events` table stores profile-view events only.
+The API deletes events older than 365 days while it records new views (at most once a day on each server instance), and it stops counting views once the daily cap is spent.
+The [worker](./worker.md) rolls views up into `organization_view_daily`; the dashboard's daily series reads those totals for older days and counts the newest days from the raw events.
 The public organization profile posts one view when its record loads; this is a raw page view, not a unique visitor count, impression, or click-through rate.
 No IP address or browser identifier is stored.
 
-Hosted event registrations come from the existing `EventRegistration` collection.
-Support counts include `Order` records with `status: "paid"`; verified counts and raised amounts exclude records marked `isDemo`.
+Drafts are not counted or listed as hosted events.
+Registration totals count rows in the `event_registrations` table whatever their status, so pending, waitlisted and declined people are included.
+Support counts include payment orders with status `paid`; verified counts and raised amounts exclude records marked as demo.
 Payment support is a count of verified contributions, not necessarily unique people.
 Existing typed organization follower numbers may predate follow records, so the owner's dashboard uses relationship records as its count.
 
@@ -69,6 +73,7 @@ Existing typed organization follower numbers may predate follow records, so the 
 - `apps/web/src/features/dashboard/pages/Dashboard.tsx` renders the owner workspace.
 - `apps/web/src/features/dashboard/components/TrackSection.tsx` renders the date-range profile-view chart.
 - `apps/web/src/features/dashboard/types/interfaces.ts` defines the dashboard response.
+- `apps/web/src/features/dashboard/components/ProfileSection.tsx` is not imported anywhere.
 - `apps/web/src/features/organizations/pages/OrganizationProfile.tsx` records views and provides persistent follow controls.
 - `apps/api/src/modules/organizations/organization.controller.ts` assembles the owner-only aggregate response and follow/view actions.
 - `apps/api/src/modules/organizations/organization.model.ts` defines follow and analytics records.

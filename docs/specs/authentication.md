@@ -33,10 +33,10 @@ It returns `{ authenticateUser, loading }`.
 
 `authenticateUser(credentials, setErrors)` does, in order:
 1. Bails out (no-op) if `checkInternetConnection()` reports offline.
-2. Validates `credentials.email` via `validateEmail()` (`features/authentication/utils/validateEmail.ts` — a thin wrapper around `emailRegex` from `static/Constants.ts`). On failure, sets a field-level error via `setErrors` and returns.
+2. Validates `credentials.email` via `validateEmail()` (`features/authentication/utils/validateEmail.ts` — a thin wrapper around `emailRegex` from `statics/Constants.ts`). On failure, sets a field-level error via `setErrors` and returns.
 3. Validates `credentials.password`, differently per `authType`:
    - **Sign-in:** only checks the field is non-empty (`"Password is required"` on failure). Actual credential correctness is left entirely to the backend's `LoginUser` response.
-   - **Sign-up:** checks `credentials.password` against `passwordRegex` (`static/Constants.ts` — 8+ chars, at least one digit, one lowercase, one uppercase letter; exported so `Auth.tsx`'s live strength meter can read the same rule).
+   - **Sign-up:** checks `credentials.password` against `passwordRegex` (`statics/Constants.ts` — 8+ chars, at least one digit, one lowercase, one uppercase letter; exported so `Auth.tsx`'s live strength meter can read the same rule).
    Either way, this client check happens before any network call is made.
 4. Sets `loading = true`, then calls `LoginUser(credentials)` or `RegisterUser({ ...credentials, userType: credentials.userType.value })` from `KarmaCircleApi.ts`. `userType` is only unwrapped from its `{value, label}` shape for sign-up.
 5. On `response.status` 200/201: shows a success toast, dispatches `updateUserData({ ...response.data.user, isLoggedIn: true })` to Redux, then clears `loading` and navigates.
@@ -54,7 +54,7 @@ Validates `credentials.email` via the same shared `validateEmail()` (`features/a
 
 ## The `"signup"` step
 
-Before calling `authenticateUser`, the form trims `credentials.name` and validates it against `nameRegex` (`static/Constants.ts` — letters and single spaces only, no digits or punctuation); on failure it sets `errors.name` and does not call `authenticateUser` at all. The name input also strips any non-letter/space character out of every keystroke (and pasted text) as it's typed. The actual pass/fail gate on the password is still `useAuth.ts`'s `passwordRegex` check — `Auth.tsx` additionally renders a live strength meter (`getPasswordStrength`, same file) under the password field: "Weak" (doesn't yet meet `passwordRegex`'s 8-char/upper/lower/digit minimum), "Medium" (meets it), or "Strong" (meets it, 12+ chars, and has a symbol) — a UX hint layered on top of the one real rule, not a second gate.
+Before calling `authenticateUser`, the form trims `credentials.name` and validates it against `nameRegex` (`statics/Constants.ts` — letters and single spaces only, no digits or punctuation); on failure it sets `errors.name` and does not call `authenticateUser` at all. The name input also strips any non-letter/space character out of every keystroke (and pasted text) as it's typed. The actual pass/fail gate on the password is still `useAuth.ts`'s `passwordRegex` check — `Auth.tsx` additionally renders a live strength meter (`getPasswordStrength`, same file) under the password field: "Weak" (doesn't yet meet `passwordRegex`'s 8-char/upper/lower/digit minimum), "Medium" (meets it), or "Strong" (meets it, 12+ chars, and has a symbol) — a UX hint layered on top of the one real rule, not a second gate.
 
 ## Field-level validation display
 
@@ -112,7 +112,10 @@ There is no shared `useLogout()` hook — consider extracting one if you need to
 [apps/web/src/features/authentication/components/DonotRenderWhenLoggedIn.tsx](../../apps/web/src/features/authentication/components/DonotRenderWhenLoggedIn.tsx) is a HOC (`DonotRenderWhenLoggedIn(Component)`) applied to `Auth` (both `/auth/signin` and `/auth/signup`), `ForgotPassword` (`/auth/forgot-password`), and `ResetPassword` (`/auth/reset-password/:token`) in `routesConfig.tsx`.
 It redirects to `/` (`<Navigate to="/" replace />`) if the Redux `isLoggedIn` selector was truthy **at mount** — captured once into a `useRef` on the first render, not read live on every render. That distinction matters: `useAuth.ts`'s `authenticateUser` also flips `isLoggedIn` to `true` on a successful login/signup while this guard is already mounted (the user is sitting on `/auth/signin` or `/auth/signup`), and it already calls its own `navigate()` for that transition (to `/` or, for a new organization, `/organization/setup`). An earlier version of this guard read `isLoggedIn` live, so that same state flip also made it render `<Navigate to="/">` — and since `<Navigate>` fires its own redirect from an unguarded `useEffect`, the two navigations raced, with the guard's `navigate("/")` frequently landing a couple of milliseconds after `useAuth.ts`'s and winning, silently bouncing every new organization signup back to `/` instead of `/organization/setup` (see the note in "The flow, step by step" above). Reading `isLoggedIn` only at mount fixes this at the source: the guard's job is "redirect someone who *arrived* here already authenticated" (e.g. a Google OAuth redirect back to `/auth/signin` with the session cookie already set), not "react to every future authentication that happens while mounted" — the latter is already `useAuth.ts`'s job. One tradeoff worth knowing: if `isLoggedIn` flips true via some other means entirely while this page is sitting open (e.g. another tab logging in and a cross-tab storage sync) rather than through this page's own `useAuth` call, this guard will no longer catch that and redirect — an accepted, currently-unhit edge case.
 Previously also required `Cookies.get("Token")`, dropped August 2026 — that cookie is `httpOnly` for Google OAuth sessions (see `issueOAuthSession` in `apps/api/src/modules/auth/auth.controller.ts`), so it's never visible to client JS and the old condition could never pass for a Google-authenticated user, letting them land back on the sign-in page. See [state-management.md](./state-management.md#authentication-checks-across-routed-ui).
-It does not protect any other route — there is currently no equivalent "require login" guard for e.g. `/dashboard`, which is reachable by URL regardless of auth state.
+It applies to the authentication pages only.
+[RequireSignIn](../../apps/web/src/features/authentication/components/RequireSignIn.tsx) is the opposite guard: it redirects a signed-out visitor to `/auth/signin` on `/user/setup`, `/events/mine`, `/organization/events/new`, and an event's edit and attendee pages.
+`/dashboard` and `/organization/setup` carry no route guard, so those pages handle a signed-out visitor themselves.
+Superseded, 2026-11-30: this section said there was no "require login" guard.
 
 ## Small auth-adjacent utilities
 
@@ -122,7 +125,7 @@ It does not protect any other route — there is currently no equivalent "requir
 
 ## Types
 
-This entire folder is TypeScript. See [authentication/SPEC.md](../../apps/web/src/features/authentication/SPEC.md#types) for the full breakdown — the feature's own `AuthType`/`Credentials`/`SignupFormState` types, and the shared `UserType`/`AuthTypeOption` in `apps/web/src/types/user.ts`.
+This entire folder is TypeScript. See [authentication/SPEC.md](../../apps/web/src/features/authentication/SPEC.md#types) for the full breakdown — the feature's own `AuthType`/`Credentials`/`SignupFormState` types, and the shared `UserType`/`AuthTypeOption` in `apps/web/src/types/user/`.
 
 ## Persisted session validation
 
@@ -133,4 +136,4 @@ It adds no artificial delay and exposes no session-checking jargon.
 `restoreSession()` verifies remembered login through `GET /user/profile`, refreshing Redux on success.
 A 401 clears stale login through `clearRejectedSession()`; connection and server errors preserve login.
 The shared fetcher and `updateUserProfile()` also clear sessions rejected during use, unless Redux has already moved to a newer user snapshot.
-`RequireSignIn` redirects signed-out `/user/setup` visits to `/auth/signin` with history replacement.
+`RequireSignIn` redirects signed-out visits to `/user/setup` and the other guarded routes (listed under the route guard above) to `/auth/signin` with history replacement.

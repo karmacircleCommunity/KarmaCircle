@@ -22,8 +22,8 @@
  *     the same photo across reseeds
  *   - leadership photos: pravatar.cc, seeded the same way
  *
- * Usage (from apps/api, after `npm run db:migrate`): npm run db:seed
- * Refresh only demo events: npm run db:seed -- --events-only
+ * Usage (from apps/api, after `pnpm db:migrate`): pnpm db:seed
+ * Refresh only demo events: pnpm db:seed --events-only
  * Event dates are relative to each run; rerun when the demo calendar ages.
  * Reads DATABASE_URL from apps/api/.env, same as the server does. A database on
  * another computer needs --allow-remote.
@@ -108,9 +108,21 @@ const DEMO_ORGS: DemoOrg[] = [
       twitter: "https://x.com/greenearth_ngo",
     },
     leadership: [
-      { name: "Ananya Reddy", title: "Founder & Director", bio: "Started Green Earth in 2018 after a decade in urban forestry research." },
-      { name: "Kabir Nair", title: "Operations Lead", bio: "Runs the weekend drive logistics and the volunteer roster." },
-      { name: "Meera Iyer", title: "Community Partnerships", bio: "Coordinates with RWAs and schools across Bengaluru." },
+      {
+        name: "Ananya Reddy",
+        title: "Founder & Director",
+        bio: "Started Green Earth in 2018 after a decade in urban forestry research.",
+      },
+      {
+        name: "Kabir Nair",
+        title: "Operations Lead",
+        bio: "Runs the weekend drive logistics and the volunteer roster.",
+      },
+      {
+        name: "Meera Iyer",
+        title: "Community Partnerships",
+        bio: "Coordinates with RWAs and schools across Bengaluru.",
+      },
     ],
   },
   {
@@ -136,8 +148,16 @@ const DEMO_ORGS: DemoOrg[] = [
       instagram: "https://instagram.com/shikshaseva.example",
     },
     leadership: [
-      { name: "Rahul Bansal", title: "Founder", bio: "Left a teaching job in 2019 to build Shiksha Seva full-time." },
-      { name: "Priya Menon", title: "Curriculum Lead", bio: "Designs the weekend tutoring syllabus for every grade." },
+      {
+        name: "Rahul Bansal",
+        title: "Founder",
+        bio: "Left a teaching job in 2019 to build Shiksha Seva full-time.",
+      },
+      {
+        name: "Priya Menon",
+        title: "Curriculum Lead",
+        bio: "Designs the weekend tutoring syllabus for every grade.",
+      },
     ],
   },
   {
@@ -160,7 +180,11 @@ const DEMO_ORGS: DemoOrg[] = [
     fundsGoal: 150000,
     socialLinks: { instagram: "https://instagram.com/coastalpaws.example" },
     leadership: [
-      { name: "Farah Sheikh", title: "Founder & Vet", bio: "Runs the Juhu clinic and trains the mobile-unit volunteers." },
+      {
+        name: "Farah Sheikh",
+        title: "Founder & Vet",
+        bio: "Runs the Juhu clinic and trains the mobile-unit volunteers.",
+      },
     ],
   },
   {
@@ -186,9 +210,21 @@ const DEMO_ORGS: DemoOrg[] = [
       linkedin: "https://linkedin.com/company/riverside-relief-trust",
     },
     leadership: [
-      { name: "Dipankar Saikia", title: "Managing Trustee", bio: "Has led monsoon response for the trust since 2015." },
-      { name: "Nomita Baruah", title: "Field Coordinator", bio: "Runs the rebuilding crews on the ground." },
-      { name: "Rituraj Das", title: "Finance & Reporting", bio: "Publishes the trust's spend against every drive." },
+      {
+        name: "Dipankar Saikia",
+        title: "Managing Trustee",
+        bio: "Has led monsoon response for the trust since 2015.",
+      },
+      {
+        name: "Nomita Baruah",
+        title: "Field Coordinator",
+        bio: "Runs the rebuilding crews on the ground.",
+      },
+      {
+        name: "Rituraj Das",
+        title: "Finance & Reporting",
+        bio: "Publishes the trust's spend against every drive.",
+      },
     ],
   },
   {
@@ -211,7 +247,11 @@ const DEMO_ORGS: DemoOrg[] = [
     fundsGoal: 0,
     socialLinks: {},
     leadership: [
-      { name: "Ishaan Kulkarni", title: "Coordinator", bio: "Second-year student, organises the weekly visit roster." },
+      {
+        name: "Ishaan Kulkarni",
+        title: "Coordinator",
+        bio: "Second-year student, organises the weekly visit roster.",
+      },
     ],
   },
 ];
@@ -381,7 +421,8 @@ async function seed() {
     {
       name: "Beach Cleanup Drive",
       uid: "evt-beach-cleanup-001",
-      description: "Join us for a morning of cleaning up Juhu Beach. Gloves and bags provided.",
+      description:
+        "Join us for a morning of cleaning up Juhu Beach. Gloves and bags provided.",
       host: DEMO_ORGS[2], // coastal_paws_rescue is Mumbai-based; reuse its city
       mode: "Offline",
       address: "Juhu Beach",
@@ -399,13 +440,35 @@ async function seed() {
         "We work the stretch between the Juhu Aksa police chowky and the ISKCON temple gate in three teams — nets and buckets provided, along with enough bin bags for the whole morning's haul.",
       ],
       agenda: [
-        { time: "7:30 am", title: "Sign in and gear up", detail: "Gloves, bags and a five-minute safety briefing." },
-        { time: "7:50 am", title: "Split into three teams", detail: "Each team takes one third of the stretch." },
-        { time: "9:30 am", title: "Weigh-in and sort", detail: "Plastic, glass and general waste sorted separately for the municipal pickup." },
-        { time: "10:15 am", title: "Wrap and photos", detail: "A quick group photo before everyone heads off." },
+        {
+          time: "7:30 am",
+          title: "Sign in and gear up",
+          detail: "Gloves, bags and a five-minute safety briefing.",
+        },
+        {
+          time: "7:50 am",
+          title: "Split into three teams",
+          detail: "Each team takes one third of the stretch.",
+        },
+        {
+          time: "9:30 am",
+          title: "Weigh-in and sort",
+          detail:
+            "Plastic, glass and general waste sorted separately for the municipal pickup.",
+        },
+        {
+          time: "10:15 am",
+          title: "Wrap and photos",
+          detail: "A quick group photo before everyone heads off.",
+        },
       ],
-      bringAlong: ["Closed-toe shoes you don't mind getting sandy", "A reusable water bottle", "Sun protection — there's no shade on this stretch"],
-      gettingThere: "Six minutes' walk from Juhu Beach bus stop on the JVPD Scheme side; parking is tight, so most volunteers walk or take an auto to the ISKCON temple gate.",
+      bringAlong: [
+        "Closed-toe shoes you don't mind getting sandy",
+        "A reusable water bottle",
+        "Sun protection — there's no shade on this stretch",
+      ],
+      gettingThere:
+        "Six minutes' walk from Juhu Beach bus stop on the JVPD Scheme side; parking is tight, so most volunteers walk or take an auto to the ISKCON temple gate.",
       languages: ["English", "Hindi", "Marathi"],
       contactEmail: "team@coastalpaws.example.com",
     },
@@ -428,14 +491,30 @@ async function seed() {
         "No teaching experience is required — you'll be paired with a lead tutor for your first session, and every subject has a simple worksheet-based plan so nobody is improvising a lesson on the spot.",
       ],
       agenda: [
-        { time: "10:00 am", title: "Tutor briefing", detail: "Which student groups need which subject most." },
-        { time: "10:30 am", title: "Session 1 — Maths & Science", detail: "Small groups of four to five students per tutor." },
+        {
+          time: "10:00 am",
+          title: "Tutor briefing",
+          detail: "Which student groups need which subject most.",
+        },
+        {
+          time: "10:30 am",
+          title: "Session 1 — Maths & Science",
+          detail: "Small groups of four to five students per tutor.",
+        },
         { time: "12:15 pm", title: "Break and snacks" },
-        { time: "12:45 pm", title: "Session 2 — English", detail: "Reading practice and a short group activity." },
+        {
+          time: "12:45 pm",
+          title: "Session 2 — English",
+          detail: "Reading practice and a short group activity.",
+        },
         { time: "2:00 pm", title: "Close and handout worksheets for the week" },
       ],
-      bringAlong: ["Nothing required — worksheets and stationery are provided", "Comfortable clothes; the hall has no air conditioning"],
-      gettingThere: "The Community Hall sits directly behind the Sector 12 metro exit, gate 2 — a two-minute walk, no auto needed.",
+      bringAlong: [
+        "Nothing required — worksheets and stationery are provided",
+        "Comfortable clothes; the hall has no air conditioning",
+      ],
+      gettingThere:
+        "The Community Hall sits directly behind the Sector 12 metro exit, gate 2 — a two-minute walk, no auto needed.",
       languages: ["Hindi", "English"],
       minimumAge: 16,
       contactEmail: "hello@shikshaseva.example.com",
@@ -443,7 +522,8 @@ async function seed() {
     {
       name: "Virtual Fundraiser Webinar",
       uid: "evt-fundraiser-webinar-003",
-      description: "Online session on how to run effective grassroots fundraisers.",
+      description:
+        "Online session on how to run effective grassroots fundraisers.",
       host: DEMO_ORGS[0], // green_earth_ngo
       mode: "Online",
       platform: "Zoom",
@@ -458,15 +538,21 @@ async function seed() {
       ],
       agenda: [
         { time: "6:00 pm", title: "What actually moved the needle in 2026" },
-        { time: "6:20 pm", title: "The weekly numbers we track, live walkthrough" },
+        {
+          time: "6:20 pm",
+          title: "The weekly numbers we track, live walkthrough",
+        },
         { time: "6:45 pm", title: "Open Q&A" },
       ],
-      linkDelivery: "The Zoom link is emailed immediately on registration, and again one hour before the session starts.",
-      joinRequirements: "Zoom, desktop or mobile — no account needed to join as a guest.",
+      linkDelivery:
+        "The Zoom link is emailed immediately on registration, and again one hour before the session starts.",
+      joinRequirements:
+        "Zoom, desktop or mobile — no account needed to join as a guest.",
       languages: ["English"],
       contactEmail: "contact@greenearth.example.com",
       fundraiser: {
-        purpose: "This quarter's tree-drive costs — saplings, stakes and the watering-truck contract through the dry season.",
+        purpose:
+          "This quarter's tree-drive costs — saplings, stakes and the watering-truck contract through the dry season.",
         goal: 750000,
         raised: 480000,
         currency: "INR",
@@ -476,7 +562,8 @@ async function seed() {
     {
       name: "Riverbank Rebuild Weekend",
       uid: "evt-riverbank-rebuild-004",
-      description: "Two days rebuilding flood-damaged homes with the Guwahati crew.",
+      description:
+        "Two days rebuilding flood-damaged homes with the Guwahati crew.",
       host: DEMO_ORGS[3], // riverside_relief_trust
       mode: "Offline",
       address: "Fancy Bazaar",
@@ -492,19 +579,32 @@ async function seed() {
         "Saturday is framing and roofing; Sunday is walls and handover. Construction experience helps but isn't required — every crew is led by someone who's done this before.",
       ],
       agenda: [
-        { time: "Day 1, 8:00 am", title: "Site briefing and safety walkthrough" },
-        { time: "Day 1, 9:00 am", title: "Framing and roofing", detail: "Four houses, four crews." },
+        {
+          time: "Day 1, 8:00 am",
+          title: "Site briefing and safety walkthrough",
+        },
+        {
+          time: "Day 1, 9:00 am",
+          title: "Framing and roofing",
+          detail: "Four houses, four crews.",
+        },
         { time: "Day 1, 5:00 pm", title: "Close for the day" },
         { time: "Day 2, 8:00 am", title: "Walls and finishing" },
         { time: "Day 2, 4:00 pm", title: "Handover to each family" },
       ],
-      bringAlong: ["Work gloves if you have them (spares available)", "Closed-toe boots — this is a construction site", "A change of clothes for the walk back"],
-      gettingThere: "Fancy Bazaar is a five-minute auto ride from Guwahati railway station; the trust's own van also runs a pickup loop from the station every morning at 7:30.",
+      bringAlong: [
+        "Work gloves if you have them (spares available)",
+        "Closed-toe boots — this is a construction site",
+        "A change of clothes for the walk back",
+      ],
+      gettingThere:
+        "Fancy Bazaar is a five-minute auto ride from Guwahati railway station; the trust's own van also runs a pickup loop from the station every morning at 7:30.",
       languages: ["Assamese", "Hindi", "English"],
       minimumAge: 18,
       contactEmail: "office@riversiderelief.example.com",
       fundraiser: {
-        purpose: "Roofing sheets, timber and cement for the remaining two rebuild weekends this season.",
+        purpose:
+          "Roofing sheets, timber and cement for the remaining two rebuild weekends this season.",
         goal: 1000000,
         raised: 620000,
         currency: "INR",
@@ -514,7 +614,8 @@ async function seed() {
     {
       name: "Tree Plantation Drive with the Municipal Corporation",
       uid: "evt-tree-plantation-005",
-      description: "Planting 500 native saplings along Hesaraghatta Road with BBMP's forestry cell.",
+      description:
+        "Planting 500 native saplings along Hesaraghatta Road with BBMP's forestry cell.",
       host: DEMO_ORGS[0], // green_earth_ngo
       mode: "Offline",
       address: "Hesaraghatta Road median, near the Jarakabande Kaval gate",
@@ -532,16 +633,26 @@ async function seed() {
       ],
       agenda: [
         { time: "7:00 am", title: "Arrive and collect your section" },
-        { time: "7:20 am", title: "Digging and planting", detail: "BBMP staff on site with a demo pit for anyone new to this." },
+        {
+          time: "7:20 am",
+          title: "Digging and planting",
+          detail: "BBMP staff on site with a demo pit for anyone new to this.",
+        },
         { time: "10:00 am", title: "Watering and stake-tying" },
         { time: "10:45 am", title: "Group photo with the BBMP forestry team" },
       ],
-      bringAlong: ["Gardening gloves if you own a pair (spares provided)", "A hat and sunscreen — no shade on the median", "Closed-toe shoes"],
-      gettingThere: "The median is directly opposite the Jarakabande Kaval BMTC bus stop; street parking is available along the service road on non-drive days only, so carpooling or the bus is easier this weekend.",
+      bringAlong: [
+        "Gardening gloves if you own a pair (spares provided)",
+        "A hat and sunscreen — no shade on the median",
+        "Closed-toe shoes",
+      ],
+      gettingThere:
+        "The median is directly opposite the Jarakabande Kaval BMTC bus stop; street parking is available along the service road on non-drive days only, so carpooling or the bus is easier this weekend.",
       languages: ["Kannada", "English"],
       contactEmail: "contact@greenearth.example.com",
       fundraiser: {
-        purpose: "Saplings, stakes and three months of watering-truck visits for every tree planted this drive.",
+        purpose:
+          "Saplings, stakes and three months of watering-truck visits for every tree planted this drive.",
         goal: 300000,
         raised: 168000,
         currency: "INR",
@@ -551,7 +662,8 @@ async function seed() {
     {
       name: "Free Community Health Camp",
       uid: "evt-health-camp-006",
-      description: "General checkups, dental screening and vaccinations, run with the local ward health office.",
+      description:
+        "General checkups, dental screening and vaccinations, run with the local ward health office.",
       host: DEMO_ORGS[2], // coastal_paws_rescue also runs a healthcare-domain clinic in Juhu
       mode: "Offline",
       address: "Juhu Clinic",
@@ -569,17 +681,26 @@ async function seed() {
       ],
       agenda: [
         { time: "9:00 am", title: "Registration opens" },
-        { time: "9:30 am", title: "General checkups begin", detail: "Three doctors, two queues." },
+        {
+          time: "9:30 am",
+          title: "General checkups begin",
+          detail: "Three doctors, two queues.",
+        },
         { time: "11:00 am", title: "Dental screening station opens" },
         { time: "1:30 pm", title: "Last entry for the day" },
         { time: "2:00 pm", title: "Camp closes" },
       ],
-      bringAlong: ["Any existing prescriptions or medical records", "A form of ID, if you have one — not required"],
-      gettingThere: "Same address as our regular clinic, a six-minute walk from Juhu Beach bus stop.",
+      bringAlong: [
+        "Any existing prescriptions or medical records",
+        "A form of ID, if you have one — not required",
+      ],
+      gettingThere:
+        "Same address as our regular clinic, a six-minute walk from Juhu Beach bus stop.",
       languages: ["Marathi", "Hindi", "English"],
       contactEmail: "team@coastalpaws.example.com",
       fundraiser: {
-        purpose: "Restocking the vaccine cold-chain and basic dental supplies used on camp days.",
+        purpose:
+          "Restocking the vaccine cold-chain and basic dental supplies used on camp days.",
         goal: 150000,
         raised: 62000,
         currency: "INR",
@@ -589,7 +710,8 @@ async function seed() {
     {
       name: "Founders' Circle Preview Dinner",
       uid: "evt-founders-circle-007",
-      description: "A small dinner previewing next year's second elder-care day centre, for our founding supporters.",
+      description:
+        "A small dinner previewing next year's second elder-care day centre, for our founding supporters.",
       host: DEMO_ORGS[4], // silver_years_collective
       mode: "Offline",
       address: "FC Road",
@@ -611,11 +733,13 @@ async function seed() {
         { time: "8:15 pm", title: "Dinner" },
       ],
       bringAlong: ["Your invite — checked at the door"],
-      gettingThere: "FC Road, opposite the Fergusson College main gate; street parking only.",
+      gettingThere:
+        "FC Road, opposite the Fergusson College main gate; street parking only.",
       languages: ["Marathi", "English"],
       contactEmail: "care@silveryears.example.com",
       fundraiser: {
-        purpose: "Fit-out costs for a second day centre in Kothrud — furniture, an accessible bathroom, and the first year's staffing.",
+        purpose:
+          "Fit-out costs for a second day centre in Kothrud — furniture, an accessible bathroom, and the first year's staffing.",
         goal: 2000000,
         raised: 350000,
         currency: "INR",
@@ -625,7 +749,8 @@ async function seed() {
     {
       name: "Disaster Preparedness Webinar",
       uid: "evt-disaster-prep-008",
-      description: "What every household along the Brahmaputur should have ready before the next flood, run with the state disaster management authority.",
+      description:
+        "What every household along the Brahmaputur should have ready before the next flood, run with the state disaster management authority.",
       host: DEMO_ORGS[3], // riverside_relief_trust
       mode: "Online",
       platform: "Zoom",
@@ -642,19 +767,32 @@ async function seed() {
         "Aimed at anyone living along the Brahmaputra floodplain, and at volunteers who want to understand what our own rebuild crews are responding to before they sign up for a weekend like the Riverbank Rebuild.",
       ],
       agenda: [
-        { time: "6:30 pm", title: "Why last monsoon's warnings arrived too late for some households" },
-        { time: "6:50 pm", title: "The five-item household checklist, walked through live" },
-        { time: "7:25 pm", title: "Q&A with the state authority's field coordinator" },
+        {
+          time: "6:30 pm",
+          title:
+            "Why last monsoon's warnings arrived too late for some households",
+        },
+        {
+          time: "6:50 pm",
+          title: "The five-item household checklist, walked through live",
+        },
+        {
+          time: "7:25 pm",
+          title: "Q&A with the state authority's field coordinator",
+        },
       ],
-      linkDelivery: "Zoom link and a calendar invite are emailed on registration, and again one hour before the session starts.",
-      joinRequirements: "A stable internet connection — the session is not recorded or reposted afterwards.",
+      linkDelivery:
+        "Zoom link and a calendar invite are emailed on registration, and again one hour before the session starts.",
+      joinRequirements:
+        "A stable internet connection — the session is not recorded or reposted afterwards.",
       languages: ["Hindi", "English", "Assamese"],
       contactEmail: "office@riversiderelief.example.com",
     },
     {
       name: "River Cleanup & Sapling Walk",
       uid: "evt-river-cleanup-009",
-      description: "A morning clearing plastic from the Vrishabhavathi banks, then planting saplings along the cleared stretch.",
+      description:
+        "A morning clearing plastic from the Vrishabhavathi banks, then planting saplings along the cleared stretch.",
       host: DEMO_ORGS[0], // green_earth_ngo
       mode: "Offline",
       address: "Vrishabhavathi River, Kengeri stretch",
@@ -673,19 +811,29 @@ async function seed() {
       ],
       agenda: [
         { time: "6:30 am", title: "Sign in and gear up" },
-        { time: "6:45 am", title: "Riverbank cleanup", detail: "Nets, buckets and gloves provided." },
+        {
+          time: "6:45 am",
+          title: "Riverbank cleanup",
+          detail: "Nets, buckets and gloves provided.",
+        },
         { time: "8:15 am", title: "Sapling planting along the cleared bank" },
         { time: "9:15 am", title: "Weigh-in and wrap" },
       ],
-      bringAlong: ["Closed-toe shoes you don't mind getting muddy", "A water bottle", "Sun protection"],
-      gettingThere: "Kengeri Bus Terminal is a ten-minute walk from the site; the riverbank access path is behind the terminal's east exit.",
+      bringAlong: [
+        "Closed-toe shoes you don't mind getting muddy",
+        "A water bottle",
+        "Sun protection",
+      ],
+      gettingThere:
+        "Kengeri Bus Terminal is a ten-minute walk from the site; the riverbank access path is behind the terminal's east exit.",
       languages: ["Kannada", "English"],
       contactEmail: "contact@greenearth.example.com",
     },
     {
       name: "Stray Dog Vaccination Drive",
       uid: "evt-vaccination-drive-010",
-      description: "Free anti-rabies vaccination and basic health checks for street dogs across three Juhu-area lanes.",
+      description:
+        "Free anti-rabies vaccination and basic health checks for street dogs across three Juhu-area lanes.",
       host: DEMO_ORGS[2], // coastal_paws_rescue
       mode: "Offline",
       address: "Juhu Clinic (mobile unit departs from here)",
@@ -703,18 +851,27 @@ async function seed() {
       agenda: [
         { time: "8:00 am", title: "Team briefing and route assignment" },
         { time: "8:30 am", title: "Lane 1: vaccination and health checks" },
-        { time: "10:00 am", title: "Lane 2 and 3", detail: "Two teams split the remaining lanes." },
+        {
+          time: "10:00 am",
+          title: "Lane 2 and 3",
+          detail: "Two teams split the remaining lanes.",
+        },
         { time: "11:45 am", title: "Count and pack up" },
       ],
-      bringAlong: ["Closed-toe shoes", "A water bottle — this is a lot of walking"],
-      gettingThere: "Meet at the Juhu Clinic; the mobile unit departs from there at 8:15am sharp.",
+      bringAlong: [
+        "Closed-toe shoes",
+        "A water bottle — this is a lot of walking",
+      ],
+      gettingThere:
+        "Meet at the Juhu Clinic; the mobile unit departs from there at 8:15am sharp.",
       languages: ["English", "Hindi", "Marathi"],
       contactEmail: "team@coastalpaws.example.com",
     },
     {
       name: "Online Grant-Writing Workshop for NGOs",
       uid: "evt-grant-writing-011",
-      description: "A hands-on session on writing grant applications that actually get funded, run for small NGOs and student groups.",
+      description:
+        "A hands-on session on writing grant applications that actually get funded, run for small NGOs and student groups.",
       host: DEMO_ORGS[1], // shiksha_seva
       mode: "Online",
       platform: "Google Meet",
@@ -729,18 +886,27 @@ async function seed() {
       ],
       agenda: [
         { time: "5:00 pm", title: "Anatomy of a successful application" },
-        { time: "5:25 pm", title: "The three mistakes that sink most applications" },
-        { time: "5:45 pm", title: "Open Q&A with your own draft, if you have one" },
+        {
+          time: "5:25 pm",
+          title: "The three mistakes that sink most applications",
+        },
+        {
+          time: "5:45 pm",
+          title: "Open Q&A with your own draft, if you have one",
+        },
       ],
-      linkDelivery: "Google Meet link emailed on registration, and again the morning of the session.",
-      joinRequirements: "A Google account to join the Meet call; bring a draft application if you have one to workshop live.",
+      linkDelivery:
+        "Google Meet link emailed on registration, and again the morning of the session.",
+      joinRequirements:
+        "A Google account to join the Meet call; bring a draft application if you have one to workshop live.",
       languages: ["Hindi", "English"],
       contactEmail: "hello@shikshaseva.example.com",
     },
     {
       name: "Youth Career Mentorship Meetup",
       uid: "evt-career-mentorship-012",
-      description: "One-on-one mentorship matching for grade 10-12 students exploring careers, with volunteer professionals from a dozen fields.",
+      description:
+        "One-on-one mentorship matching for grade 10-12 students exploring careers, with volunteer professionals from a dozen fields.",
       host: DEMO_ORGS[1], // shiksha_seva
       mode: "Offline",
       address: "Community Hall, Sector 12",
@@ -756,13 +922,24 @@ async function seed() {
         "A dozen fields represented this round — medicine, law, design, engineering, the armed forces and more — and every student leaves with at least one mentor's contact for follow-up questions.",
       ],
       agenda: [
-        { time: "11:00 am", title: "Students arrive, pick their top three fields" },
-        { time: "11:30 am", title: "Round 1 conversations", detail: "Twenty minutes per pairing." },
+        {
+          time: "11:00 am",
+          title: "Students arrive, pick their top three fields",
+        },
+        {
+          time: "11:30 am",
+          title: "Round 1 conversations",
+          detail: "Twenty minutes per pairing.",
+        },
         { time: "12:15 pm", title: "Round 2 conversations" },
         { time: "1:15 pm", title: "Group Q&A with all mentors on stage" },
       ],
-      bringAlong: ["A notebook", "Questions written down in advance — the twenty minutes go fast"],
-      gettingThere: "The Community Hall sits directly behind the Sector 12 metro exit, gate 2.",
+      bringAlong: [
+        "A notebook",
+        "Questions written down in advance — the twenty minutes go fast",
+      ],
+      gettingThere:
+        "The Community Hall sits directly behind the Sector 12 metro exit, gate 2.",
       languages: ["Hindi", "English"],
       minimumAge: 14,
       contactEmail: "hello@shikshaseva.example.com",
@@ -770,7 +947,8 @@ async function seed() {
     {
       name: "Flood Relief Supply Packing",
       uid: "evt-supply-packing-013",
-      description: "Packing emergency kits — dry rations, water purification tablets, a tarp — ahead of this year's monsoon peak.",
+      description:
+        "Packing emergency kits — dry rations, water purification tablets, a tarp — ahead of this year's monsoon peak.",
       host: DEMO_ORGS[3], // riverside_relief_trust
       mode: "Offline",
       address: "Fancy Bazaar",
@@ -787,18 +965,31 @@ async function seed() {
       ],
       agenda: [
         { time: "9:00 am", title: "Briefing and station assignment" },
-        { time: "9:30 am", title: "Packing", detail: "Five stations, rotating every hour so nobody's back gives out." },
-        { time: "12:30 pm", title: "Count, seal and load onto the storage truck" },
+        {
+          time: "9:30 am",
+          title: "Packing",
+          detail:
+            "Five stations, rotating every hour so nobody's back gives out.",
+        },
+        {
+          time: "12:30 pm",
+          title: "Count, seal and load onto the storage truck",
+        },
       ],
-      bringAlong: ["Comfortable clothes — this is standing, repetitive work", "A water bottle"],
-      gettingThere: "Fancy Bazaar is a five-minute auto ride from Guwahati railway station.",
+      bringAlong: [
+        "Comfortable clothes — this is standing, repetitive work",
+        "A water bottle",
+      ],
+      gettingThere:
+        "Fancy Bazaar is a five-minute auto ride from Guwahati railway station.",
       languages: ["Assamese", "Hindi", "English"],
       contactEmail: "office@riversiderelief.example.com",
     },
     {
       name: "Elder Companionship Walk",
       uid: "evt-companionship-walk-014",
-      description: "A weekly morning walk and conversation with residents of a Pune elder-care home who have no family visiting them.",
+      description:
+        "A weekly morning walk and conversation with residents of a Pune elder-care home who have no family visiting them.",
       host: DEMO_ORGS[4], // silver_years_collective
       mode: "Offline",
       address: "FC Road",
@@ -819,7 +1010,10 @@ async function seed() {
         { time: "7:15 am", title: "Walk or sit and talk, resident's choice" },
         { time: "8:15 am", title: "Tea together before everyone heads off" },
       ],
-      bringAlong: ["Comfortable walking shoes", "Patience — some conversations move slowly, and that's the point"],
+      bringAlong: [
+        "Comfortable walking shoes",
+        "Patience — some conversations move slowly, and that's the point",
+      ],
       gettingThere: "FC Road, opposite the Fergusson College main gate.",
       languages: ["Marathi", "English"],
       contactEmail: "care@silveryears.example.com",
@@ -827,7 +1021,8 @@ async function seed() {
     {
       name: "Winter Blanket Distribution",
       uid: "evt-blanket-distribution-015",
-      description: "Distributing 800 blankets and hot tea along the Fancy Bazaar and Pan Bazaar pavements before the cold snap.",
+      description:
+        "Distributing 800 blankets and hot tea along the Fancy Bazaar and Pan Bazaar pavements before the cold snap.",
       host: DEMO_ORGS[3], // riverside_relief_trust
       mode: "Offline",
       address: "Fancy Bazaar",
@@ -844,19 +1039,25 @@ async function seed() {
       ],
       agenda: [
         { time: "7:00 pm", title: "Load the van and split into teams" },
-        { time: "7:30 pm", title: "Lane rounds", detail: "Fancy Bazaar first, then Pan Bazaar." },
+        {
+          time: "7:30 pm",
+          title: "Lane rounds",
+          detail: "Fancy Bazaar first, then Pan Bazaar.",
+        },
         { time: "9:30 pm", title: "Tea break and regroup" },
         { time: "10:00 pm", title: "Final round and pack up" },
       ],
       bringAlong: ["Warm layers of your own", "A torch/flashlight"],
-      gettingThere: "Meet at the trust's Fancy Bazaar office; the van departs from there at 6:45pm.",
+      gettingThere:
+        "Meet at the trust's Fancy Bazaar office; the van departs from there at 6:45pm.",
       languages: ["Assamese", "Hindi", "English"],
       contactEmail: "office@riversiderelief.example.com",
     },
     {
       name: "Flood Preparedness Volunteer Training",
       uid: "evt-flood-prep-training-016",
-      description: "Hands-on training for new volunteers on sandbagging, evacuation routes and the trust's rapid-response checklist.",
+      description:
+        "Hands-on training for new volunteers on sandbagging, evacuation routes and the trust's rapid-response checklist.",
       host: DEMO_ORGS[3], // riverside_relief_trust
       mode: "Offline",
       address: "Fancy Bazaar",
@@ -873,12 +1074,24 @@ async function seed() {
       ],
       agenda: [
         { time: "9:00 am", title: "Welcome and why this training exists" },
-        { time: "9:20 am", title: "Sandbagging technique", detail: "Hands-on, in the courtyard." },
-        { time: "10:30 am", title: "Evacuation route walkthrough", detail: "The village map every response team carries." },
+        {
+          time: "9:20 am",
+          title: "Sandbagging technique",
+          detail: "Hands-on, in the courtyard.",
+        },
+        {
+          time: "10:30 am",
+          title: "Evacuation route walkthrough",
+          detail: "The village map every response team carries.",
+        },
         { time: "11:30 am", title: "Phone tree and closing Q&A" },
       ],
-      bringAlong: ["Clothes you don't mind getting muddy", "A notebook for the phone-tree numbers"],
-      gettingThere: "Meet at the trust's Fancy Bazaar office; street parking is available on the lane behind it.",
+      bringAlong: [
+        "Clothes you don't mind getting muddy",
+        "A notebook for the phone-tree numbers",
+      ],
+      gettingThere:
+        "Meet at the trust's Fancy Bazaar office; street parking is available on the lane behind it.",
       languages: ["Assamese", "Hindi", "English"],
       minimumAge: 18,
       contactEmail: "office@riversiderelief.example.com",
@@ -886,7 +1099,8 @@ async function seed() {
     {
       name: "Festival Visit to the Elder Care Home",
       uid: "evt-elder-festival-visit-017",
-      description: "An afternoon of festival music, snacks and company for residents at the FC Road elder-care home.",
+      description:
+        "An afternoon of festival music, snacks and company for residents at the FC Road elder-care home.",
       host: DEMO_ORGS[4], // silver_years_collective
       mode: "Offline",
       address: "FC Road",
@@ -908,14 +1122,16 @@ async function seed() {
         { time: "4:45 pm", title: "Group photo and wrap-up" },
       ],
       bringAlong: ["Nothing required — snacks and supplies are provided"],
-      gettingThere: "The home is a five-minute walk from the FC Road bus stop, opposite the petrol pump.",
+      gettingThere:
+        "The home is a five-minute walk from the FC Road bus stop, opposite the petrol pump.",
       languages: ["Marathi", "Hindi", "English"],
       contactEmail: "care@silveryears.example.com",
     },
     {
       name: "NGO Leadership Roundtable (Closed Session)",
       uid: "evt-leadership-roundtable-018",
-      description: "A closed-door roundtable for partner NGO directors on this year's grant cycle, hosted over video call.",
+      description:
+        "A closed-door roundtable for partner NGO directors on this year's grant cycle, hosted over video call.",
       host: DEMO_ORGS[1], // shiksha_seva
       mode: "Online",
       platform: "Zoom",
@@ -940,7 +1156,8 @@ async function seed() {
         { time: "6:30 pm", title: "Shared pain points and what worked" },
         { time: "6:50 pm", title: "Planning the next cycle's calendar" },
       ],
-      linkDelivery: "Zoom link sent directly to invited directors, never published anywhere public.",
+      linkDelivery:
+        "Zoom link sent directly to invited directors, never published anywhere public.",
       languages: ["English", "Hindi"],
       contactEmail: "hello@shikshaseva.example.com",
     },
@@ -970,7 +1187,11 @@ async function seed() {
   };
 
   for (const event of demoEvents) {
-    const startTime = atHour(event.startsIn, event.startHour, event.startMinute);
+    const startTime = atHour(
+      event.startsIn,
+      event.startHour,
+      event.startMinute,
+    );
     const endTime = atHour(event.endsIn, event.endHour, event.endMinute);
     const values: typeof events.$inferInsert = {
       name: event.name,
@@ -1022,7 +1243,8 @@ async function seed() {
         productType: "Apparel",
         productName: "Green Earth NGO T-Shirt",
         productPrice: 499,
-        productDescription: "100% organic cotton tee, proceeds fund tree-planting drives.",
+        productDescription:
+          "100% organic cotton tee, proceeds fund tree-planting drives.",
         productImage: "https://placehold.co/400x400?text=NGO+T-Shirt",
         productQty: 120,
         productSlug: "green-earth-ngo-tshirt",
@@ -1031,7 +1253,8 @@ async function seed() {
         productType: "Accessories",
         productName: "Reusable Cloth Tote Bag",
         productPrice: 249,
-        productDescription: "Handwoven jute tote bag supporting local artisans.",
+        productDescription:
+          "Handwoven jute tote bag supporting local artisans.",
         productImage: "https://placehold.co/400x400?text=Tote+Bag",
         productQty: 80,
         productSlug: "reusable-cloth-tote-bag",
@@ -1040,7 +1263,8 @@ async function seed() {
         productType: "Stationery",
         productName: "Shiksha Seva Notebook Set",
         productPrice: 149,
-        productDescription: "Pack of 3 recycled-paper notebooks; every sale funds a student's supplies.",
+        productDescription:
+          "Pack of 3 recycled-paper notebooks; every sale funds a student's supplies.",
         productImage: "https://placehold.co/400x400?text=Notebook+Set",
         productQty: 200,
         productSlug: "shiksha-seva-notebook-set",
@@ -1051,7 +1275,10 @@ async function seed() {
       await db
         .insert(productsTable)
         .values(product)
-        .onConflictDoUpdate({ target: productsTable.productSlug, set: product });
+        .onConflictDoUpdate({
+          target: productsTable.productSlug,
+          set: product,
+        });
     }
 
     console.log(`Upserted ${products.length} products`);
@@ -1062,13 +1289,15 @@ async function seed() {
         firstName: "Neha",
         lastName: "Sharma",
         email: "neha.sharma@example.com",
-        reportmessage: "The event RSVP button doesn't respond on mobile Safari.",
+        reportmessage:
+          "The event RSVP button doesn't respond on mobile Safari.",
       },
       {
         firstName: "Vikram",
         lastName: "Iyer",
         email: "vikram.iyer@example.com",
-        reportmessage: "Profile picture upload fails for files over 2MB with no error shown.",
+        reportmessage:
+          "Profile picture upload fails for files over 2MB with no error shown.",
       },
     ];
 
@@ -1083,7 +1312,6 @@ async function seed() {
 
     console.log(`Upserted ${reports.length} reports`);
   }
-
 }
 
 seed()

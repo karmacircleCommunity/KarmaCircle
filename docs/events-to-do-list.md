@@ -125,6 +125,10 @@ Status: open. Priority: P1.
 Review the create form, the event detail page, and My Events in a browser, once Tamal says to test the UI.
 The 2026-11-26 additions (draft and publishing note, join note dialog, "Happening now", Invited tab, publish refusal row) have not been reviewed in a browser.
 2026-11-29: the create form was rebuilt as a four-step flow and reviewed in a browser at 320px to 1470px, then restyled with a horizontal stepper (steps, publish, draft save, draft publish refusal). My Events, the join note dialog, "Happening now", the Invited tab and the publish refusal row are still not reviewed.
+Superseded 2026-11-30: those were reviewed on the local app at about 1470px and 360px, with the events list, filters, event page, attendee page and the top of the edit page.
+Fixed: the host was offered Join, the language tile claimed one language when none was given, the filter group mixing access and format was titled "Format", the password step showed organization-only copy to everyone, phone button rows, and the Events nav link on organizer pages.
+Not checked: 320px, very wide screens, cancelled and ended states, and the Past tabs.
+Seen and left: Unpublish is still offered on an event with registrations, and the API refuses it with a message.
 Spot-checked on 2026-11-16 while building PG-1 and PG-2, which is not the full review: the create page, the edit page, Your events with its Edit and Cancel buttons, the cancel dialog, and the cancelled card and detail page at 1024px, and the cancelled detail page, card and edit page messages at 375px.
 My Events was not looked at, and nothing was checked at 320px or on very wide screens.
 
@@ -199,6 +203,7 @@ The limiter keeps its counts in memory on each server instance.
 On Vercel, many instances run at once and each starts at zero, so the limit is easy to bypass.
 Fix: use a shared store such as Redis or a database-backed counter, at least for sign-in and password reset.
 Done: a small MongoDB-backed store (`mongo-rate-limit-store.ts`) for the auth limiter only. The general 300-per-15-minutes limiter stays in memory on purpose, and if the database cannot be reached the request is let through.
+Superseded 2026-11-29: the shared counts are kept in PostgreSQL (`postgres-rate-limit-store.ts`), and the tighter per-route limiters use the same store.
 
 ### S-3 Known vulnerable packages
 Status: partly done (2026-11-19). Priority: P1.
@@ -210,6 +215,7 @@ The remaining critical `tar` and the npm tooling flaws live inside `semantic-rel
 `npm audit` also does not run in CI yet.
 Update (2026-11-29): the web app and worker advisories that have a patch or minor fix are applied, which supersedes the two lines above about `apps/web` and which lockfile counts.
 What is still open, and why, is in [security.md](./specs/security.md#alert-triage-2026-11-29).
+Update (2026-11-30): both `package-lock.json` files were removed, so `pnpm-lock.yaml` is the only lockfile; this supersedes the mentions of two lockfiles above.
 
 ### S-4 Large request bodies are accepted on every route
 Status: done (2026-11-19). Priority: P2.
@@ -231,6 +237,7 @@ The signature check itself is present.
 Status: done (already fixed, found stale on 2026-11-19). Priority: P1.
 This entry was out of date: `POST /product/cart/add` is behind `requireAuth` and only ever changes the signed-in user's own cart (see `apps/api/docs/specs/known-issues.md`).
 Still open elsewhere in the products module and not events code: `POST /product/addproduct` has no sign-in check, and the cart accepts product ids that do not exist.
+Update (2026-11-29): `POST /product/addproduct` answers `404` in production; outside production it still has no sign-in check.
 
 ## 5. Backend scalability and operations
 
@@ -243,6 +250,7 @@ Result: `createConnectionGate()` in `apps/api/src/config/database.ts` shares one
 Status: open. Priority: P2.
 CH-6 is done, so the events directory now loads 12 at a time and the API list is capped at 100 per page.
 Add a hard maximum page size everywhere, which exists for events at 100.
+Noted 2026-11-30: the shared pagination schema (`apps/api/src/utils/pagination.ts`) caps `limit` at 100 for the list routes that use it; the status is left for Tamal to change.
 
 ### O-5 No monitoring of errors
 Status: done for the health check (2026-11-23); error tracking left out on purpose. Priority: P2.
@@ -281,7 +289,7 @@ Update them in the same change.
 9. Decided 2026-11-19: volunteering roles and shifts are not an event feature.
 10. Decided 2026-11-19: events do not take money through tickets or donations.
 11. Decided and built 2026-11-23: a brand-new organization needs nothing beyond its account to host events. What Tamal meant was the "Finish your organization profile before publishing events" gate, not the event fields. The create, edit, Your events and attendee pages now pass `requireLive={false}` to `OrganizationSetupGate`, and Your events no longer waits for the profile to be live. The event form's own required fields are unchanged (superseded 2026-11-26: a draft now needs only the name, page address, format and dates, while publishing and saving a published event need everything). The dashboard still needs a finished profile.
-12. Decided and built 2026-11-23: a one-off email when an organization signs up, saying it can host events now and that its public page stays a draft until it adds its details (`sendOrganizationSetupReminder`, production only, best effort). No repeat reminders and no scheduler, on purpose. Not sent for organizations created through Google sign-in. The organizer link on an event page still leads to a "Not found" page until the profile is live (see known issues).
+12. Decided and built 2026-11-23: a one-off email when an organization signs up, saying it can host events now and that its public page stays a draft until it adds its details (`sendOrganizationSetupReminder`, production only, best effort). No repeat reminders and no scheduler, on purpose. Not sent for organizations created through Google sign-in. The organizer link on an event page still leads to a "Not found" page until the profile is live (see known issues). Superseded 2026-11-29: the email is queued in the database and sent by the worker (`renderOrganizationSetupReminder`), within a daily limit; the production worker does not send email yet (2026-11-30).
 
 ## 8. Done
 

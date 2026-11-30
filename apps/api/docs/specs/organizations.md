@@ -29,7 +29,7 @@ They are deliberately **not** required columns - the setup form saves partial pr
 `updateForOwner` re-checks the list on every save and flips `status` to `live` on the save that completes it.
 The transition is one-way: a live organization that later blanks a required field stays live rather than vanishing from the directory mid-edit and breaking every link to it.
 
-A logo is **not** on the required list, on purpose: there is no upload endpoint yet, so requiring one would gate every organization behind a field it cannot fill. The frontend falls back to an accent band with the organization's monogram.
+A logo is **not** on the required list, on purpose: there is no upload endpoint for organization images yet, so requiring one would gate every organization behind a field it cannot fill. The frontend falls back to an accent band with the organization's monogram.
 
 ### What the organization may not set about itself
 
@@ -59,16 +59,16 @@ Four more optional pieces of a public profile, none of them on `REQUIRED_FIELDS`
 
 ### What a real file upload would still need
 
-`logo`, `cover`, `gallery`, and every `leadership[].photo` are plain URL strings — an organization pastes a link, exactly like `website` always has. There is still no upload endpoint (multer/S3/GridFS/whatever), and building one is an explicit, deliberately deferred follow-up, not an oversight: it needs a storage decision this pass didn't make. See [known-issues.md](./known-issues.md#payments).
+`logo`, `cover`, `gallery`, and every `leadership[].photo` are plain URL strings - an organization pastes a link, exactly like `website` always has. There is still no upload endpoint for them; the only upload route is for event covers ([events.md](./events.md#cover-images-november-2026-db-1)).
+Extending uploads to organization images is a deferred follow-up. See [known-issues.md](./known-issues.md#payments).
 
 ## Routes
 
 | Route | Auth | Notes |
 |---|---|---|
 | `GET /organizations` | no | Live organizations only, `{ data, pagination }` via `toPublic()`, sorted `sponsorship.enabled` first, then `verified`, then newest - the frontend's directory reads that ordering to build its "Featured organizations" strip out of whichever sponsorship-enabled organizations land on page one, rather than a second query. Filters: `?search=` (case-insensitive partial match on name/description/city, `ILIKE` with `%` and `_` taken literally), `?tag=`, `?domain=`, plus `?page=&limit=`. |
-| `GET /organizations?userName=` | no | **Legacy branch, unchanged**: an account lookup answered out of the `users` collection, not this one. The frontend endpoint builder remains, but `/user/:userName` was removed and the public organization page uses `GET /organizations/{handle}`. |
 | `GET /organizations/taxonomy` | no | `{ tags, domains }` — the closed vocabularies in [organization.taxonomy.ts](../../src/modules/organizations/organization.taxonomy.ts). The frontend renders its directory filter dropdown and setup form from this rather than keeping a second copy. |
-| `GET /organizations/me` | ✅ | The owner's own record via `toPrivate()` - public fields plus `ownerEmail`, `contactPhone`, `members`, `status`, `missingFields`, `isLive`. `403` for an individual account. Backfills the record for organizations that predate this collection (`findOrCreateForOwner`), and creates it for an organization account that has none, for example one made by Google sign-in. |
+| `GET /organizations/me` | ✅ | The owner's own record via `toPrivate()` - public fields plus `ownerEmail`, `contactPhone`, `members`, `status`, `missingFields`, `isLive`. `403` for an individual account. Creates the record for an organization account that has none (`findOrCreateForOwner`), for example one made by Google sign-in. |
 | `PATCH /organizations/me` | ✅ | Saves any subset of `updateOrganizationSchema`, publishes if that completed the required list. Returns `{ message, organization }`. |
 | `GET /organizations/dashboard` | ✅ | Owner-only dashboard contract documented below. Returns organization and sanitized account profile, aggregate metrics, daily profile views, recent events, supporters, and followers. Sample activity is marked and excluded from verified raised totals. Rejects individual accounts. |
 | `POST /organizations/{handle}/analytics/profile-view` | no | Records one public profile view for a live organization; stores no IP or browser identifier. |
@@ -148,4 +148,5 @@ Demo contributions are display-only sample records and do not represent a paymen
 
 ## What's known-broken here
 
-The `?userName=` branch still looks up **any** user, not only organization-type ones, so `GET /organizations?userName=<an individual>` returns that individual with `200`.
+Nothing is cataloged.
+Superseded 2026-11-30: the `?userName=` account lookup was removed ([directory.md](./directory.md)); the parameter is now ignored.

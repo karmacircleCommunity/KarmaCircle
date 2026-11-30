@@ -99,7 +99,7 @@ See [Database performance](./db-performance.md).
 
 - The API and database run in Singapore, next to each other and close to users in India.
 - Rate limits and daily email budgets bound what a public sign-up form can spend ([limits](../apps/api/docs/specs/architecture.md#limits-against-abuse)).
-- Only pushes to `main` and `dev` reach deploy secrets ([security](./specs/security.md)).
+- Only pushes and manual runs on `main` and `dev` reach deploy secrets ([security](./specs/security.md)).
 
 ## Known limits
 
@@ -107,3 +107,4 @@ See [Database performance](./db-performance.md).
 - Sign-up does not verify the email address.
 - Event search is an unindexed scan, and lists page by offset ([details](./db-performance.md#left-as-it-is)).
 - Email is capped at the provider's free daily allowance.
+- The production API runs on Node.js 26, because `apps/api/package.json` asks only for 18 or newer, while CI tests on Node.js 22.

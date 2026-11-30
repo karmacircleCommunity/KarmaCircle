@@ -6,8 +6,8 @@ Loaded via `<link>` in [apps/web/index.html](../../../apps/web/index.html), prec
 
 | Face | Weights requested | Token | Status |
 | --- | --- | --- | --- |
-| Outfit | 300;400;500;600;700;800;900 | `--font-outfit` | **Primary.** 223 uses. |
-| Poppins | 400;500;600;700;800 | `--font-poppins` | **Secondary.** 144 uses. |
+| Outfit | 300;400;500;600;700;800;900 | `--font-outfit` | **Primary.** 386 uses. |
+| Poppins | 400;500;600;700;800 | `--font-poppins` | **Secondary.** 304 uses. |
 | Montserrat | not loaded | `--font-mont` | Only `Header.tsx` names it, and nothing imports `Header`. The request was removed 2026-11-29, so it falls back to `sans-serif`. |
 | Mulish | not loaded here | none | Declared first in `body { font-family }` but only fetched by `features/donate-shop-trending/pages/Donate.css`, which is imported by `Donate.tsx` alone. On every other route the body stack falls through to `-apple-system` / `BlinkMacSystemFont` / `Segoe UI` / `Roboto`. |
 
@@ -31,21 +31,23 @@ This is the rule. Match it rather than introducing a fourth face.
 Tailwind's own `text-*` scale emits both.
 This asymmetry matters: a `text-body` paragraph that wraps needs an explicit `leading-*`, a `text-sm` one does not.
 
+Counts in this file were recounted on 2026-11-30 from non-comment `.tsx` source, variant-prefixed uses included; they are a snapshot, so recount before relying on one.
+
 | Utility | font-size | line-height emitted | Uses | Typical role |
 | --- | --- | --- | --- | --- |
-| `text-caption` | **10px** | none | 66 | Uppercase eyebrows, meta rows, stat labels, footer headings, legal line |
-| `text-xs` | 12px / 0.75rem | 16px | 13 | Required asterisk, footer links at mobile |
-| `text-[13px]` | 13px | none | 3 | One-off small text |
-| `text-sm` | 14px / 0.875rem | 20px | 56 | Dense secondary text, wordmark in `SplitPanelLayout` |
-| `text-body` | **15px** | none | 169 | The default body size. Card summaries, form labels, combobox rows |
-| `text-base` | 16px / 1rem | 24px | 19 | Navbar CTA, dropdown rows |
-| `text-body-lg` | **17px** | none | 85 | Nav links, card titles at mobile, search input, lead paragraphs |
-| `text-lg` | 18px / 1.125rem | 28px | 16 | Card titles from `sm` up, footer wordmark |
-| `text-xl` | 20px / 1.25rem | 28px | 25 | Navbar wordmark, footer wordmark at `sm` |
-| `text-2xl` | 24px / 1.5rem | 32px | 16 | Footer "Stay connected." at mobile |
-| `text-3xl` | 30px / 1.875rem | 36px | 4 | Auth panel heading, footer heading at `sm` |
+| `text-caption` | **10px** | none | 164 | Uppercase eyebrows, meta rows, stat labels, footer headings, legal line |
+| `text-xs` | 12px / 0.75rem | 16px | 19 | Required asterisk, footer links at mobile |
+| `text-[13px]` | 13px | none | 2 | One-off small text |
+| `text-sm` | 14px / 0.875rem | 20px | 66 | Dense secondary text, wordmark in `SplitPanelLayout` |
+| `text-body` | **15px** | none | 307 | The default body size. Card summaries, form labels, combobox rows |
+| `text-base` | 16px / 1rem | 24px | 11 | Navbar CTA, dropdown rows |
+| `text-body-lg` | **17px** | none | 91 | Nav links, card titles at mobile, search input, lead paragraphs |
+| `text-lg` | 18px / 1.125rem | 28px | 21 | Card titles from `sm` up, footer wordmark |
+| `text-xl` | 20px / 1.25rem | 28px | 28 | Navbar wordmark, footer wordmark at `sm` |
+| `text-2xl` | 24px / 1.5rem | 32px | 25 | Footer "Stay connected." at mobile |
+| `text-3xl` | 30px / 1.875rem | 36px | 11 | Auth panel heading, footer heading at `sm` |
 | `text-[2rem]` | 32px | none | 13 | Section heading at mobile |
-| `text-4xl` | 36px / 2.25rem | 40px | 14 | Section heading from `sm` up; card monogram fallback |
+| `text-4xl` | 36px / 2.25rem | 40px | 19 | Section heading from `sm` up; card monogram fallback |
 | `text-[2.7rem]` | 43.2px | none | 3 | Landing hero at `max-500px` |
 | `text-[45px]` | 45px | none | 1 | `Header` hero at `max-500px` |
 | `text-[2.75rem]` | 44px | none | 1 | `DrivesRail` heading at `lg` |
@@ -54,17 +56,17 @@ This asymmetry matters: a `text-body` paragraph that wraps needs an explicit `le
 | `text-6xl` | 60px / 1 | 60px | 3 | Landing hero |
 | `text-[120px]` | 120px | none | 1 | Decorative numeral |
 
-Other arbitrary sizes present, all single-use, all candidates for the nearest token: `text-[15px]` (10 uses, **is** `text-body` — replace), `text-[26px]`, `text-[27px]`, `text-[32px]`, `text-[23px]`, `text-[22px]`, `text-[14px]`, `text-[1.75rem]`, `text-[2.1rem]`, `text-[1.4rem]`, `text-[1.8rem]`, `text-[1.2rem]`, `text-[0.9rem]`.
+Other arbitrary sizes present, all single-use, all candidates for the nearest token: `text-[15px]` (12 uses, **is** `text-body` — replace), `text-[26px]` (10 uses), `text-[32px]`, `text-[23px]`, `text-[22px]`, `text-[14px]`, `text-[1.75rem]`, `text-[1.8rem]`, `text-[1.2rem]`.
 
 ## Weights
 
 | Utility | Value | Uses |
 | --- | --- | --- |
-| `font-normal` | 400 | 47 |
-| `font-medium` | 500 | 75 |
-| `font-semibold` | 600 | 75 |
-| `font-bold` | 700 | 27 |
-| `font-extrabold` | 800 | 4 |
+| `font-normal` | 400 | 32 |
+| `font-medium` | 500 | 195 |
+| `font-semibold` | 600 | 171 |
+| `font-bold` | 700 | 14 |
+| `font-extrabold` | 800 | 0 |
 | `font-black` | 900 | 1 (`Header.tsx`) |
 
 Convention: section and card headings are `font-semibold`; labels, eyebrows and active filters are `font-medium`; nav links and body are `font-normal`.
@@ -74,16 +76,15 @@ Convention: section and card headings are `font-semibold`; labels, eyebrows and 
 
 | Utility | Computed | Uses | Role |
 | --- | --- | --- | --- |
-| `leading-none` | 1 | 22 | Single-line UI text: wordmark, nav links, dropdown rows, buttons |
-| `leading-tight` | 1.25 | 22 | Multi-line headings and card titles |
+| `leading-none` | 1 | 16 | Single-line UI text: wordmark, nav links, dropdown rows, buttons |
+| `leading-tight` | 1.25 | 30 | Multi-line headings and card titles |
 | `leading-snug` | 1.375 | 2 | |
-| `leading-normal` | 1.5 | 5 | |
-| `leading-relaxed` | 1.625 | 3 | Long-form paragraphs |
-| `leading-5` | **20px** | 4 | Spacing-scale step |
-| `leading-6` | **24px** | 25 | The standard body paragraph leading at 15px |
-| `leading-7` | **28px** | 21 | Body paragraph at 17px, i.e. `sm:text-body-lg sm:leading-7` |
+| `leading-normal` | 1.5 | 2 | |
+| `leading-relaxed` | 1.625 | 5 | Long-form paragraphs |
+| `leading-5` | **20px** | 18 | Spacing-scale step |
+| `leading-6` | **24px** | 56 | The standard body paragraph leading at 15px |
+| `leading-7` | **28px** | 26 | Body paragraph at 17px, i.e. `sm:text-body-lg sm:leading-7` |
 | `leading-8` | **32px** | 2 | |
-| `leading-4.5` | **18px** | 2 | `CreateEvent` helper text at 14px |
 | `leading-10.75` | **43px** | 1 | `Header` hero at `max-500px` |
 | `leading-[1.375rem]` | 22px | 3 | The card `line-clamp-2` summary |
 
@@ -108,20 +109,20 @@ Keep the bracket form; do not copy those rule overrides to unrelated components 
 
 | Utility | Computed | Uses | Role |
 | --- | --- | --- | --- |
-| `tracking-tight` | -0.025em | 37 | Headings, wordmark, card titles |
-| `tracking-wide` | 0.025em | 19 | Uppercase meta and stat labels at `text-caption` |
-| `tracking-widest` | 0.1em | 7 | Uppercase labels riding on a photo (card cause label, event date badge) |
-| `tracking-[0.16em]` | 0.16em | 8 | **The eyebrow.** The single most standardized value in the app |
-| `tracking-[0.14em]` | 0.14em | 4 | |
-| `tracking-[0.12em]` | 0.12em | 3 | Footer column headings |
-| `tracking-[0.08em]` | 0.08em | 1 | |
-| `tracking-[0.2px]`, `[0.4px]`, `[1px]`, `[1.2px]` | px | 4 | Legacy `Header.tsx` and neighbours. Prefer `em`. |
+| `tracking-tight` | -0.025em | 66 | Headings, wordmark, card titles |
+| `tracking-wide` | 0.025em | 39 | Uppercase meta and stat labels at `text-caption` |
+| `tracking-widest` | 0.1em | 10 | Uppercase labels riding on a photo (card cause label, event date badge) |
+| `tracking-[0.16em]` | 0.16em | 9 | **The eyebrow.** The single most standardized value in the app |
+| `tracking-[0.14em]` | 0.14em | 10 | |
+| `tracking-[0.12em]` | 0.12em | 6 | Footer column headings |
+| `tracking-[0.08em]` | 0.08em | 5 | |
+| `tracking-[0.2px]`, `[0.4px]`, `[1px]`, `[1.2px]` | px | few | Legacy `Header.tsx` and neighbours. Prefer `em`. |
 
 Rule: uppercase small text always carries positive tracking; large headings always carry `tracking-tight`; 15px/17px body carries none.
 
 ## Canonical type recipes
 
-Eyebrow (8 near-identical uses; this is the reference form):
+Eyebrow (this is the reference form):
 
 ```
 inline-flex items-center gap-2 rounded-full border border-brand/20 bg-brand/5

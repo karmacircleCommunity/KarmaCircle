@@ -1,0 +1,15 @@
+# The web image is built from the repository root (apps/web/Dockerfile).
+# Everything is left out unless listed, so secrets and node_modules stay out.
+*
+!package.json
+!pnpm-lock.yaml
+!pnpm-workspace.yaml
+!apps/api/package.json
+!apps/web
+apps/web/**/node_modules
+apps/web/**/dist
+apps/web/**/.env*
+apps/web/**/.turbo
+apps/web/**/.impeccable
+apps/web/test-results
+apps/web/playwright-report

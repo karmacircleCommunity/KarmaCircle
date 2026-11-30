@@ -1,6 +1,7 @@
 import crypto from "crypto";
 import request from "supertest";
 import Razorpay from "razorpay";
+import { env } from "../src/config/env";
 import { buildTestApp } from "./helpers/test-app";
 
 const app = buildTestApp();
@@ -34,12 +35,16 @@ MockedRazorpay.mockImplementation(
 describe("Payments", () => {
   describe("POST /payment/razorpay", () => {
     it("rejects an amount above the per-order cap", async () => {
-      const res = await request(app).post("/payment/razorpay").send({ amount: 1000001 });
+      const res = await request(app)
+        .post("/payment/razorpay")
+        .send({ amount: 1000001 });
       expect(res.status).toBe(400);
     });
 
     it("creates an order and returns id/currency/amount", async () => {
-      const res = await request(app).post("/payment/razorpay").send({ amount: 500 });
+      const res = await request(app)
+        .post("/payment/razorpay")
+        .send({ amount: 500 });
 
       expect(res.status).toBe(200);
       expect(res.body).toEqual({
@@ -63,7 +68,9 @@ describe("Payments", () => {
     });
 
     it("rejects a zero or negative amount with 400", async () => {
-      const res = await request(app).post("/payment/razorpay").send({ amount: -10 });
+      const res = await request(app)
+        .post("/payment/razorpay")
+        .send({ amount: -10 });
       expect(res.status).toBe(400);
     });
   });
@@ -78,18 +85,23 @@ describe("Payments", () => {
     };
 
     async function signUpLiveOrganization(sponsorshipEnabled: boolean) {
-      const signup = await request(app).post("/auth/signup").send({
-        email: `sponsor-org-${sponsorshipEnabled}@example.com`,
-        password: "hunter2",
-        name: "Sponsor Test Org",
-        userType: "organization",
-      });
+      const signup = await request(app)
+        .post("/auth/signup")
+        .send({
+          email: `sponsor-org-${sponsorshipEnabled}@example.com`,
+          password: "hunter2",
+          name: "Sponsor Test Org",
+          userType: "organization",
+        });
       const cookie = signup.headers["set-cookie"][0];
 
       await request(app)
         .patch("/organizations/me")
         .set("Cookie", cookie)
-        .send({ ...completeProfile, sponsorship: { enabled: sponsorshipEnabled } });
+        .send({
+          ...completeProfile,
+          sponsorship: { enabled: sponsorshipEnabled },
+        });
 
       return signup.body.user.userName as string;
     }
@@ -104,7 +116,11 @@ describe("Payments", () => {
 
         expect(res.status).toBe(200);
         expect(res.body).toEqual(
-          expect.objectContaining({ id: "order_test123", currency: "INR", amount: 50000 }),
+          expect.objectContaining({
+            id: "order_test123",
+            currency: "INR",
+            amount: 50000,
+          }),
         );
       });
 
@@ -159,6 +175,34 @@ describe("Payments", () => {
 
         const profile = await request(app).get(`/organizations/${handle}`);
         expect(profile.body.raisedViaPlatform).toBe(500);
+      });
+
+      it("refuses with 503 and leaves the order unpaid when the key secret is missing", async () => {
+        const handle = await signUpLiveOrganization(true);
+        await request(app)
+          .post(`/payment/organizations/${handle}/order`)
+          .send({ amount: 500 });
+
+        const razorpay_order_id = "order_test123";
+        const razorpay_payment_id = "pay_test456";
+        const secret = env.RAZORPAY_KEY_SECRET;
+        env.RAZORPAY_KEY_SECRET = undefined;
+        try {
+          const res = await request(app)
+            .post(`/payment/organizations/${handle}/verify`)
+            .send({
+              razorpay_order_id,
+              razorpay_payment_id,
+              razorpay_signature: "any-signature",
+            });
+
+          expect(res.status).toBe(503);
+        } finally {
+          env.RAZORPAY_KEY_SECRET = secret;
+        }
+
+        const profile = await request(app).get(`/organizations/${handle}`);
+        expect(profile.body.raisedViaPlatform).toBe(0);
       });
 
       it("rejects a tampered signature with 400 and does not credit the organization", async () => {

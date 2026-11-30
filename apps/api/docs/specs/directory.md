@@ -1,19 +1,14 @@
-# Directory Module
+# Directory Module (removed)
 
-[src/modules/directory/](../../src/modules/directory/) - the smallest module in the codebase: two unauthenticated, unfiltered "list everything" endpoints. Owns no model; both routes delegate straight to `users.service` (see [users.md](./users.md#the-users-table-is-shared-across-modules)).
+Superseded 2026-11-30: the `directory` module (`src/modules/directory/`) and its routes, `GET /display/users` and `GET /display/organizations`, were removed.
+An account is now returned only to its owner, and no routed web page called these routes.
+`GET /user` (list and `?userName=` lookup) and the `?userName=` branch of `GET /organizations` were removed with them.
 
-## `GET /display/users`
+What replaces them:
 
-No auth. `validate(listDirectoryQuerySchema, "query")` - just `{ page?: number, limit?: number }` (the shared `paginationQuerySchema`, [src/utils/pagination.ts](../../src/utils/pagination.ts); default `page=1`/`limit=20`, capped at 100 - this route didn't have any validation middleware before pagination was added). `userService.findAll({ skip, limit })` - **every** account regardless of `userType` (individuals and organizations both), returned as `{ data, pagination }` in the `toPublicUser` shape ([users.md](./users.md)), oldest first.
+- The public organization directory is `GET /organizations` and one profile is `GET /organizations/{handle}` ([organizations.md](./organizations.md)).
+  Both read organization records, including the contact details an organization chose to publish.
+- An account reads itself with `GET /user/profile` ([users.md](./users.md)).
 
-## `GET /display/organizations`
-
-Same validation/response shape, but `userService.findByType("organization", { skip, limit })` — every organization-type user only. This is the same service call [organizations.md](./organizations.md)'s unfiltered `GET /organizations` branch makes, so the two paginate identically.
-
-## Relationship to `GET /organizations` and `GET /user`
-
-This module's two routes are near-duplicates of the unfiltered branches of [users.md](./users.md)'s `GET /user` (no `userName` → all individuals) and [organizations.md](./organizations.md)'s `GET /organizations` (no `userName` → all organizations) — the only real difference is `directory`'s `GET /display/users` returns **everyone** (both types), which neither `users` nor `organizations` alone does. If you're asked to add filtering, sorting, or pagination to "list all users/organizations," check whether the request means this module, the unfiltered branch of `organizations`/`users`, or all three — they currently return overlapping-but-not-identical data and any future pagination/filtering change should probably land in all of them together rather than one silently drifting from the others.
-
-## What's known-broken here
-
-Nothing module-specific. Both routes are paginated (see above); see [known-issues.md](./known-issues.md) for cross-cutting items.
+Do not add a public route that returns account rows.
+A future public user profile needs its own presenter that lists the public fields one by one.

@@ -21,7 +21,7 @@ Two public routes, plus the owner-only wizard that publishes and edits a
 record:
 
 - `/organizations` — the directory, a filterable grid of organization cards,
-  live data via `useSWR` + `organizationEndpoints.directory({...})`.
+  live data via `usePagedList` + `organizationEndpoints.directory({...})`.
 - `/organization/:userName` — the **public** organization profile a card
   links to (`pages/OrganizationProfile.tsx`), fetching
   `GET /organizations/{handle}` live. The older individual account route
@@ -30,7 +30,8 @@ record:
   [onboarding-profile/SPEC.md](../onboarding-profile/SPEC.md).
 - `/organization/setup` — `pages/OrganizationSetup.tsx`, the one-question-at-a-time
   wizard that publishes a draft organization and doubles as its edit flow
-  once live. It has seven questions across "about", "reach", and "support".
+  once live. It has seven questions across the "about", "reach" and "presence" (direct support) steps.
+  In the normal flow the "reach" save publishes the record and the page switches to the editor, so the "presence" question does not appear; the editor has no support control ([known-issues.md](../../../../../docs/specs/known-issues.md#organization-support-cannot-be-switched-on-in-the-web-app)).
   Signup pre-fills the organization name, so a new account starts at question
   2 and answers six remaining prompts. Live organizations instead see the
   sectioned `OrganizationProfileEditor` for basics, public contact/location,
@@ -53,7 +54,7 @@ record:
 | `utils/organizationSetupForm.ts` | Pure helpers: seeding, per-step payloads, dirty check, outstanding counts, validation | ✅ used by the hook |
 | `components/setup/*` | `SetupIntro`, `SetupQuestion` (renders every question kind, including the new `"list"`/`"toggle"`), `SetupLocationFields`, `SetupLeadershipEditor` (new) | ✅ used by `OrganizationSetup.tsx` |
 | *(moved out, October 2026)* `SetupLayout`, `SetupAside` (+ `setupAsideQuotes.ts`), `SetupFieldLabel`, `SetupLocateButton`, `useLocateCity` | Now shared (`apps/web/src/components/setup/`, `apps/web/src/hooks/`) — `features/onboarding-profile`'s own `/user/setup` flow renders from these same files. Behavior unchanged, only the location; every import in this feature updated accordingly | ✅ still used here, by the shared path |
-| `components/OrganizationDraftNotice.tsx` | Dashboard reminder + way back in for an organization still in draft | ✅ mounted by `dashboard/pages/Dashboard.tsx` for organization accounts |
+| `components/OrganizationSetupGate.tsx` | Draft explanation and resume link (`/dashboard`); account-type check only with `requireLive={false}` (event pages) | ✅ used by `Dashboard.tsx`, `CreateEvents.tsx` and `EventAttendees.tsx`. Superseded: this row named `OrganizationDraftNotice.tsx`, which does not exist |
 | `components/OrganizationEventsList.tsx` | The profile's "Events hosted" section - upcoming/past groups (by end time, with a Drafts group for the owner) off the raw `GET /events?host=` shape | ✅ new (September 2026), used by `OrganizationProfile.tsx` |
 | `components/SponsorOrganizationModal.tsx` | The real "Support {org}" payment flow (amount → Razorpay Checkout → verify) | ✅ new (September 2026), used by `OrganizationProfile.tsx` |
 | `utils/toDisplayOrganization.ts` | Maps the API shape onto what the card and profile render | ✅ used by both public pages |
@@ -61,7 +62,7 @@ record:
 | `components/OrganizationCard.tsx` | Presentational card for one organization | ✅ used by `Organizations.tsx`, including its featured strip (`featured` prop) |
 | `components/OrganizationCardSkeleton.tsx` | Loading placeholder for `OrganizationCard`, box-matched | ✅ new (September 2026), used by `Organizations.tsx` for the true first load |
 | `constants/organizationDisplay.ts` | The accent palette (`ORGANIZATION_ACCENTS`) and `formatCount()` — display-only helpers, not business data | ✅ used by both public pages and, for the no-cover fallback, `events/utils/toDisplayEvent.ts`/`toDisplayEventDetail.ts`/`EventCard.tsx`/`EventHero.tsx` |
-| `services/Organizations.ts` | `getOrganizations()` — a real fetcher | ❌ **defined, never called from anywhere** — `Organizations.tsx` fetches through `useSWR` + `organizationEndpoints.directory()` directly instead |
+| `services/Organizations.ts` | `getOrganizations()` — a real fetcher | ❌ **defined, never called from anywhere** — `Organizations.tsx` fetches through `usePagedList` + `organizationEndpoints.directory()` instead |
 | `types/interfaces.ts` / `types/types.ts` / `types/index.ts` | Interfaces and type aliases, split by kind — see "Types" below | ✅ imported by every other file in this folder |
 
 **Retired, September 2026:** `constants/organizationDirectory.ts` (the twelve-organization sample fixture, `CAUSES`, `findOrganization()`) and its twelve placeholder cover photos under `assets/pictures/organizations/` — deleted outright, not kept as a reference shape (superseding this file's own earlier note that it was "kept... rather than deleted"; nothing has read the fixture's records since both pages went live, so there was nothing left for keeping it to protect). `ORGANIZATION_ACCENTS`/`formatCount()`, its only two still-live exports, moved to the new `constants/organizationDisplay.ts` above. `DirectoryOrganization` (the fixture-shaped type) is gone from `types/interfaces.ts`; `CauseFilter` (already unused) went with it. Real demo data lives entirely in `apps/api/scripts/seed-demo-data.ts` now — the same place events' demo data moved to in the same pass.
@@ -72,10 +73,11 @@ record:
 heading block, `DirectoryToolbar` (search + cause filter dropdown + result count +
 "Your dashboard" button), the results grid, `<Footer />`.
 
-**Live data, server-side filtered.** `useSWR(organizationEndpoints.directory({
-search, domain }), fetcher, { keepPreviousData: true })` — both the search
-term and the cause filter go to the backend, not applied to an already-fetched
-page (the directory is paginated). The cause filter options come from
+**Live data, server-side filtered and paged.** `usePagedList` asks for
+`organizationEndpoints.directory({ search, domain, page, limit })` with
+`keepPreviousData`, 12 records a page, and `InfiniteScroll` loads the next page
+near the end of the grid — both the search term and the cause filter go to the
+backend, not applied to an already-fetched page. The cause filter options come from
 `useSWR(organizationEndpoints.taxonomy, fetcher)`, never a hardcoded list.
 
 **Featured strip (September 2026).** Only on the unfiltered default view
@@ -131,12 +133,13 @@ its wrapper so the fade positions against the right box). Full geometry:
 [docs/specs/design-system/08-components-shared.md#directorytoolbar](../../../../../docs/specs/design-system/08-components-shared.md#directorytoolbar).
 
 **Loading, two distinct states (September 2026).** The true first load
-(`isLoading && !data`) renders six `OrganizationCardSkeleton`s rather than
+(`isLoading && loadedPages === 0`) renders six `OrganizationCardSkeleton`s rather than
 either a spinner or — the bug this also fixed — the empty state, which
 `results.length === 0` made equally true while nothing had loaded yet. A
 filter/search change instead dims the previous page's still-visible cards
-(`keepPreviousData` + `isValidating`) to a `pointer-events-none opacity-50`
-for 300ms rather than popping straight to the new set.
+(`keepPreviousData` + `isLoading`) to a `pointer-events-none opacity-50`
+(a 300ms transition) rather than popping straight to the new set.
+A first load that fails shows "Could not load organizations" with a retry.
 
 **The "Your dashboard" button is magnetic**, via `useMagnetic()` (same hook
 as `OpenSource.tsx`'s primary CTA) — leans toward the cursor on hover, no
@@ -162,7 +165,7 @@ the identical drift for the identical reason (both directory pages were
 built from the same pass); fixed there too, see
 [events.md](../../../../../docs/specs/events.md).
 
-Still no pagination (the directory fetches `limit: 60` and stops there).
+Superseded: the directory no longer stops at a single `limit: 60` fetch; it pages as described above.
 
 ## `pages/OrganizationProfile.tsx`
 
@@ -207,8 +210,8 @@ invented" rule — they render only when the record actually has the data:**
   A row with no cover shows a calendar mark.
   Built against the *raw* `GET /events` shape
   directly (a local `HostedEvent` type, extending the shared `EventRecord`),
-  not `EventCard` — that component depends on fixture-only fields
-  (`spotsLeft`, `organizer`) the real API doesn't return. Each row links to
+  not `EventCard`, which takes the directory's mapped
+  `EventCardEvent` view model. Each row links to
   `/events/:uid`, the live event detail page.
 - **Sponsorship.** When `organization.sponsorship?.enabled`, the sidebar's
   dark card's button becomes "Support {name}" and opens
@@ -390,7 +393,7 @@ B" call path described in
 [api-integration.md](../../../../../docs/specs/api-integration.md), **not** the
 `Axios` instance `KarmaCircleApi.ts`'s functions use (`CreateSponsorshipOrder`/
 `VerifySponsorshipPayment` included). `Organizations.tsx` fetches through
-`useSWR` + `organizationEndpoints.directory()` directly instead, which is why
+`usePagedList` + `organizationEndpoints.directory()` instead, which is why
 this function still has no caller despite being fully correct.
 
 ## Data flow summary
@@ -398,7 +401,7 @@ this function still has no caller despite being fully correct.
 ```
 Organizations.tsx                              OrganizationProfile.tsx
    ▼                                              ▼
-useSWR(organizationEndpoints.directory(...))    useSWR(organizationEndpoints.byHandle(handle))
+usePagedList(organizationEndpoints.directory)   useSWR(organizationEndpoints.byHandle(handle))
    ▼                                              ▼
 toDisplayOrganization per record                toDisplayOrganization(data)
    ▼                                              ▼
@@ -426,8 +429,8 @@ per [CLAUDE.md](../../../../../CLAUDE.md):
   with the presence step's fields, `OrganizationSetupQuestionKind` with
   `"list"`/`"toggle"`). `DirectoryOrganization` (the fixture's own shape) is
   gone, retired alongside the fixture itself — see the file manifest above.
-- `types.ts` — `Cause`/`CauseFilter`, and `OrganizationSetupStepId` (now
-  including `"presence"`).
+- `types.ts` — `Cause`, `OrganizationSetupStepId` (including `"presence"`)
+  and `OrganizationSetupStage`.
 - `index.ts` — re-exports both.
 
 `UserType` lives in `src/types/user/` instead, since `authentication` needs
@@ -439,7 +442,6 @@ it too.
   already in `known-issues.md`.
 - The profile Follow button now persists through the authenticated follow
   endpoints and updates owner dashboard counts.
-- No pagination on the directory beyond a `limit: 60` fetch.
 - The public `/events` directory and `/events/:eventId` detail page now use
   live API records, and the hosted-events section uses the same live event
   route through its own query. Event creation is available from the shared
@@ -467,10 +469,10 @@ it too.
   quick add.
 - **"Add a webhook for sponsorship payments"** → new module or a new file in
   `payments`, `POST /payment/webhook/razorpay`, verified against a new
-  `RAZORPAY_WEBHOOK_SECRET` env var, updating `Order.status`/
-  `Organization.raisedViaPlatformPaise` the same way `.../verify` does today
-  — see that function's own idempotency guard (`if (order.status !==
-  ORDER_STATUS.Paid)`) before writing a second code path that credits twice.
+  `RAZORPAY_WEBHOOK_SECRET` env var, updating the order's `status` and
+  the organization's `raisedViaPlatformPaise` the same way `.../verify` does today
+  — see that function's own idempotency guard (only the transaction that flips the
+  order to `paid` credits it) before writing a second code path that credits twice.
 - **"Add more sample organizations"** → `apps/api/scripts/seed-demo-data.ts`
   now, not this folder's fixture file — see that script's own doc comment
   for the placeholder-image conventions (DiceBear/Picsum/pravatar) it uses.

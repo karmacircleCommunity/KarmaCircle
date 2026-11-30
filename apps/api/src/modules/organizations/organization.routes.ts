@@ -16,13 +16,9 @@ const router = Router();
  * @openapi
  * /organizations:
  *   get:
- *     summary: List live organizations (paginated, filterable), or look up an account by username
+ *     summary: List live organizations (paginated, filterable)
  *     tags: [Organizations]
  *     parameters:
- *       - in: query
- *         name: userName
- *         schema: { type: string }
- *         description: Legacy account lookup — answers out of the users collection
  *       - in: query
  *         name: search
  *         schema: { type: string }
@@ -39,8 +35,7 @@ const router = Router();
  *         name: limit
  *         schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
  *     responses:
- *       200: { description: "A single account (if userName is set), or { data, pagination } of public organizations" }
- *       404: { description: Not found }
+ *       200: { description: "{ data, pagination } of public organizations" }
  */
 router.get(
   "/",

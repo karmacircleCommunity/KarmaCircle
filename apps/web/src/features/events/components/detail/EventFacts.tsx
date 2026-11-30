@@ -55,7 +55,9 @@ const EventFacts = ({ event, detail }: EventFactsProps) => {
       note:
         detail.languages.length > 1
           ? `Also ${detail.languages.slice(1).join(", ")}`
-          : "One language throughout",
+          : detail.languages.length === 1
+            ? "One language throughout"
+            : "The organizer has not said which language",
     },
     {
       icon: FiUserCheck,

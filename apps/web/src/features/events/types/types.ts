@@ -76,6 +76,9 @@ export type CoverUploadTicket =
  */
 export type JoinView =
   | { kind: "going" }
+  /** The viewer's own organization runs the event, so there is nothing to
+   *  join. */
+  | { kind: "host" }
   | { kind: "pending" }
   | { kind: "waitlisted" }
   | { kind: "declined" }

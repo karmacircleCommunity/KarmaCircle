@@ -55,8 +55,8 @@ Never commit `.env` files, credentials, or other secrets.
 - Frontend changes use the existing React and Vite patterns and TypeScript checks where applicable.
 - Worker changes are formatted with `gofmt`.
 - Use conventional commit and pull request titles in lowercase, formatted as `type(scope): subject`.
-- Supported types are `feat`, `fix`, `docs`, `style`, `refactor`, `test`, and `chore`.
-- Git hooks are not installed automatically, and the root pre-commit hook does not run `lint-staged`, so run linting yourself.
+- Supported types are `feat`, `fix`, `docs`, `style`, `refactor`, `perf`, `test`, `build`, `ci`, `chore`, and `revert`.
+- `pnpm install` sets up Git hooks: before a commit they lint and format the staged web and API code, and they check the commit message.
 
 ## AI-assisted contributions
 

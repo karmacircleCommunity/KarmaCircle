@@ -14,6 +14,7 @@ import type {
  *
  * The rules mirror `joinEvent` in the API's `event.service.ts`:
  *
+ * - the organization that hosts the event is offered nothing;
  * - a person who is going, waiting or declined keeps that standing, unless an
  *   invitation exists: an invitation settles it and lets them join on any
  *   access level, past the capacity;
@@ -28,11 +29,14 @@ import type {
 export function joinView(
   event: Pick<DisplayEvent, "access" | "spotsLeft" | "waitlistEnabled">,
   registration: Pick<ApiRegistration, "status" | "invited"> | undefined,
+  isHost = false,
 ): JoinView {
   const status = registration?.status ?? "none";
   const invited = registration?.invited ?? false;
 
   if (status === "going") return { kind: "going" };
+  // A host who holds an older registration keeps it, so they can still leave.
+  if (isHost && status === "none") return { kind: "host" };
 
   if (invited) {
     return {

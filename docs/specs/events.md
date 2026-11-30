@@ -33,8 +33,9 @@ open event, Join requires a signed-in account and saves one registration per
 account.
 A signed-out visitor who presses the button is sent to sign in or sign up and
 comes back to the event.
-Production sends the attendee a confirmation email; local development
-suppresses delivery. Event detail checks the signed-in account's registration on
+The API queues a confirmation email with the registration, and the
+[worker](./worker.md) sends queued email only in production mode; see
+[worker.md](./worker.md#status) for what is deployed today. Event detail checks the signed-in account's registration on
 load and shows “You are going” in place of Join when already registered. An
 event can have a **capacity** (November 2026, PG-5): the API reserves a spot on
 join, refuses a join with `409 "This event is full."`, and returns `capacity` and
@@ -73,13 +74,13 @@ names or attendance check-in; those live on the separate attendee page above.
 The organization sees **who is coming** at
 `/organization/events/:eventId/attendees` (November 2026, PG-6): totals (registered
 of capacity, checked in), a search on name or email, a check-in toggle per person,
-a "Download CSV" button and a "Load more attendees" button (50 at a time). Only the
+and a "Download CSV" button; the list loads 50 at a time as the organizer scrolls. Only the
 hosting organization can open it, and a new registration also emails the
-organization owner in production. Organizations manage a hosted event from
+organization owner (a queued email, sent by the worker). Organizations manage a hosted event from
 the Hosting view: **Attendees** opens that list, **Edit** opens
 the shared form at `/organization/events/:eventId/edit`, and **Cancel event**
 opens a confirmation dialog and calls `POST /events/:uid/cancel`.
-The API emails the people affected by a cancellation and by a material edit (see
+The API queues emails to the people affected by a cancellation and by a material edit (see
 "Emails after a change").
 
 ### Publishing path and implementation boundary
@@ -170,9 +171,9 @@ flowchart TD
     M2 --> ON[Organizer emailed about the new request]
     ASK -->|No| M[POST /events/:uid/join: going]
     M --> N[Save one registration for this account and event]
-    N --> EE{Confirmation email sent?}
-    EE -->|Yes| EM[Send confirmation with View Event Details link]
-    EE -->|No| EF[Registration remains saved; a warning shows only when a send failed]
+    N --> EE{Confirmation email queued for sending?}
+    EE -->|Yes| EM[The worker sends the confirmation with View Event Details link]
+    EE -->|No| EF[Registration remains saved; no email warning]
     EM --> AB[Email or My Events link opens event detail]
     EF --> AB
     AB --> E
@@ -187,7 +188,7 @@ flowchart TD
     LV --> LV2[DELETE /events/:uid/registration: spot given back]
     EDT -->|Attendees| OR[Attendee page: totals, search, check-in toggle, CSV, GET /events/:uid/attendees]
     OR -->|Decline| DEC[Declined person emailed]
-    P[Organization owner opens dashboard or events] --> Q[Dashboard opens /organization/events; directory and hosted workspace can start creation]
+    P[Organization owner opens dashboard or events] --> Q[Dashboard opens /events/mine?tab=hosting; directory and hosted workspace can start creation]
     Q --> R[Navigate to /organization/events/new]
     R --> R2[Stepper: basics, who can attend, when and where, review]
     R2 --> S{Save as draft or Publish?}
@@ -276,6 +277,14 @@ While an event is running, a signed-out visitor sees "Already joined? Sign in" i
 The mobile bar carries the same question beside a "Sign in" button.
 Neither is shown for a cancelled or ended event.
 
+### The hosting organization
+
+The organization that runs an event is never offered Join (November 2026).
+`joinView` returns `host` for it: the panel says "You are hosting this event" ("You are hosting" while it runs, with the online link) and links to the attendee list, and the mobile bar offers "Attendees".
+A host that still holds an older registration keeps that standing, so it can leave.
+While the organization's own record is loading, the join control reads "Checking…".
+The API refuses the join as well.
+
 ### The join note
 
 A join that waits on the organizer (a request, or a waitlist spot) first opens `components/JoinNoteDialog.tsx`: an optional note up to 300 characters (`JOIN_NOTE_MAX_LENGTH`), "Send request" or "Join waitlist", and "Not now".
@@ -301,10 +310,12 @@ If a send is refused because the event started since the page loaded, it refetch
 
 ### Emails after a change
 
-The API sends these in production only, best effort: a cancellation to everyone going, pending or waitlisted; a change of time, mode, venue or meeting link of a published event to everyone going; a decline to the declined person; and a new request or waitlist spot to the organizer.
+The API queues these with the change they report, and the [worker](./worker.md) sends them only in production mode: a cancellation to everyone going, pending or waitlisted; a change of time, mode, venue or meeting link of a published event to everyone going; a decline to the declined person; and a new request or waitlist spot to the organizer.
 Who is told and when is specified in [the API spec](../../apps/api/docs/specs/events.md#emails).
 The web shows nothing extra for them.
-Cancel and update emails go through Resend's batch API, up to 100 recipients a request, and only a rate-limited request is retried, a few times.
+The worker sends each job through Resend's batch API, up to 100 messages a job, and retries a failed job ([worker.md](./worker.md#how-a-job-runs)).
+Daily caps can drop a message before it is queued.
+Superseded, 2026-11-29: the API used to send these inside the request, retrying only a rate-limited batch.
 
 ### Changes at the same time
 
@@ -326,7 +337,7 @@ Between 640px and the width where search, filters and button fit one line, the
 filters button and "Create an event" sit below the search; on a phone each of the three takes its own line.
 
 **One Filters button (2026-11-28, superseding three separate dropdowns).**
-`FilterMenu` ([08-components-shared.md](./design-system/08-components-shared.md#filtermenu)) holds three single-select groups: When (Upcoming or Past), Format (the format and access list) and Kind.
+`FilterMenu` ([08-components-shared.md](./design-system/08-components-shared.md#filtermenu)) holds three single-select groups: When (Upcoming or Past), Access and format (the format and access list; the legend read "Format" until 2026-11-30) and Kind.
 It is a liquid glass dialog from 640px up and a bottom sheet below that.
 A group with 10 or more options shows its first 8 with "Show all", and above 15 it can be searched, so a longer kind list needs no redesign.
 Choices are a draft until "Apply filters", which changes all three at once and sends one request; closing any other way discards them.
@@ -340,7 +351,7 @@ The first load shows card skeletons, a failed first load shows an alert with "Tr
 again" and no result count, and the empty state is left-aligned on a phone.
 
 **Live data, September 2026.** `GET /events` (`eventEndpoints.directory({ period, search, mode, type, access,
-page, limit })`, 12 per page) via `useSWRInfinite`, with `keepPreviousData` and
+page, limit })`, 12 per page) via the shared `usePagedList` hook (`useSWRInfinite`), with `keepPreviousData` and
 `parallel`, mapped through
 [utils/toDisplayEvent.ts](../../apps/web/src/features/events/utils/toDisplayEvent.ts)
 into the looser `EventCardEvent` shape `EventCard` actually needs. Replaces the
@@ -455,8 +466,8 @@ helpers have Vitest unit tests (see [testing.md](./testing.md)).
 `e2e/events/event-create-stepper.spec.ts` covers the create flow from 320px to 2560px.
 The whole folder passed on Chromium, Firefox and WebKit on 2026-11-29 (273 of 273).
 
-`event-management.spec.ts` (4 tests): an organization edits an event from Your
-events (the page address is locked, the form starts as stored, the change shows
+`event-management.spec.ts`: an organization edits an event from the Hosting tab of
+My events (the page address is locked, the form starts as stored, the change shows
 on the event page and in the API); saving an unchanged form sends nothing;
 cancelling (the dialog can be dismissed with no change, then confirmed; the row
 shows "Cancelled" with no actions; the public page says the event was cancelled
@@ -636,8 +647,8 @@ published legacy event with no kind must be given one in the edit form before it
 saved.
 
 **Drafts.** A new event can be saved with **Save as draft** (sends `status: "draft"`,
-shows "Draft saved. Only you can see it until you publish it." and goes back to Your
-events, since the page is not public) or published from the last step. A draft opens at the
+shows "Draft saved. Only you can see it until you publish it." and goes back to the Drafts
+list of My events, since the page is not public) or published from the last step. A draft opens at the
 same edit route with the heading "Edit your draft", **Save draft** (stays a draft,
 back to the list) and **Publish event** (saves the changes first, then
 `POST /events/:uid/publish`; if the publish step is refused the changes stay saved
@@ -944,7 +955,7 @@ Superseded 2026-11-26: it was first kept small on purpose, with no "Invited" tab
   (an open event has none); `EventFacts`' "Who can come" reads "Approval required" or
   "Invite only" with a sentence under it. The directory filter has "Open to all",
   "Approval required" and "Invite only".
-- **The join controls** read one value, `joinView(event, registration)`
+- **The join controls** read one value, `joinView(event, registration, isHost)`
   (`utils/joinView.ts`, unit tested), so `EventJoinPanel` and
   `EventMobileActionBar` cannot disagree. The registration check
   (`GET /events/:uid/registration`) now returns `{ joined, status, invited }`.
@@ -991,12 +1002,12 @@ cancelled event, also only before the start); `DetailedEvent.tsx` owns the confi
 state comes from saved registrations, not local component state:
 
 - Join calls authenticated `POST /events/:uid/join`; the API saves one
-  registration for the caller and event, then sends the confirmation email only
-  in production. In development and test, delivery is suppressed and the API
-  reports `emailSent: false` and `emailFailed: false`, so the page just says the
-  person joined; it warns about email only when `emailFailed` is true
-  (`utils/joinedMessage.ts`, 2026-11-27, superseding a warning whenever
-  `emailSent` was false). The joined state is verified through
+  registration for the caller and event and queues the confirmation email in the
+  same transaction. The API reports `emailSent: true` only in production, when the
+  email was queued, and `emailFailed` is always `false`, so the page's warning
+  (`utils/joinedMessage.ts`) no longer appears.
+  Superseded, 2026-11-29: the API used to send the email in the request and report
+  `emailFailed` when the send failed. The joined state is verified through
   `GET /events/:uid/registration` on page load, so returning from email or My
   Events shows “You are going” and hides the Join action. The organization
   dashboard separately reports aggregate and

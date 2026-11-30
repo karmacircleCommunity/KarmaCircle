@@ -1018,6 +1018,8 @@ async function findInvite(
  */
 export async function joinEvent(email: string, uid: string, note?: string) {
   const attendee = await findByEmail(email);
+  // Read before the transaction, so it never waits on a second connection.
+  const attendeeHandle = attendee ? await findHostHandle(attendee) : null;
 
   return transactionWithEmails(async (tx, queueEmail) => {
     const event = await lockEvent(tx, publicEvent(uid));
@@ -1030,6 +1032,9 @@ export async function joinEvent(email: string, uid: string, note?: string) {
     }
     if (event.status === "cancelled") {
       throw new AppError(STATUS_CODE.CONFLICT, "This event was cancelled.");
+    }
+    if (attendeeHandle && attendeeHandle === event.organizerHandle) {
+      throw new AppError(STATUS_CODE.CONFLICT, "You are hosting this event.");
     }
     if (event.startTime.getTime() < Date.now()) {
       throw new AppError(
