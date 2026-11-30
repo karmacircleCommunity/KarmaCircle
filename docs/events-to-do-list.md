@@ -216,6 +216,7 @@ The remaining critical `tar` and the npm tooling flaws live inside `semantic-rel
 Update (2026-11-29): the web app and worker advisories that have a patch or minor fix are applied, which supersedes the two lines above about `apps/web` and which lockfile counts.
 What is still open, and why, is in [security.md](./specs/security.md#alert-triage-2026-11-29).
 Update (2026-11-30): both `package-lock.json` files were removed, so `pnpm-lock.yaml` is the only lockfile; this supersedes the mentions of two lockfiles above.
+Update (2026-11-30): the API now uses `zod` 4 and `semantic-release` was removed, which supersedes the two "what is left" lines above.
 
 ### S-4 Large request bodies are accepted on every route
 Status: done (2026-11-19). Priority: P2.

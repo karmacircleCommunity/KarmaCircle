@@ -78,12 +78,13 @@ Daily budgets (`DAILY_LIMITS` in `src/middleware/budget.ts`):
   `NODE_ENV` defaults to `development`.
   `WORKER_URL`, `WORKER_WAKE_SECRET`, `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RESEND_API_KEY`, `RESEND_FROM_EMAIL`, `BLOB_READ_WRITE_TOKEN` and `UPLOADS_DIR` are optional: see [jobs.md](./jobs.md), [payments.md](./payments.md), [auth.md](./auth.md) and [events.md](./events.md#cover-images-november-2026-db-1).
 - **`database.ts`** - the PostgreSQL side: one `pg` pool (at most 5 connections, idle ones closed after 10 seconds, 15 second connect timeout so a database that scaled to zero can wake), the Drizzle client `db`, `connectToDatabase()`, `isDatabaseConnected()`, `closeDatabase()`, and `createConnectionGate(connect)`, which runs one attempt at a time, shares it between concurrent requests, and clears it when it fails.
+  The pool and `drizzle.config.ts` pass the connection string through `withVerifiedSsl` (`connection-string.ts`), which turns `sslmode=prefer`, `require` and `verify-ca` into `verify-full` and silences `pg`'s startup warning.
 - **`logger.ts`** — see above.
 - **`passport.ts`** — registers exactly one strategy, `GoogleStrategy`, wired to `authService.findOrCreateGoogleUser`. See [auth.md](./auth.md#google-oauth-flow) for the full callback flow, including the `req.query.state` → `userType` smuggling.
 - **`swagger.ts`** — globs `*.routes.ts` (or `*.routes.js` post-build — `__filename.endsWith(".js")` decides which) under `src/modules/**` for `@openapi` JSDoc blocks. `securitySchemes.cookieAuth` documents the `Token` cookie; individual route blocks opt into `security: [{ cookieAuth: [] }]` by hand — nothing enforces that a route actually protected by `requireAuth` remembers to declare this, so treat the Swagger doc as best-effort, not authoritative, for "is this route protected."
   The page's stylesheet, scripts and icons are listed in `swaggerUiAssets` and served by explicit routes in `app.ts`, because the Vercel build only ships files the code names.
   On 2026-11-30 the deployed `/docs` page was blank, because those requests returned the page's HTML.
-  The explicit routes fix that, but had not been deployed when this was written (2026-11-30).
+  The explicit routes fix that, and have been live in production since 2026-11-30.
 
 ## Error handling
 
@@ -99,6 +100,19 @@ Daily budgets (`DAILY_LIMITS` in `src/middleware/budget.ts`):
 Every route handler is wrapped in [`asyncHandler`](../../src/utils/async-handler.ts), which `.catch(next)`s a rejected promise so an `await`ed throw inside a controller/service reaches this chain instead of crashing the process or hanging the request. `asyncHandler<Req>` is generic so a route that runs after `requireAuth` can be typed `asyncHandler<AuthenticatedRequest>(handler)` — see [auth.md](./auth.md#requireauth-middleware).
 
 Note: `validate()` ([src/middleware/validate.ts](../../src/middleware/validate.ts)) calls `schema.parse(...)` directly (not `.safeParse`), so a validation failure **throws synchronously inside Express middleware**, not inside an `asyncHandler`-wrapped async function. Express 4 does catch a synchronous throw from regular (non-async) middleware and forward it to the error-handler chain on its own, so this still reaches `errorHandler`'s `ZodError` branch correctly — but it's a different mechanism than the `asyncHandler` path, worth knowing if you ever refactor `validate()` to be async.
+
+### Zod rules
+
+The API uses Zod 4 (since 2026-11-30).
+[src/utils/validation.ts](../../src/utils/validation.ts) keeps the error wording and accepted input the API had before, so use it in new schemas:
+
+- Default messages come from `errorMessages`, which `validate()` and `env.ts` pass to each parse.
+- Limit string length with `.refine(...atLeast(n))` and `.refine(...atMost(n))`, because `.min()` and `.max()` on strings count code points.
+  On a `.transform()`ed field wrap them in `aborting`.
+- Cap every request array with `.max(n, arraysOnly)`, which rejects an oversized list without validating its items.
+- Use `wholeNumber` in place of `.int()` and `isUrl` in place of `.url()`.
+
+Numbers must be finite, so `Infinity` is rejected.
 
 ## Pagination
 
@@ -180,7 +194,7 @@ The commands below are run from `apps/api`.
   Security overrides go in `overrides` in `pnpm-workspace.yaml`.
   Superseded, 2026-11-30: `apps/api/package-lock.json` was removed.
   Until then `vercel build` installed this app with npm from it, so production could run other versions than CI had tested.
-  This change had not been deployed when this was written (2026-11-30).
+  Production has deployed this way since 2026-11-30.
 - **Deploy workflows** run on a push to `main` or `dev` that touches `apps/api/**`, `pnpm-lock.yaml` or `pnpm-workspace.yaml`.
 - **Node.js**: CI uses Node 22.
   The production API runs on Node 26 (2026-11-30), because `engines` in `package.json` is `>=18`.

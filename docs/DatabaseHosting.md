@@ -55,6 +55,8 @@ The `regions` value in `vercel.json` takes effect on the next deploy of the code
 
 Copy both from the project's Connect dialog.
 Keep `?sslmode=require`.
+The API and `db:migrate` read it as `sslmode=verify-full` (`apps/api/src/config/connection-string.ts`), which is what `pg` 8 already does, so the server certificate stays verified after a `pg` upgrade.
+A string with `uselibpqcompat=true` is left as written.
 Never commit either one.
 
 ### Scale to zero

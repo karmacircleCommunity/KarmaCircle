@@ -109,7 +109,7 @@ Limits of the event emails and the draft rules:
 
 ## Build / config
 
-- **The deployed `/docs` page is blank until the next API deploy (2026-11-30).** Its stylesheet and scripts returned the page's HTML. The explicit asset routes in `app.ts` fix this but had not been deployed when this was written.
+- **Fixed 2026-11-30: the deployed `/docs` page was blank.** Its stylesheet and scripts returned the page's HTML. The explicit asset routes in `app.ts` fixed this and are live in production.
 - Swagger's `@openapi` JSDoc blocks are hand-maintained next to each route and are not derived from (or checked against) the Zod validation schemas sitting right next to them in the same module — the two can silently drift; don't treat the `/docs` UI as authoritative over actually reading a module's `.validation.ts` file.
 
 ## Keep this file honest

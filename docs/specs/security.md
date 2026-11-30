@@ -83,7 +83,9 @@ Still open against abuse:
 GitHub raised these on `main`, which still holds the MongoDB code.
 Each one was checked against the PostgreSQL branch before its release.
 Alerts close on GitHub only after the code and lockfiles reach `main` and are scanned again.
-Superseded, 2026-11-30: the PostgreSQL code has since reached `main`; the alert list was not rechecked.
+Superseded, 2026-11-30: the PostgreSQL code has since reached `main`.
+Rechecked that day after the lockfile removal was released: 5 Dependabot alerts were open, 2 high and 3 medium.
+The counts below are from the 2026-11-29 triage.
 
 ### Dependencies
 
@@ -103,9 +105,15 @@ Of 74 Dependabot alerts, 45 are fixed with patch and minor updates and 29 stay o
   The one left is a `minimatch` alert that the linter's copy also matches.
 - **One lockfile.**
   Both `package-lock.json` files were removed on 2026-11-30, and everything installs from `pnpm-lock.yaml` ([API deploy notes](../../apps/api/docs/specs/architecture.md#build-lint-test-deploy)).
-  The counts above were taken while they existed, so alerts raised against them should close once the removal reaches `main` and is scanned.
+  The counts above were taken while they existed.
+  The removal reached `main` on 2026-11-30.
 - **Worker.**
   `govulncheck` found standard library flaws in Go 1.26.5; `apps/worker/go.mod` now requires Go 1.26.11, and the scan reports none.
+
+Update, 2026-11-30: the table and the next step above are superseded.
+`zod` is now 4 in the API, `semantic-release` and its plugins were removed, and overrides in `pnpm-workspace.yaml` raise `esbuild`, `glob` and `minimatch` past the flagged versions.
+`pnpm audit` over the workspace then reported no known vulnerabilities.
+The 5 alerts open that day should close once this reaches `main` and is scanned.
 
 ### Code scanning
 
@@ -342,7 +350,7 @@ Items 17 and 18 were added on 2026-11-30 and are not ranked yet.
     Signup's 409 and `/auth/check-email` already reveal existence, so this is low value until those are changed.
 13. **`/docs` (Swagger UI) is served in production.**
     It is low; gate it behind `NODE_ENV !== "production"`.
-    On 2026-11-30 the deployed page was blank, and the fix that serves its assets was not yet deployed.
+    On 2026-11-30 the deployed page was blank; the fix that serves its assets reached production the same day.
     The JSON body limit that was also noted here is now 1 MB.
 14. **`POST /user/report` is unauthenticated.**
     Since 2026-11-29 it is limited to 5 an hour per address and its fields have maximum lengths; reports are never deleted.
@@ -356,9 +364,9 @@ Items 17 and 18 were added on 2026-11-30 and are not ranked yet.
 16. **Generic secret scanning and validity checks are off.**
    GitHub reports `secret_scanning_non_provider_patterns` and `secret_scanning_validity_checks` disabled for this public repository as of 2026-11-02.
    Generic-pattern scanning for organization-owned repositories may require GitHub Secret Protection; confirm entitlement with an organization owner before enabling it.
-17. **Account records are private. Fixed 2026-11-30.**
+17. **Account records are private. Fixed and released to production 2026-11-30.**
     An account is returned only to its owner; the public account list and lookup routes were removed ([directory module](../../apps/api/docs/specs/directory.md)).
-18. **Payment verification requires the Razorpay secret. Fixed 2026-11-30.**
+18. **Payment verification requires the Razorpay secret. Fixed and released to production 2026-11-30.**
     Without `RAZORPAY_KEY_SECRET` the verify route answers `503` and changes no order ([payments](../../apps/api/docs/specs/payments.md)).
 
 ## Review checklist for future changes

@@ -15,10 +15,13 @@ passport.use(
       try {
         const email = profile.emails?.[0]?.value;
         if (!email) {
-          return done(new Error("Google profile did not include an email address"));
+          return done(
+            new Error("Google profile did not include an email address"),
+          );
         }
 
-        const userType = typeof req.query.state === "string" ? req.query.state : undefined;
+        const userType =
+          typeof req.query.state === "string" ? req.query.state : undefined;
         const user = await authService.findOrCreateGoogleUser({
           email,
           name: profile.displayName,
