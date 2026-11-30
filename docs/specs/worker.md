@@ -7,9 +7,11 @@ Setup and settings are in [apps/worker/README.md](../../apps/worker/README.md).
 
 The worker, both tables and the API side are in the repository: the API queues event emails and the organization setup reminder, wakes the worker, and reads the daily view totals (see [the API's job spec](../../apps/api/docs/specs/jobs.md)).
 The worker was checked by hand against a local database on 2026-11-29, with a local stand-in for Resend.
-It runs on Render against the dev database, where on 2026-11-29 a join on the dev site woke it and its jobs were processed within seconds.
-Sending through the real Resend service has not been tried.
-The hourly wake call is written ([workflow](../../.github/workflows/worker-wake.yml)); it does nothing until it is on `main` and its two secrets are set.
+It runs on Render from `main` against the production database since 2026-11-30, and the dev environment has no worker.
+Before that it ran against the dev database, where on 2026-11-29 a join on the dev site woke it and its jobs were processed within seconds.
+It runs with `APP_ENV=development`, so it sends no email yet, and sending through the real Resend service has not been tried.
+In this mode email jobs are marked done, so they are not sent later.
+The hourly wake call ([workflow](../../.github/workflows/worker-wake.yml)) runs from `main`.
 
 ## Tables
 
@@ -46,7 +48,9 @@ It needs a partial index on `(run_at, id)` where `status = 'queued'`.
 Two jobs run at once.
 Requests to Resend are spaced at least 600ms apart.
 
-`POST /wake` needs the bearer secret, compared in constant time, and refuses a request with a body.
+`POST /wake` needs the bearer secret, compared in constant time, whenever `WORKER_WAKE_SECRET` is set, and refuses a request with a body.
+Production mode requires the secret; without one the worker listens on `127.0.0.1` only.
+`GET /healthz` answers `200` without querying the database.
 
 The worker does not poll.
 It drains the queue when it starts, when `POST /wake` is called, and when the next queued job falls due.

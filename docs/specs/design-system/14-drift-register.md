@@ -10,11 +10,13 @@ Status key: **OPEN** (still in the code) / **FIXED** (corrected, kept for one cy
 
 ---
 
+<a name="d1"></a>
+
 ## D1 — Brand hex frozen inside shadows — OPEN
 
 `rgba(168,98,62,0.5)` and `rgba(168,98,62,0.55)` are `--color-brand` at 50% and 55%, written as literals.
-13 occurrences across the primary-CTA recipe: `features/authentication/pages/Auth.tsx` (lines 127, 226, 249, 354, 450, 511), `ForgotPassword.tsx:74`, `Error404.tsx:154`, and their neighbours.
-`rgba(56,44,36,0.45)` in [components/inputs/Combobox.tsx:209](../../../apps/web/src/components/inputs/Combobox.tsx#L209) is `--color-brand-secondary` at 45%.
+The primary-CTA recipe carries them in the auth pages (`Auth.tsx`, `ForgotPassword.tsx`, `ResetPassword.tsx`), both setup flows, `OrganizationSetupGate.tsx` and `OpenSource.tsx` (11 occurrences on 2026-11-30; search for `rgba(168,98,62`).
+`rgba(56,44,36,0.45)` in `Combobox.tsx`, `Dropdown.tsx` and `FilterDropdown.tsx` (all in `components/inputs/`) is `--color-brand-secondary` at 45%.
 
 A retheme of `--color-brand` will not move any of them.
 
@@ -23,7 +25,9 @@ The card hover and the toast shadow already use this form; copy them.
 
 ---
 
-## D2 — Raw status colors still in four files — OPEN
+<a name="d2"></a>
+
+## D2 — Raw status colors remain — OPEN
 
 The September 2026 migration onto `text-error` / `text-warning` covered auth and the setup wizard. It did not cover:
 
@@ -31,26 +35,31 @@ The September 2026 migration onto `text-error` / `text-warning` covered auth and
 | --- | --- |
 | `features/onboarding-profile/components/ProfileUpdate.tsx` | 9 |
 | `features/onboarding-profile/components/ProfileCompletion.tsx` | 8 |
-| `features/events/components/CreateEvent.tsx` | 11 |
-| `features/events/components/CreateEvents.tsx` | 8 |
 
-Plus one amber badge: [features/organizations/components/OrganizationSetupGate.tsx:101](../../../apps/web/src/features/organizations/components/OrganizationSetupGate.tsx#L101) uses `border-amber-500/30 bg-amber-500/10 text-amber-700`.
+Both are unmounted modals.
+Rechecked 2026-11-30: `CreateEvent.tsx` has been deleted and `CreateEvents.tsx` has no `text-red-600` left.
+
+Plus one amber badge: [features/organizations/components/OrganizationSetupGate.tsx:119](../../../apps/web/src/features/organizations/components/OrganizationSetupGate.tsx#L119) uses `border-amber-500/30 bg-amber-500/10 text-amber-700`.
 
 **Fix:** `text-error`; and `border-warning/30 bg-warning/10 text-warning` for the badge.
 
 ---
+
+<a name="d3"></a>
 
 ## D3 — Mulish is declared but not loaded — OPEN
 
 `body { font-family: "Mulish", -apple-system, … }` in [styles/index.css](../../../apps/web/src/styles/index.css), but no `<link>` or `@font-face` for Mulish exists in `index.html`.
 The only fetch is an `@import` inside [features/donate-shop-trending/pages/Donate.css:1](../../../apps/web/src/features/donate-shop-trending/pages/Donate.css#L1), imported by `Donate.tsx` alone.
 
-On every route except `/donate`, the base font silently resolves to `-apple-system` / `BlinkMacSystemFont` / `Segoe UI` / `Roboto`.
+`/donate` has no route, so on every page the base font silently resolves to `-apple-system` / `BlinkMacSystemFont` / `Segoe UI` / `Roboto`.
 
 **Decide, then fix:** either load Mulish properly in `index.html`, or drop it from the `body` stack so the declared base font is the one that actually renders.
 Do not leave it ambiguous.
 
 ---
+
+<a name="d4"></a>
 
 ## D4 — Two Google Font faces loaded and never used — FIXED 2026-11-29
 
@@ -61,6 +70,8 @@ Two render-blocking stylesheet requests for nothing.
 **Fix:** delete both `<link>` tags.
 
 ---
+
+<a name="d5"></a>
 
 ## D5 — `Modal`'s close button is an empty Bootstrap class — OPEN
 
@@ -74,53 +85,50 @@ Same component, two further gaps: `max-[525px]:text-center` contradicts the mobi
 
 ---
 
-## D6 — Browser and PWA chrome colors are not the brand — OPEN
+<a name="d6"></a>
 
-| Location | Value | Should be |
-| --- | --- | --- |
-| `index.html` `theme-color` | `#ff5b31` | a brand-palette value |
-| `index.html` `msapplication-navbutton-color` | `#ff5b31` | same |
-| `index.html` `msapplication-TileColor` | `#ff5b31` | same |
-| `index.html` `apple-mobile-web-app-status-bar-style` | `#ff5b31` | this attribute only accepts `default` / `black` / `black-translucent`; a hex is invalid |
-| `manifest.json` `theme_color` | `#000000` | same as `theme-color` |
-| `manifest.json` `background_color` | `#ffffff` | `#fffcf7` (`--color-surface`) |
+## D6 — Browser and PWA chrome colors are not the brand — FIXED September 2026
 
-`#ff5b31` is the pre-rebrand saturated orange and exists nowhere in the palette.
-
-**Needs a decision before fixing:** the chrome bar can be either the page ground (`#fffcf7`) or the accent (`#a8623e`). They are different products visually. Pick one and apply it to every row above.
+`index.html`'s `theme-color`, `msapplication-navbutton-color` and `msapplication-TileColor`, and `manifest.json`'s `theme_color` and `background_color`, are all `#fffcf7` (`--color-surface`); `apple-mobile-web-app-status-bar-style` is `default`.
+The page ground was chosen over the accent.
+They were the pre-rebrand `#ff5b31`, `#000000` and `#ffffff`.
 
 ---
 
+<a name="d7"></a>
+
 ## D7 — Broken icon references in `index.html` — OPEN
 
-- `<link rel="apple-touch-icon" href="/logo192.png">` — **`public/logo192.png` does not exist.**
+- ~~`apple-touch-icon` pointed at a missing `/logo192.png`.~~ Fixed: it points at `/assets/icons/icon-192x192.png`.
 - `<link rel="shortcut icon" href="./src/assets/pictures/solidarity.png">` — a source-tree path in a static tag; it will not resolve in the production build.
 
 `og:image` / `twitter:image` hotlink `raw.githubusercontent.com` and point at an **SVG**, which social-card scrapers do not reliably render.
 
 ---
 
+<a name="d8"></a>
+
 ## D8 — One-off hexes that should be tokens or existing utilities — OPEN
 
-| Hex | File:line | Fix |
+| Hex | File | Fix |
 | --- | --- | --- |
 | `#faf8f5` | [SplitPanelLayout.tsx:95](../../../apps/web/src/components/layouts/SplitPanelLayout.tsx#L95) | Add `--color-surface-form` |
-| `#4a11030e` | [TrackSection.tsx:18](../../../apps/web/src/features/dashboard/components/TrackSection.tsx#L18) | `bg-brand/5` |
-| `#e1e2e7` | `CreateEvent.tsx:358,391` | `border-border-muted` |
-| `#646a79` | `CreateEvent.tsx:369,402` | `text-gray-500` |
-| `#e8e8e8` | `CreateEvent.tsx:358,391` (inside a shadow) | a token-based shadow |
-| `#e2e5e883` | `Navbar.tsx:265,300` | `bg-black/5` |
+| `#c2410c` | [SponsorOrganizationModal.tsx](../../../apps/web/src/features/organizations/components/SponsorOrganizationModal.tsx) (Razorpay `theme.color`) | Use the brand color's value |
 | `#000000` | [Button.tsx:70](../../../apps/web/src/components/buttons/Button.tsx#L70) (`ClipLoader color`) | `var(--color-brand-secondary)` |
-| `text-[15px]` (10 uses) | various | `text-body` — it is the same 15px |
-| `#e2695900` | `styles/index.css:266,279` | The pre-rebrand orange at zero alpha, in the scrollbar rules. Fully transparent so it renders nothing, but it is the last ghost of `#e26959` in the codebase. Use `transparent` |
+| `text-[15px]` | various | `text-body` — it is the same 15px |
+| `#e2695900` | `styles/index.css`, scrollbar rules | The pre-rebrand orange at zero alpha. Fully transparent so it renders nothing, but it is the last ghost of `#e26959` in the codebase. Use `transparent` |
+
+Rechecked 2026-11-30: the `TrackSection.tsx` and `Navbar.tsx` hexes listed here earlier are gone, and `CreateEvent.tsx` has been deleted.
 
 ---
+
+<a name="d9"></a>
 
 ## D9 — `Header.tsx` is legacy — OPEN
 
 [components/header/Header.tsx](../../../apps/web/src/components/header/Header.tsx):
 
-- Sole consumer of `font-mont`, the app's third face.
+- Sole consumer of `font-mont`, the app's third face, which is no longer loaded. Nothing imports `Header`.
 - Reads `window.innerWidth < 800` **once at render, with no resize listener**, so it never re-evaluates.
 - Uses `clsx` to wrap three static strings.
 - `max-500px:break-all` will break words mid-character.
@@ -130,6 +138,8 @@ Same component, two further gaps: `max-[525px]:text-center` contradicts the mobi
 
 ---
 
+<a name="d10"></a>
+
 ## D10 — `BacktoTop` is not keyboard reachable — OPEN
 
 [components/buttons/BacktoTop.tsx:56](../../../apps/web/src/components/buttons/BacktoTop.tsx#L56) is a `<div onClick>` with no `role`, no `aria-label` and no `tabIndex`.
@@ -138,6 +148,8 @@ Same component, two further gaps: `max-[525px]:text-center` contradicts the mobi
 
 ---
 
+<a name="d11"></a>
+
 ## D11 — Two `.css` files remain inside features — OPEN
 
 `features/onboarding-profile/pages/UserProfile.css` and `features/donate-shop-trending/pages/Donate.css` predate the Tailwind migration.
@@ -145,12 +157,17 @@ Same component, two further gaps: `max-[525px]:text-center` contradicts the mobi
 
 ---
 
+<a name="d12"></a>
+
 ## D12 — Legacy arbitrary breakpoints — OPEN
 
-`max-[540px]:` (20), `max-[991px]:` (14), `max-[525px]:` (11), `max-[767px]:` (2) each exist in exactly one component family and duplicate a nearby standard tier.
-Consolidate onto `sm:` / `lg:` and the three `@custom-variant` tiers when touching those files.
+`max-[525px]:` remains in `Modal.tsx` and the two unmounted profile modals, and duplicates a nearby standard tier.
+Consolidate onto `sm:` / `lg:` and the `@custom-variant` tiers when touching those files.
+Rechecked 2026-11-30: the `max-[540px]:`, `max-[991px]:` and `max-[767px]:` tiers are gone.
 
 ---
+
+<a name="d13"></a>
 
 ## D13 — The `karmacircle-brand` repo is a manual copy — OPEN, structural
 
@@ -163,6 +180,8 @@ Note the mirror is **not** total — see D14 for the two places the brand repo n
 
 ---
 
+<a name="d14"></a>
+
 ## D14 — The brand site has tokens this app doesn't, and one it must not copy back — OPEN
 
 September 2026: `brand.karmacircle.org` fixed a dark-mode contrast failure of its own. The fix introduced two tokens that have **no equivalent here**, plus one value that deliberately differs. Recorded so the next person syncing the two repos (D13) doesn't flatten the difference in the wrong direction.
@@ -170,7 +189,7 @@ September 2026: `brand.karmacircle.org` fixed a dark-mode contrast failure of it
 ### Do not copy back: the brand site's dark ground
 
 This app **has no dark mode** — no `prefers-color-scheme` block, no `data-theme`, nothing.
-`--color-surface-dark: #0e0906` ([styles/index.css](../../../apps/web/src/styles/index.css)) is a *full-bleed dark panel on a light page*: [components/footer/Footer.tsx:122](../../../apps/web/src/components/footer/Footer.tsx#L122), [components/layouts/SplitPanelLayout.tsx:71](../../../apps/web/src/components/layouts/SplitPanelLayout.tsx#L71), `OpenSource.tsx:117`, `OrganizationProfile.tsx:460`.
+`--color-surface-dark: #0e0906` ([styles/index.css](../../../apps/web/src/styles/index.css)) is a *full-bleed dark panel on a light page*: [components/footer/Footer.tsx:121](../../../apps/web/src/components/footer/Footer.tsx#L121), [components/layouts/SplitPanelLayout.tsx:71](../../../apps/web/src/components/layouts/SplitPanelLayout.tsx#L71), `OpenSource.tsx:117`, `OrganizationProfile.tsx:686`.
 
 The brand site *does* have a light/dark toggle, and its dark page ground is now `#12100c` — lifted off `#0e0906` because body text on that near-black measured **15.6:1** and halated (13.76:1 after).
 
@@ -199,6 +218,8 @@ No equivalent is needed here while the app stays light-only; `--color-border-mut
 
 ---
 
+<a name="d15"></a>
+
 ## D15 — `OrganizationCard`'s hover no longer matches `EventCard` — OPEN, deliberate
 
 The "standardized August 2026" card hover ([06-radius-elevation.md](./06-radius-elevation.md#card-hover-standardized-august-2026)) — `-translate-y-1` plus a brand glow — was shared identically by all three cards. September 2026: direct feedback that `/organizations` specifically read as "nothing happens" on hover led to [features/organizations/components/OrganizationCard.tsx](../../../apps/web/src/features/organizations/components/OrganizationCard.tsx) alone gaining a richer variant — `-translate-y-1.5`, a bigger shadow bloom, the name shifting to `text-brand`, and the arrow gaining a filled circle behind it (see that file's own doc comment for the exact classes).
@@ -208,6 +229,8 @@ The "standardized August 2026" card hover ([06-radius-elevation.md](./06-radius-
 **Fix, if `/events` gets the same complaint:** copy `OrganizationCard`'s hover classes onto `EventCard` and fold the two variants back into one entry in [07-motion.md](./07-motion.md#app-wide-interaction-conventions), rather than letting a third variant appear.
 
 ---
+
+<a name="d16"></a>
 
 ## D16 — One native `<select>` remains outside the event form — OPEN
 

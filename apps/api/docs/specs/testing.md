@@ -3,14 +3,14 @@
 This backend has two separate, independent test setups, for two different jobs:
 
 1. **Jest + Supertest** (`tests/*.test.ts` and `tests/smoke/*.test.ts`): fast, in-process, against a real local PostgreSQL.
-   This is what `npm test` / `pnpm --filter karmacircle-api test` runs.
+   This is what `pnpm --filter karmacircle-api test` runs.
 2. **A standalone e2e server** (`tests/e2e/server.ts`): a real, listening instance of this API that exists so `apps/web`'s Playwright suite has something to drive a browser against.
    Jest never uses this, and Playwright never uses Jest's harness.
    See [apps/web's testing spec](../../../../docs/specs/testing.md) for how the two fit together.
 
-> **Moved to PostgreSQL on 2026-11-29 and not yet run.**
-> The suites type check, but neither Jest, the e2e server nor Playwright has been run since the move.
-> Expect to fix test or code faults on the first run.
+> **Moved to PostgreSQL on 2026-11-29.**
+> The Jest suite passed on PostgreSQL in CI, in the production API deploy from `main` on 2026-11-29.
+> No run of the e2e server or of Playwright is recorded since the move.
 
 ## Jest + Supertest
 
@@ -20,7 +20,7 @@ The database is created and migrated before the first file (`tests/helpers/globa
 `prepareTestDatabase` refuses any database that is not local and named `*_test` or `*_e2e`.
 
 `tests/helpers/env.setup.ts` stubs every required env var, so no real secrets are needed, and leaves `WORKER_URL` empty.
-Both rate limiters are skipped when `NODE_ENV` is `test`.
+The rate limiters and daily budgets are skipped when `NODE_ENV` is `test`.
 Tests build the app with `buildTestApp()` (`tests/helpers/test-app.ts`) and drive it with Supertest.
 
 Shared helpers:
@@ -51,7 +51,7 @@ Cases about records saved before a field existed were removed with the port, bec
 Handing Supertest the bare Express app makes it listen on the wildcard address and connect to `127.0.0.1`, where another local process can hold the same port, which showed up as random foreign responses.
 The helper listens on `127.0.0.1` itself and closes in `afterAll`.
 
-**`payments.test.ts`'s Razorpay mock and its singleton gotcha** (applies when that file is moved). `payment.service.ts` caches its Razorpay client in a module variable, so a mocked constructor runs once per test file. Keep one stable `ordersCreate = jest.fn()` and have `MockedRazorpay.mockImplementation()` return it, because `clearMocks: true` wipes `mock.results` between tests while the cached client lives on.
+**`payments.test.ts`'s Razorpay mock and its singleton gotcha.** `payment.service.ts` caches its Razorpay client in a module variable, so a mocked constructor runs once per test file. Keep one stable `ordersCreate = jest.fn()` and have `MockedRazorpay.mockImplementation()` return it, because `clearMocks: true` wipes `mock.results` between tests while the cached client lives on.
 
 ## The e2e server (`tests/e2e/server.ts`)
 
@@ -66,9 +66,11 @@ A real, listening instance of this API, started only by Playwright (`apps/web/pl
   `POST /__test__/reset` clears the outbox too (`clearResetOutbox()`), alongside wiping the database.
   This lets both Playwright and local developers complete password-reset flows without a real mail provider.
 
-- **A test-only events router, since November 2026.** `server.ts` is now an outer Express app that mounts the router from [tests/e2e/test-routes.ts](../../tests/e2e/test-routes.ts) and then `createApp()`, so these routes sit in front of the real app and never exist in it. The one route is `POST /__test__/events/:uid/backdate` (body `{ daysAgo }`, a positive number, default 1): it sets `startTime` to `daysAgo` days before now, `endTime` two hours later, and `startDate`/`endDate` to the matching UTC day starts, returning `204`, `400` for a bad `daysAgo`, or `404` for an unknown uid. It exists because the API refuses to create a past event or join a started one; browser tests publish a future event, optionally join it, then backdate it. Registrations are not touched. Nothing else in the Jest suite uses it.
+- **A test-only events router, since November 2026.** `server.ts` is now an outer Express app that mounts the router from [tests/e2e/test-routes.ts](../../tests/e2e/test-routes.ts) and then `createApp()`, so these routes sit in front of the real app and never exist in it. The first route is `POST /__test__/events/:uid/backdate` (body `{ daysAgo }`, a positive number, default 1): it sets `startTime` to `daysAgo` days before now, `endTime` two hours later, and `startDate`/`endDate` to the matching UTC day starts, returning `204`, `400` for a bad `daysAgo`, or `404` for an unknown uid. It exists because the API refuses to create a past event or join a started one; browser tests publish a future event, optionally join it, then backdate it. Registrations are not touched.
+  The second, `POST /__test__/events/:uid/fundraiser`, gives an event a fixed sample fundraiser (`204`, or `404`), because the API routes cannot set one.
+  The Jest suite does not use either.
 
-If you change what `createApp()` needs at boot (a new required env var, a new startup side effect), check both `tests/helpers/env.setup.ts` (Jest) and `tests/e2e/env.setup.ts` (Playwright's server) — they're meant to carry the same placeholder values (the e2e one literally `import`s the Jest one and adds `PORT`/`ORIGIN_URL` on top), but nothing enforces that beyond this note.
+If you change what `createApp()` needs at boot (a new required env var, a new startup side effect), check both `tests/helpers/env.setup.ts` (Jest) and `tests/e2e/env.setup.ts` (Playwright's server) - they're meant to carry the same placeholder values (the e2e one literally `import`s the Jest one and sets its own `PORT`, `ORIGIN_URL`, `DATABASE_URL` and `UPLOADS_DIR` on top), but nothing enforces that beyond this note.
 
 ## Keeping this file honest
 

@@ -32,13 +32,12 @@ There is no Zustand store for user/session data; all of that goes through Redux.
 
 ## 3. Cookies (`js-cookie`)
 
-The frontend reads the OAuth kickoff flag and, in one event-directory UI condition, the `Token` cookie.
-The API also uses `Token` for server-side authentication; it is not a reliable frontend session check because the Google OAuth cookie is httpOnly.
+The frontend reads one cookie, the OAuth kickoff flag.
+The API uses the `Token` cookie for server-side authentication and sets it `httpOnly`, so page JavaScript cannot read it.
 Cookies actually read in the frontend:
 
 | Cookie | Read in | Purpose |
 |---|---|---|
-| `Token` | `Events.tsx` | Combined with Redux login state and organization account type to show the create-event control |
 | `OAuthLoginInitiated` | `Home.tsx` | Set by the backend/redirect flow before bouncing back from Google OAuth; its presence triggers `successCallback()` |
 
 The unrouted `UserProfile.tsx` prototype reads its owner identity from Redux; it does not read a cookie.
@@ -66,9 +65,9 @@ The `swr` dependency is `^2.5.1` (it was `^2.2.5`).
 
 ## Authentication checks across routed UI
 
-`Navbar.tsx`, `DonotRenderWhenLoggedIn.tsx`, and `RequireSignIn.tsx` use Redux's `selectIsLoggedIn` for frontend state.
-`Events.tsx` additionally checks `Cookies.get("Token")` before showing its organization-only create-event control.
-That cookie check can differ between email/password and Google OAuth because the Google OAuth token cookie is httpOnly.
+`Navbar.tsx`, `DonotRenderWhenLoggedIn.tsx`, `RequireSignIn.tsx` and `Events.tsx` use Redux's login state for frontend decisions.
+`Events.tsx` shows its create-event control when `selectIsLoggedIn` is true and the account type is `organization`.
+Superseded, 2026-11-30: this said `Events.tsx` also checked `Cookies.get("Token")`; that check is gone.
 Backend routes remain responsible for enforcing authorization regardless of whether a frontend control is shown.
 `DetailedEvent.tsx` uses Redux `user.isLoggedIn` to send a signed-out Join press to sign-in and to drop a cached meeting link; the API decides who receives the link.
 

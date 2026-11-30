@@ -25,6 +25,8 @@ Organization setup and dashboard editing retain their existing flows.
 
 ## `ProfileCompletion` component
 
+Nothing mounts this component, so neither it nor the hook above is reachable.
+
 [apps/web/src/features/onboarding-profile/components/ProfileCompletion.tsx](../../apps/web/src/features/onboarding-profile/components/ProfileCompletion.tsx) renders the modal: a cover-image dropzone (local preview only, via `URL.createObjectURL` — the file itself is never uploaded or attached to the API call), an "Organization Description" textarea with a live `x/500` counter, and address line1/line2/city/state/country/pincode inputs.
 
 There are **two Save buttons** wired to two different handlers: the header button calls `completeProfileApiCall(...)` directly and closes the modal + refetches on success; the form's own submit button calls `validateForm(credentials)` from the hook (whose behavior is described above).
@@ -38,8 +40,9 @@ Props: `setShowEditModal`, `refreshProfileData` (an SWR `mutate` function passed
 [apps/web/src/features/onboarding-profile/components/ProfileUpdate.tsx](../../apps/web/src/features/onboarding-profile/components/ProfileUpdate.tsx) is a near-duplicate of `ProfileCompletion`, used for editing an *already-completed* profile.
 Differences: it also edits `name`, it accepts a `profileData` prop to pre-fill from (instead of a separate `handleSetDefaultValues` call), it has a cover-image *and* a profile-picture dropzone (both preview-only, same caveat — neither file is actually uploaded), and its single Save button calls its own local `validateForm()` which, **as of October 2026, blocks `updateUserProfile({ credentials })` (`PATCH /user/update`) when validation errors are present** — `useProfileCompletion`'s version (feeding the still-unreachable `ProfileCompletion`) still fires its API call regardless of validation outcome.
 
-Rendered from the organization dashboard only.
-Individuals use the navbar link directly.
+Nothing mounts this component.
+The dashboard's edit links open the organization editor at `/organization/setup`, and individuals use `/user/setup` from the navbar.
+Superseded, 2026-11-30: this section said it was rendered from the organization dashboard.
 
 ## Individual profile setup: `/user/setup`
 
@@ -52,7 +55,7 @@ It reuses the organization flow's **visual shell**, which moved out of `features
 
 The question-rendering component and the location-fields component were **forked** rather than shared (`ProfileSetupQuestion.tsx`, `ProfileSetupLocationFields.tsx`, both in `components/setup/` under this feature) — organizations' versions are typed against `OrganizationSetupForm` and hardcode organization-only question kinds (`choice`/`chips`/`list`/`toggle`, a leadership editor, a sponsorship toggle) this two-field flow has no use for.
 
-Scope is deliberately narrow: three questions — a bio (`description`), city/state (with the same location-suggest/"use my location" UX organizations get, off the bundled India city list), and the rest of the address (`line1`/`line2`/`country`/`pincode`) — covering the only fields `PATCH /user/update` actually persists for a profile (`name`/`coverImage` are out of scope for this flow). **Nothing is required.** An individual account has no publish/draft gate on the backend the way an organization does, so there's no multi-step save boundary, no required-field asterisks, and Continue is never blocked — `useProfileSetup.ts` always sends the complete current form (not just one step's dirty fields) on save, which is safe only because the form is fully seeded from `GET /user/profile` before anything is edited (see `utils/profileSetupForm.ts`'s `toProfileSetupPayload` for why a partial send would risk silently wiping address fields the backend's `$set` would otherwise overwrite whole).
+Scope is deliberately narrow: three questions — a bio (`description`), city/state (with the same location-suggest/"use my location" UX organizations get, off the bundled India city list), and the rest of the address (`line1`/`line2`/`country`/`pincode`) — covering `description` and `address`; `PATCH /user/update` also accepts `name` and `coverImage`, which are out of scope for this flow. **Nothing is required.** An individual account has no publish/draft gate on the backend the way an organization does, so there's no multi-step save boundary, no required-field asterisks, and Continue is never blocked — `useProfileSetup.ts` always sends the complete current form (not just one step's dirty fields) on save, which is safe only because the form is fully seeded from `GET /user/profile` before anything is edited (see `utils/profileSetupForm.ts`'s `toProfileSetupPayload` for why a partial send would risk silently wiping address fields the backend's `$set` would otherwise overwrite whole).
 
 See [onboarding-profile/SPEC.md](../../apps/web/src/features/onboarding-profile/SPEC.md) for the full file-by-file breakdown.
 

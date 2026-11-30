@@ -4,8 +4,8 @@
  * under a minute, and a fixed random seed gives the same shape every run.
  *
  * From apps/api:
- *   npm run perf:seed                    all migrations, then fresh data
- *   npm run perf:seed -- --baseline      only migrations 0000 to 0004
+ *   pnpm perf:seed                    all migrations, then fresh data
+ *   pnpm perf:seed --baseline         only migrations 0000 to 0004
  *
  * It creates the database if it is missing and empties it first.
  */

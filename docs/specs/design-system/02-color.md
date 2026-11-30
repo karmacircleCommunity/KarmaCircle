@@ -50,7 +50,7 @@ Two of these also appear a second time outside the token block:
 
 ### Data palette — organization accent gradients
 
-[features/organizations/constants/organizationDisplay.ts:25-30](../../../apps/web/src/features/organizations/constants/organizationDisplay.ts#L25).
+[features/organizations/constants/organizationDisplay.ts](../../../apps/web/src/features/organizations/constants/organizationDisplay.ts#L25).
 Six `{ from, to, ink }` triples, used as a fallback band behind a monogram (organizations) or a calendar mark (events) when a record has no cover photo.
 This is content data keyed by `organization.accent % 6`, not a design token, and is correctly a literal.
 
@@ -63,34 +63,31 @@ This is content data keyed by `organization.accent % 6`, not a design token, and
 | 4 | `#6f6a45` | `#c2bd8f` | `#535030` |
 | 5 | `#9c5450` | `#dda49c` | `#763a37` |
 
-Rendered as `linear-gradient(135deg, ${from}, ${to})` ([OrganizationCard.tsx:67](../../../apps/web/src/features/organizations/components/OrganizationCard.tsx#L67)).
+Rendered as `linear-gradient(135deg, ${from}, ${to})` ([OrganizationCard.tsx](../../../apps/web/src/features/organizations/components/OrganizationCard.tsx)).
 
 ### One-off literals still in components
 
 | Hex | File:line | Verdict |
 | --- | --- | --- |
 | `#faf8f5` | [SplitPanelLayout.tsx:95](../../../apps/web/src/components/layouts/SplitPanelLayout.tsx#L95) | **Tokenize on next touch.** The focused-flow form surface, a soft cream chosen because pure white next to 15px body text read as glare. It is a distinct role from `--color-surface` (`#fffcf7`) and deserves its own token, e.g. `--color-surface-form`. |
-| `#4a11030e` | [TrackSection.tsx:18](../../../apps/web/src/features/dashboard/components/TrackSection.tsx#L18) | Drift. An 8-digit hex, i.e. a near-transparent maroon tint. Replace with `bg-brand/5`. |
-| `#e1e2e7` | [CreateEvent.tsx:358,391](../../../apps/web/src/features/events/components/CreateEvent.tsx#L358) | Drift. Near `--color-border-muted` (`#e0e0e0`). Use `border-border-muted`. |
-| `#646a79` | [CreateEvent.tsx:369,402](../../../apps/web/src/features/events/components/CreateEvent.tsx#L369) | Drift. A mid gray for helper text. Use `text-gray-500` or `text-ink/60`. |
-| `#e8e8e8` | [CreateEvent.tsx:358,391](../../../apps/web/src/features/events/components/CreateEvent.tsx#L358) | Drift, inside a `shadow-[0px_3px_5px_0px_#e8e8e8]`. |
-| `#e26959` | [styles/App.css:2](../../../apps/web/src/styles/App.css#L2) | **Stale.** The pre-rebrand saturated orange, in the `::selection` rule. It exists nowhere else in the palette. |
-| `#ff5b31` | `apps/web/index.html` (`theme-color` and three vendor variants) | **Stale.** Pre-rebrand orange in the browser/PWA chrome color. |
 | `#fbfbfb`, `#28183b` | `features/onboarding-profile/pages/UserProfile.css` | Legacy page CSS. `#28183b` duplicates `--color-heading`. |
 | `#2e8e83`, `#000000` | `features/donate-shop-trending/pages/Donate.css` | Legacy page CSS. `#2e8e83` (teal) is in no palette. |
+| `#c2410c` | [SponsorOrganizationModal.tsx](../../../apps/web/src/features/organizations/components/SponsorOrganizationModal.tsx) (Razorpay `theme.color`) | Drift. An orange outside the palette, passed to a third-party widget as a JS value. |
 | `#000000` | [Button.tsx:70](../../../apps/web/src/components/buttons/Button.tsx#L70) | The `ClipLoader` spinner color prop. A JS prop, not a class, so it cannot be a utility; acceptable, but `var(--color-brand-secondary)` would be better. |
 | `#ffffff` | `index.css` toastify override (`--toastify-toast-background`), autofill `-webkit-box-shadow` | Legal. |
 | `#000000` variants (`#000000eb`, `#0000`, `#000`) | `index.css` `.custom-checkbox`, `.loader` | Legal within hand-written global CSS. |
 
+Superseded, 2026-11-30: rows for `CreateEvent.tsx` (deleted), `TrackSection.tsx` (`#4a11030e` is gone), the `::selection` color (now `var(--color-brand)`) and the `index.html` chrome color (now `#fffcf7`) were removed.
+
 ### Raw `rgba()` brand literals
 
 `rgba(168,98,62,0.5)` and `rgba(168,98,62,0.55)` are `#a8623e` at 50% and 55%.
-They appear **13 times** across the primary-CTA shadow recipe.
+On 2026-11-30 they appeared **11 times**, across the primary-CTA shadow recipe.
 They are frozen: a retheme of `--color-brand` will not move them.
 The rethemeable form is `color-mix(in srgb, var(--color-brand) 55%, transparent)`, which is what the card hover already uses.
 See [14-drift-register.md](./14-drift-register.md#d1).
 
-`rgba(56,44,36,0.45)` in [Combobox.tsx:209](../../../apps/web/src/components/inputs/Combobox.tsx#L209) is `#382c24` at 45%, i.e. `--color-brand-secondary`. Same issue, one occurrence.
+`rgba(56,44,36,0.45)` in `Combobox.tsx`, `Dropdown.tsx` and `FilterDropdown.tsx` (all in `components/inputs/`) is `#382c24` at 45%, i.e. `--color-brand-secondary`. Same issue.
 
 ### Tailwind default-palette colors in use
 
@@ -98,19 +95,19 @@ These are legal when they are an exact or near-exact match for a neutral and no 
 
 | Class | Count | Hex |
 | --- | --- | --- |
-| `text-gray-500` | 19 | `#6b7280` |
+| `text-gray-500` | 16 | `#6b7280` |
 | `text-gray-800` | 9 | `#1f2937` |
-| `text-gray-600` | 9 | `#4b5563` |
+| `text-gray-600` | 11 | `#4b5563` |
 | `text-gray-400` | 6 | `#9ca3af` |
-| `border-gray-300` | 6 | `#d1d5db` |
-| `bg-gray-50` | 5 | `#f9fafb` |
+| `border-gray-300` | 5 | `#d1d5db` |
+| `bg-gray-50` | 4 | `#f9fafb` |
 | `border-gray-200` | 4 | `#e5e7eb` |
 | `bg-gray-200` | 2 | `#e5e7eb` |
 | `text-gray-700` | 1 | `#374151` |
 | `border-gray-400` | 1 | `#9ca3af` |
 | `bg-gray-100` | 1 | `#f3f4f6` |
 
-**Illegal default-palette colors currently present:** `text-red-600` (36 occurrences) and the `amber-500`/`amber-700` badge (1 occurrence).
+**Illegal default-palette colors currently present (2026-11-30):** `text-red-600` (17 occurrences, all in the unmounted `ProfileUpdate.tsx` and `ProfileCompletion.tsx`) and the `amber-500`/`amber-700` badge in `OrganizationSetupGate.tsx` (1 occurrence).
 Both have tokens (`error`, `warning`). See [14-drift-register.md](./14-drift-register.md#d2).
 
 ## Alpha conventions actually in use
@@ -142,11 +139,12 @@ Text must reach 4.5:1 (3:1 for large text), including captions and placeholders.
 - On `surface-dark`, `text-white/50` measures 5.3:1; `/40` measures 3.8:1.
 
 This is applied to the landing page, `/events`, the event page, the navbar and the footer.
-Other screens have not been swept.
+On 2026-11-29 text and placeholders were raised to `text-ink/65` across the other screens too (from the code, not checked in a browser).
+Superseded: this said other screens had not been swept.
 
 ## Semantic color usage rules
 
 - Status color reaches the UI in exactly two ways: the four `--color-*` tokens, and the `--toastify-*` overrides that map onto them.
 - For a tinted status background use the opacity modifier on the same token (`bg-error/10 text-error`). Do not add a separate tint token.
 - The required-field asterisk is `text-error` at `text-xs`, `aria-hidden`, `align-top`, `ml-0.5` ([AuthFieldKit.tsx:12](../../../apps/web/src/features/authentication/components/AuthFieldKit.tsx#L12), [SetupFieldLabel.tsx:26](../../../apps/web/src/components/setup/SetupFieldLabel.tsx#L26)).
-- `--color-warning` and `--color-info` have no API-triggered call site yet; the helpers exist so a future need does not reintroduce react-toastify's stock palette.
+- `showWarningToast` is called only from `DetailedEvent.tsx`, for an email failure the API no longer reports, and `showInfoToast` has no call site; the helpers exist so a future need does not reintroduce react-toastify's stock palette.

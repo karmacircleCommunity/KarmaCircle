@@ -62,7 +62,8 @@ The one shared card skeleton and what each of the three surfaces adds to it, plu
 - `OrganizationCard` - see also [organizations.md](./organizations.md).
 - `EventCard` - see also [events.md](./events.md). (`EventSlider`/`FeaturedEventCard`/`FeaturedEventImage` were deleted in the August 2026 events-directory rewrite.)
 
-All card components are exported from [apps/web/src/components/index.ts](../../apps/web/src/components/index.ts); prefer the barrel.
+The card components live in their feature folders and are not exported from [apps/web/src/components/index.ts](../../apps/web/src/components/index.ts); import them by path.
+Superseded, 2026-11-30: this said the barrel exported them.
 
 ## Styling conventions
 

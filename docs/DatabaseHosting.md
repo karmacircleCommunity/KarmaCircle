@@ -15,6 +15,7 @@ Nothing in the code depends on a particular provider.
 | Self-hosted | Your own server | Require TLS (`?sslmode=require`), put a pooler such as PgBouncer in front of serverless functions, and take your own backups |
 
 PostgreSQL 17 is what development and CI use.
+Production runs on Neon in Singapore (2026-11-30), and started with an empty database.
 Check each provider's current plan and limits before choosing; they change.
 
 ## Recommended: Neon free plan
@@ -72,13 +73,13 @@ So:
 ## Migrations
 
 The SQL files in `apps/api/migrations/` define the schema.
-`npm run db:migrate` applies the ones a database has not had yet; running it again does nothing.
+`pnpm db:migrate` applies the ones a database has not had yet; running it again does nothing.
 Nothing migrates on boot.
 
 From `apps/api`, against any database:
 
 ```bash
-DATABASE_URL="<direct connection string>" npm run db:migrate
+DATABASE_URL="<direct connection string>" pnpm db:migrate
 ```
 
 ### On deploy
@@ -99,9 +100,9 @@ So write each migration to work with the code already running: add first, and re
 ### Changing the schema
 
 1. Edit the table in the module's `.model.ts`.
-2. From `apps/api`, run `npm run db:generate -- --name=what_changed`.
+2. From `apps/api`, run `pnpm db:generate --name=what_changed`.
 3. Read the generated SQL, and commit it with the code.
-4. Run `npm run db:migrate` locally.
+4. Run `pnpm db:migrate` locally.
 
 ## Environment variables
 
@@ -153,17 +154,17 @@ Keep it private and out of the repository.
 5. Create the tables, from `apps/api`:
 
 ```bash
-DATABASE_URL="<direct connection string>" npm run db:migrate
+DATABASE_URL="<direct connection string>" pnpm db:migrate
 ```
 
 6. Load demo data, if you want some.
    This creates accounts whose password is published in the seed script, so never do it on production or on anything people can reach.
 
 ```bash
-npm run db:seed -- --allow-remote
+pnpm db:seed --allow-remote
 ```
 
-7. Run `pnpm dev` from the repository root and open `http://localhost:5050/health`.
+7. Copy `apps/web/.env.example` to `apps/web/.env`, run `pnpm dev` from the repository root and open `http://localhost:5050/health`.
    It should answer `{"status":"ok","postgres":"connected"}`.
 
 To browse the data, add a PostgreSQL connection in DBeaver (or any client) with the direct string's host, database, user and password, with SSL on.

@@ -72,12 +72,13 @@ flowchart TD
     acct_type -->|"Organization"| org_setup
     org_setup --> org_live
     org_live -->|"No"| org_draft
-    org_live -->|"Yes"| org_profile
+    org_live -->|"Yes: live editor, which links to"| org_profile
     org_draft -.->|"resume later"| org_setup
     orgs_dir --> org_profile
     org_profile --> event_detail
     org_dashboard --> org_gate
-    org_events_admin --> org_gate
+    org_events_admin --> event_detail
+    org_events_admin --> create_access
     org_gate -->|"No, or logged out"| gate_refuse
     gate_refuse --> orgs_dir
     org_gate -->|"Yes"| gate_pass
@@ -202,12 +203,13 @@ flowchart TD
 
 Checked against `OrganizationSetup.tsx`, `useOrganizationSetup.ts`, `organizationSetup.ts`, `organizationSetupForm.ts`, and `organization.service.ts` on 27 October 2026.
 See [organizations.md](./organizations.md#the-setup-flow--organizationsetup) and [the backend organization spec](../../apps/api/docs/specs/organizations.md).
-This wizard updates the separate Organization record; the legacy organization-account `ProfileUpdate` modal updates the User record instead.
+This wizard updates the separate Organization record; the legacy organization-account `ProfileUpdate` modal (not mounted anywhere) would update the User record instead.
 The wizard has seven questions across About (4), Reach (2), and Support (1).
 Signup pre-fills the organization name, so setup starts at question 2 of 7 and asks only six more answers.
 Required answers block Continue, but Close can save an incomplete step and leave.
 Every changed step saves only its own fields; an unchanged step skips the request.
-Publication happens on whichever save first satisfies the backend's five required fields, normally the Reach save, before the optional Support choice.
+Publication happens on whichever save first satisfies the backend's five required fields, normally the Reach save.
+As soon as the record is live the page renders the profile editor, so the Support question is not shown in the normal flow and the editor has no support control ([known-issues.md](./known-issues.md#organization-support-cannot-be-switched-on-in-the-web-app)).
 A live organization stays live when subsequently edited.
 
 ```mermaid
@@ -226,7 +228,7 @@ flowchart TD
     os_edit_save["Validate and save fields via PATCH /organizations/me; blank optional fields clear"]:::general
     os_edit_ok{{"Save succeeded?"}}:::decision
     os_edit_retry["Error message; keep edits for retry"]:::general
-    os_view(["View updated public profile - /organization/:userName (organization handle)"]):::terminator
+    os_view(["Success toast; editor links to the public profile - /organization/:userName (organization handle)"]):::terminator
     os_intro["Draft intro: start / continue or Maybe later"]:::general
     os_home(["Home - /"]):::terminator
     os_about["About: prefilled name, description, organization type, 1-5 causes"]:::general
@@ -240,12 +242,10 @@ flowchart TD
     os_ok{{"Save succeeded?"}}:::decision
     os_retry["Error toast; stay and preserve answers for retry"]:::general
     os_publish["Server checks description, type, causes, team size and city on every save; publish draft when complete"]:::general
+    os_live{{"Record live after this save?"}}:::decision
     os_more{{"More steps?"}}:::decision
-    os_live{{"Organization live at end?"}}:::decision
-    os_profile(["Public profile - /organization/:userName (organization handle)"]):::terminator
     os_draft["Still draft: show missing details and stay; hidden publicly"]:::general
     os_exit["Close: validate current formats, save current step; stay on failure"]:::general
-    os_back_gap(["Known gap: live organization's first Back returns to first question, not intro"]):::terminator
 
     os_start --> os_load --> os_access
     os_access -->|"No"| os_refuse
@@ -267,19 +267,19 @@ flowchart TD
     os_boundary -->|"No"| os_next --> os_validate
     os_boundary -->|"Yes"| os_save --> os_ok
     os_ok -->|"No"| os_retry -->|"Retry"| os_save
-    os_ok -->|"Yes"| os_publish --> os_more
+    os_ok -->|"Yes"| os_publish --> os_live
+    os_live -->|"Yes: usually after Reach"| os_edit
+    os_live -->|"No"| os_more
     os_more -->|"After About"| os_reach
-    os_more -->|"After Reach"| os_support
-    os_more -->|"No"| os_live
-    os_live -->|"Yes"| os_profile
-    os_live -->|"No"| os_draft
+    os_more -.->|"After Reach, only if still draft"| os_support
+    os_more -->|"No"| os_draft
     os_validate -->|"Close from any question"| os_exit
     os_exit -->|"Successful save - same publication rule"| os_home
-    os_about --- os_back_gap
 ```
 
 Back moves to the previous question, or the preceding step's last question, without saving.
-For a draft, Back from the first question reaches the intro; for a live organization, the documented first-question Back gap applies.
+Back from the first question reaches the intro; a live organization never sees the questions.
+Superseded, 2026-11-30: this noted a first-question Back gap for live organizations.
 The setup gate resumes at the first question with a missing required answer, not necessarily the last question visited.
 Refresh keeps URL position and server-saved answers; it loses edits made since the last step save.
 
@@ -329,7 +329,7 @@ flowchart TD
 ## Organizations - directory, profile, and admin surfaces
 
 See [organizations.md](./organizations.md) and [dashboard.md](./dashboard.md).
-`OrganizationSetupGate` wraps page content (it is not a route guard). `/dashboard` uses it to require a finished profile; the events pages (`/organization/events/new`, the edit and attendee pages) pass `requireLive={false}`, so any organization account can use them, even with a draft profile.
+`OrganizationSetupGate` wraps page content (it is not a route guard). `/dashboard` uses it to require a finished profile; the create and attendee pages (`/organization/events/new` and the attendee page) pass `requireLive={false}`, so any organization account can use them, even with a draft profile; the edit page does not use the gate and checks in the page that the signed-in organization hosts the event.
 
 ```mermaid
 flowchart TD
@@ -362,7 +362,7 @@ flowchart TD
     o_refuse["Gate refusal: this page is for organizations"]:::general
     o_checklist["Draft org: setup checklist + Finish setup link"]:::general
     o_dashboard_content["Dashboard: organization profile, followers/following, hosted events, registrations, paid support, profile views"]:::general
-    o_yourevents_content["My Events, Hosting: this org's live events list"]:::general
+    o_yourevents_content["My Events, Hosting: this organization's events, drafts included; not gated"]:::general
 
     o_start --> o_taxonomy
     o_taxonomy --> o_search
@@ -388,7 +388,7 @@ flowchart TD
     o_refuse --> o_grid
     o_gate -->|"Draft"| o_checklist
     o_gate -->|"Live"| o_dashboard_content
-    o_gate -->|"Live"| o_yourevents_content
+    o_dashboard_content -->|"View hosted events"| o_yourevents_content
 ```
 
 ## Events - directory, detail, and creating one
@@ -408,16 +408,16 @@ flowchart TD
     classDef terminator fill:#B3E65F,stroke:#6E9A24,color:#2F440B
 
     e_start(["Visitor opens Events"]):::terminator
-    e_fetch["GET /events, 12 per page with Load more"]:::general
+    e_fetch["GET /events, 12 per page, next page loads on scroll"]:::general
     e_search["Search - API param"]:::general
     e_time["Upcoming / Past filter by end time - API param"]:::general
-    e_type["Type filter: open, approval required, invite only, online, offline, hybrid - API params"]:::general
+    e_type["Filters dialog: format or access (open, approval required, invite only, online, offline, hybrid) and kind - API params"]:::general
     e_grid["Grid of Event Cards"]:::general
     e_access{{"Redux says signed in, organization account?"}}:::decision
     e_browse["Personal account or visitor - public browsing only"]:::general
     e_create_btn["Create event - Events directory or hosted workspace"]:::general
     e_form_route["Full-page form - /organization/events/new"]:::general
-    e_form["Basics, schedule, location or meeting link, access and live preview"]:::general
+    e_form["Four steps: basics, who can attend, when and where, review and publish; live preview"]:::general
     e_validate{{"Valid for the pressed button, draft or publish?"}}:::decision
     e_errors["Show field errors and keep form open"]:::general
     e_post_create["POST /events/create"]:::general
@@ -463,9 +463,9 @@ flowchart TD
     e_request["Approval event: Request to join, then Request sent until the organizer approves or declines (declined: cannot ask again)"]:::general
     e_joinactive["Join this event"]:::general
     e_post["POST /events/:uid/join - save one registration per account"]:::general
-    e_email{{"Confirmation email sent?"}}:::decision
-    e_email_sent["Confirmation email with View Event Details link"]:::general
-    e_email_failed["Registration remains saved; show email delivery status"]:::general
+    e_email{{"Confirmation email queued for sending?"}}:::decision
+    e_email_sent["Worker sends the confirmation with View Event Details link, in production mode only"]:::general
+    e_email_failed["Registration remains saved; success toast without an email note"]:::general
     e_my_events["My Events - /events/mine"]:::general
     e_period{{"Which tab?"}}:::decision
     e_upcoming["GET /events/mine?period=upcoming"]:::general

@@ -8,12 +8,17 @@ No auth. `validate(listDirectoryQuerySchema, "query")` - just `{ page?: number, 
 
 ## `GET /display/organizations`
 
-Same validation/response shape, but `userService.findByType("organization", { skip, limit })` — every organization-type user only. This is the same service call [organizations.md](./organizations.md)'s unfiltered `GET /organizations` branch makes, so the two paginate identically.
+Same validation/response shape, but `userService.findByType("organization", { skip, limit })` - every organization-type account only.
+It reads `users`, while [organizations.md](./organizations.md)'s `GET /organizations` reads live organization records, so the two can differ.
 
 ## Relationship to `GET /organizations` and `GET /user`
 
-This module's two routes are near-duplicates of the unfiltered branches of [users.md](./users.md)'s `GET /user` (no `userName` → all individuals) and [organizations.md](./organizations.md)'s `GET /organizations` (no `userName` → all organizations) — the only real difference is `directory`'s `GET /display/users` returns **everyone** (both types), which neither `users` nor `organizations` alone does. If you're asked to add filtering, sorting, or pagination to "list all users/organizations," check whether the request means this module, the unfiltered branch of `organizations`/`users`, or all three — they currently return overlapping-but-not-identical data and any future pagination/filtering change should probably land in all of them together rather than one silently drifting from the others.
+These routes overlap the unfiltered branches of [users.md](./users.md)'s `GET /user` (no `userName` gives all individual accounts) and [organizations.md](./organizations.md)'s `GET /organizations` (no `userName` gives live organization records).
+Only `GET /display/users` returns accounts of both types.
+If you're asked to add filtering or sorting to "list all users/organizations," check which of these the request means.
+Superseded: this section said the unfiltered `GET /organizations` listed all organization accounts.
 
 ## What's known-broken here
 
-Nothing module-specific. Both routes are paginated (see above); see [known-issues.md](./known-issues.md) for cross-cutting items.
+Both routes are public and return each account in the `toPublicUser` shape, email address included, along with any phone, address and cart ([known-issues.md](./known-issues.md#users)).
+Both are paginated (see above).

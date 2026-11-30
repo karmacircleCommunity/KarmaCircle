@@ -9,8 +9,9 @@ Read [docs/specs/state-management.md](../../../../../docs/specs/state-management
 Individual accounts edit their own bio and address through `/user/setup`.
 The navbar opens this flow directly on desktop and mobile.
 The sparse public/account profile page was removed at the user's request.
-Organization account editing retains the dashboard's `ProfileUpdate` modal; public organization setup belongs to the organizations feature.
-`ProfileCompletion` and `UserProfile` remain legacy, inactive implementations and are not substitutes for the kept editor.
+Organization account editing belongs to the organizations feature (`/organization/setup`).
+`ProfileCompletion`, `ProfileUpdate` and `UserProfile` remain legacy, inactive implementations and are not substitutes for the kept editor.
+Superseded, 2026-11-30: this file said the dashboard mounted the `ProfileUpdate` modal; nothing imports it.
 
 ## File manifest
 
@@ -24,8 +25,8 @@ Organization account editing retains the dashboard's `ProfileUpdate` modal; publ
 | `components/setup/ProfileSetupQuestion.tsx`, `ProfileSetupLocationFields.tsx`, `ProfileSetupIntro.tsx` | **New.** The setup flow's own question/location/intro screens — forks of organizations' equivalents, not a shared/parameterized version (see organizations.md) | ✅ yes |
 | `utils/geoapify.ts`, `hooks/useAddressAutocomplete.ts` | Optional Geoapify autocomplete for the address question's `line1` field — see "Address-line autocomplete" below | ✅ yes, when `VITE_GEOAPIFY_API_KEY` is set; plain input otherwise |
 | `components/ProfileCompletion.tsx` | Modal: first-time profile completion (organization-shaped; unreachable from anywhere today) | ❌ unreachable |
-| `components/ProfileUpdate.tsx` | Modal: profile editing for the authenticated organization owner | ✅ yes, opened from the organization dashboard |
-| `hooks/useProfileCompletion.ts` | Local form state + validation + submit for `ProfileCompletion` | ✅ yes (feeds an unreachable component) |
+| `components/ProfileUpdate.tsx` | Modal: profile editing, built for organization owners | ❌ not imported anywhere |
+| `hooks/useProfileCompletion.ts` | Local form state + validation + submit for `ProfileCompletion` | ❌ only used by the unreachable `ProfileCompletion` |
 | `constants/ProfileElements.ts` | Declarative field metadata (label/placeholder/min length/error message) for a hypothetical generic field renderer | ❌ not imported anywhere |
 | `constants/index.ts` | Barrel re-exporting `ProfileElements` | ❌ (only consumer would be `ProfileElements` itself, unused) |
 | `utils/getProfileFields.ts` | `getProfileFields(info)` — computes missing/editable field lists, for a hypothetical generic renderer | ❌ not imported anywhere |
@@ -66,7 +67,7 @@ Owns all local state for the `ProfileCompletion` modal.
 
 **`handleChange(field)`** returns an event handler; `field === "description"` writes to the top-level key, anything else writes into `credentials.address[field]`. **Mutates `credentials` in place before calling `setCredentials`** (`const updatedCredentials = { ...credentials }; updatedCredentials.address[field] = ...` — the `address` sub-object itself is not spread, so this is a shallow-copy-of-outer/mutate-inner pattern). This works today because React's `setState` still triggers a re-render regardless, but it means `credentials.address` is the *same object reference* across renders until something else replaces it wholesale (e.g. `handleResetFields`/`handleSetDefaultValues`) — relevant if you ever add `useMemo`/`useCallback` deps on `credentials.address` expecting referential-equality-implies-no-change.
 
-**`handleSetDefaultValues(profileData)`** — pre-fills the form from an existing profile (called by `Dashboard.tsx` before opening this modal for editing — see below). **Has a stray `console.log("🚀 ~ handleSetDefaultValues ~ profileData:", profileData)`** — not previously cataloged in `known-issues.md`; remove it if you're in this file for another reason, same as the `Navbar.tsx`/`Dashboard.tsx` console.logs already documented there.
+**`handleSetDefaultValues(profileData)`** — pre-fills the form from an existing profile (nothing calls it today). **Has a stray `console.log("🚀 ~ handleSetDefaultValues ~ profileData:", profileData)`** — not previously cataloged in `known-issues.md`; remove it if you're in this file for another reason.
 
 **`validateForm(updatedCredentials)`** (async):
 1. Builds `newErrors`: `description` required (presence only here — the 100–500 char length check is separate, below); all six `address` subfields required (presence, `.trim() === ""` check); `description.length > 500` → "cannot be more than 500 characters"; `description.length < 100` → "cannot be less than 100 characters" (these two length checks are **not mutually exclusive in code** — both run unconditionally, but in practice only one can match a given string length, so only one message ends up on `newErrors.description`, overwriting the other's *key* — not a real bug since they can't both fire, just note that a description of length exactly 500 or 100 is accepted, i.e. bounds are inclusive at 100 and exclusive at >500); `address.pincode` must be `!isNaN(...)` if present.
@@ -116,17 +117,18 @@ Clicking the **form's own submit** button runs full validation (still non-blocki
 
 **Same `name="stat e"` typo** on the State input, independently present in this file (not shared markup — this component duplicates the JSX rather than importing a shared field component).
 
-**Rendered from:** the organization dashboard only.
+**Rendered from:** nowhere. `Dashboard.tsx` links to `/organization/setup` instead.
+Superseded, 2026-11-30: this section said the organization dashboard rendered it.
 
 ## Profile editing reachability
 
 | Entry | Surface | Endpoint |
 |---|---|---|
 | Individual navbar Edit profile | `/user/setup` | `PATCH /user/update` |
-| Organization dashboard Edit Profile | `ProfileUpdate` | `PATCH /user/update` |
+| Organization dashboard Edit organization | `/organization/setup` (organizations feature) | `PATCH /organizations/me` |
 
 The sparse profile page is deleted; `UserProfile` remains unrouted.
-The legacy completion component does not gain a new mount site.
+`ProfileCompletion` and `ProfileUpdate` have no mount site.
 
 ## `pages/ProfileSetup.tsx` and the setup flow — individual accounts, `/user/setup`
 
@@ -136,15 +138,15 @@ The legacy completion component does not gain a new mount site.
 
 **Shared vs. forked, and why:** `SetupLayout`, `SetupAside` (+ `setupAsideQuotes.ts`), `SetupFieldLabel`, `SetupLocateButton`, and the `useLocateCity` hook moved out of `features/organizations/` into `apps/web/src/components/setup/` and `apps/web/src/hooks/` respectively, specifically so this flow could render from the *same* components rather than a copy — nothing about their behavior changed. `SetupQuestion`/`SetupLocationFields` did **not** move or generalize: they're typed against `OrganizationSetupForm` and hardcode question kinds (`choice`/`chips`/`list`/`toggle`) this flow never needs, so `components/setup/ProfileSetupQuestion.tsx` and `ProfileSetupLocationFields.tsx` are small forks instead — only `textarea` and `group` kinds, no taxonomy.
 
-**Scope — two fields, three questions:** `description` (a bio) and `address` (`line1`/`line2`/`city`/`state`/`country`/`pincode`) are the only fields this flow touches, because they're the only ones `PATCH /user/update` persists for a profile (`user.validation.ts`'s `updateProfileSchema` — `name`/`coverImage` are out of scope here, deliberately: this is an edit-your-details flow, not a rename/avatar flow). `constants/profileSetup.ts`'s `PROFILE_SETUP_QUESTIONS` is three questions, not grouped into multiple steps the way organizations' flow is — a bio question (`textarea`), a city/state question (`group`, with the same `Combobox`-suggested location UX and "use my location" shortcut organizations get), and a remaining-address-fields question (`group`).
+**Scope — two fields, three questions:** `description` (a bio) and `address` (`line1`/`line2`/`city`/`state`/`country`/`pincode`) are the only fields this flow touches. `PATCH /user/update` also accepts `name` and `coverImage` (`user.validation.ts`'s `updateProfileSchema`); they are out of scope here deliberately: this is an edit-your-details flow, not a rename/avatar flow. `constants/profileSetup.ts`'s `PROFILE_SETUP_QUESTIONS` is three questions, not grouped into multiple steps the way organizations' flow is — a bio question (`textarea`), a city/state question (`group`, with the same `Combobox`-suggested location UX and "use my location" shortcut organizations get), and a remaining-address-fields question (`group`).
 
 **Nothing is required.** An individual account has no backend publish/draft gate the way an organization does (`REQUIRED_FIELDS` is organization-only; `missingRequiredFields()` has no individual equivalent), so `ProfileSetupQuestion` has no required-field asterisks, `ProfileSetup.tsx`'s Continue button is never blocked, and there's no `invalidFields`/`outstandingFields`/`validateSetupField` machinery at all — the whole "Continue refused, focus the offending field" apparatus in `OrganizationSetup.tsx` doesn't exist here because nothing in this flow can be answered wrong or left undone.
 
 **One save boundary, not several.** `useProfileSetup.ts` is flatter than `useOrganizationSetup.ts` on purpose: three questions don't justify a multi-step abstraction, so there's a single `stage: "intro" | "about"` and a `questionIndex` rather than a step list, and the one save happens on the last question's Continue.
 
-**The save always sends the complete form, never just one step's dirty fields** (`utils/profileSetupForm.ts`'s `toProfileSetupPayload`) — the opposite convention from organizations' `toStepPayload`, and deliberately so. `toStepPayload` treats a blank optional field as "untouched" because organizations' record is built up across several separate step-saves; this flow has exactly one form, always fully seeded from `GET /user/profile` before anything is edited (`useProfileSetup`'s seed `useEffect`, keyed on `user?.userName`), so a blank field here genuinely means "leave this empty," and sending it as such is correct. This matters because the backend's `address` update is one `$set` on the whole subdocument (`user.service.ts`'s `updateProfile`) — a partial send in the org-flow style would silently wipe whatever an omitted field held before.
+**The save always sends the complete form, never just one step's dirty fields** (`utils/profileSetupForm.ts`'s `toProfileSetupPayload`) — the opposite convention from organizations' `toStepPayload`, and deliberately so. `toStepPayload` treats a blank optional field as "untouched" because organizations' record is built up across several separate step-saves; this flow has exactly one form, always fully seeded from `GET /user/profile` before anything is edited (`useProfileSetup`'s seed `useEffect`, keyed on `user?.userName`), so a blank field here genuinely means "leave this empty," and sending it as such is correct. This matters because the backend writes `address` as one `jsonb` column that the new value replaces whole (`user.service.ts`'s `updateProfile`) — a partial send in the org-flow style would silently wipe whatever an omitted field held before.
 
-**Data source:** `useSWR(userEndpoints.profile, fetcher)` → `GET /user/profile` (`requireAuth`), returning `{ user: sanitize(user) }` — the same endpoint `Dashboard.tsx` already reads, wrapped the same way (`profileData?.user`). On save, `updateUserProfile({ credentials: toProfileSetupPayload(form) })` (`KarmaCircleApi.ts`, `PATCH /user/update`) — the response carries only `{ message }`, not the updated record (unlike organizations' `UpdateMyOrganization`, which returns `{ organization }`), so `useProfileSetup`'s `save()` calls `mutate()` to revalidate rather than writing the response directly into the SWR cache.
+**Data source:** `useSWR(userEndpoints.profile, fetcher)` → `GET /user/profile` (`requireAuth`), returning `{ user: sanitize(user) }` — the same endpoint `restoreSession()` reads to verify a remembered login. On save, `updateUserProfile({ credentials: toProfileSetupPayload(form) })` (`KarmaCircleApi.ts`, `PATCH /user/update`) — the response carries only `{ message }`, not the updated record (unlike organizations' `UpdateMyOrganization`, which returns `{ organization }`), so `useProfileSetup`'s `save()` calls `mutate()` to revalidate rather than writing the response directly into the SWR cache.
 
 **Exit:** the corner × and Maybe later discard unsaved edits without saving, revalidating, or showing a success toast.
 Save and cancellation return Home with history replacement.
@@ -174,7 +176,7 @@ A live provider-key/browser check has not been run, so provider acceptance and r
 - **Superseded, 2026-11-01:** the earlier note that `VITE_GEOAPIFY_API_KEY` was unused was wrong. `apps/web/src/features/onboarding-profile/utils/geoapify.ts` reads it for optional address autocomplete. The shared demo key was removed from `apps/web/.env.example`; use a restricted key of your own or leave it blank.
 - **`ProfileUpdate.tsx`'s `handleResetFields` drops the `name` field** — copy-pasted from `useProfileCompletion.ts`'s version, whose credentials shape never had `name` to begin with; closing and reopening the modal after a reset shows a blank Organization Name. New finding, surfaced by converting this file to strict TypeScript.
 - **`UserProfile.tsx`'s Logout button passes a plain `onClick`** the shared `Button` component silently discards (`Button.tsx` spreads `...props` and then explicitly overwrites `onClick` with its own `onClickfunction`, which is `undefined` here) — this button has never actually worked. New finding, also surfaced by strict typing; low-priority since this page isn't routed.
-- Two profile-edit modals with different endpoints, different field coverage, and inconsistent reachability from the two "view profile" surfaces (table above).
+- Two profile-edit modals with different endpoints and field coverage, neither of them mounted.
 - `ProfileCompletion`'s two Save buttons take genuinely different code paths — only one of them closes the modal / refreshes data on success (see above; not previously documented at this precision).
 - **Fixed, October 2026, for `ProfileUpdate.validateForm` only:** it now returns `false` before the `PATCH` call when `newErrors` is non-empty. `useProfileCompletion.validateForm` (used only by the unreachable `ProfileCompletion`) still fires its `PATCH` request regardless of validation errors — [known-issues.md](../../../../../docs/specs/known-issues.md), but the UI's `disabled` gate does cover the "required field empty" case there too.
 - Both validators will **throw an uncaught `TypeError`** if the API call fails with no HTTP response at all (pure network failure) — `data.status` on `undefined`. New finding, not previously documented.
@@ -186,13 +188,13 @@ A live provider-key/browser check has not been run, so provider acceptance and r
 ## Types
 
 This folder is TypeScript (`.ts`/`.tsx`) as of this conversion pass — see [authentication/SPEC.md](../authentication/SPEC.md#types) for the general pattern.
-`types/index.ts` holds `Address`, `ProfileCompletionCredentials`/`ProfileCompletionErrors`/`ProfileCompletionProps`, `ProfileUpdateProfileData`/`ProfileUpdateProps`, `ProfileFieldsInfo`, `ProfileFieldElement`, `UserProfileDetails`, `LogoutResponse` (asserted at each `Logout()` call site, since `KarmaCircleApi.ts`'s own catch block returns the caught error as-is), and, **added October 2026** for the setup flow: `MyProfile` (`GET /user/profile`'s `{ user }` shape), `ProfileSetupForm`/`ProfileSetupField`, `ProfileSetupFieldSpec`, `ProfileSetupQuestion`, and `ProfileSetupStepStatus` (satisfies the shared `SetupStepStatus` in `@/types/setup` structurally — not an explicit `extends`, matching how organizations' own `OrganizationSetupStepStatus` also isn't changed to extend it). Superseded historical note: the original autocomplete draft added Google Places ambient types. That provider was replaced before shipping; active address autocomplete uses Geoapify types and code in `utils/geoapify.ts`.
-Three pre-existing bugs now surface as real compile errors under strict typing and are left in place behind documented `@ts-expect-error` suppressions rather than fixed, consistent with this pass's types-only scope — the `ProfileUpdate.tsx` reset bug and the `UserProfile.tsx` Logout-button bug listed above, plus `Dashboard.tsx`'s `ProfileCompletion` prop mismatch (see [dashboard/SPEC.md](../dashboard/SPEC.md#types), already documented before this pass).
+`types/` (`interfaces.ts` and `types.ts`, re-exported by `index.ts`) holds `Address`, `ProfileCompletionCredentials`/`ProfileCompletionErrors`/`ProfileCompletionProps`, `ProfileUpdateProfileData`/`ProfileUpdateProps`, `ProfileFieldsInfo`, `ProfileFieldElement`, `UserProfileDetails`, `LogoutResponse` (asserted at each `Logout()` call site, since `KarmaCircleApi.ts`'s own catch block returns the caught error as-is), and, **added October 2026** for the setup flow: `MyProfile` (`GET /user/profile`'s `{ user }` shape), `ProfileSetupForm`/`ProfileSetupField`, `ProfileSetupFieldSpec`, `ProfileSetupQuestion`, and `ProfileSetupStepStatus` (satisfies the shared `SetupStepStatus` in `@/types/setup` structurally — not an explicit `extends`, matching how organizations' own `OrganizationSetupStepStatus` also isn't changed to extend it). Superseded historical note: the original autocomplete draft added Google Places ambient types. That provider was replaced before shipping; active address autocomplete uses Geoapify types and code in `utils/geoapify.ts`.
+Three pre-existing bugs now surface as real compile errors under strict typing and are left in place behind documented `@ts-expect-error` suppressions rather than fixed, consistent with this pass's types-only scope - including the `ProfileUpdate.tsx` and `UserProfile.tsx` bugs listed above.
 Converting `Profile.tsx` is also what surfaced the "Edit profile button does nothing" finding above — not a type error exactly, but writing accurate JSDoc-style comments while typing this file forced actually tracing whether `showProfileModal` was read anywhere, which the previous prose-only spec had gotten wrong.
 
 ## If you're asked to...
 
-- **"Fix the edit profile modal"** → ask which one: `Dashboard.tsx`'s `ProfileCompletion` path (only reachable when the profile is incomplete, hits `/user/complete`, currently crashes on its header Save button — see dashboard/SPEC.md), the `ProfileUpdate` path (hits `/user/update`, works correctly, rendered from the organization dashboard only), or the individual-account `/user/setup` flow (`ProfileSetup.tsx` — not a modal at all).
+- **"Fix the edit profile modal"** → ask which surface is meant: neither modal (`ProfileCompletion`, `ProfileUpdate`) is reachable today. Individuals edit at `/user/setup` (`ProfileSetup.tsx`, not a modal) and organizations at `/organization/setup` (organizations feature).
 - **"Make profile completion actually block on validation errors"** → `ProfileUpdate.validateForm` already does this (fixed October 2026, `if (Object.keys(newErrors).length > 0) return false;` before the `updateUserProfile` call). `useProfileCompletion.validateForm` (feeding the still-unreachable `ProfileCompletion`) still needs the same guard before its `completeProfileApiCall` call if asked to fix it too. `ProfileSetup.tsx`'s flow has no validation to block on in the first place — nothing in it is required or format-checked.
 - **"Add a field to the individual profile-setup flow"** → an entry in `constants/profileSetup.ts`'s `PROFILE_SETUP_QUESTIONS` (plus a `FIELD_SPECS` row if it's part of a `group` question), same shape as organizations' `SETUP_STEPS` but flat (no step grouping). Check first whether `PATCH /user/update`'s `updateProfileSchema` (`apps/api/src/modules/users/user.validation.ts`) actually persists the field you want to add — this flow was scoped to exactly what that endpoint accepts (`description`, `address`); `name`/`coverImage` are accepted by the endpoint but were deliberately left out of this flow's three questions, so adding either is a real scope decision, not a one-line addition — ask first.
 - **"Finish `UserProfile.tsx`"** → clarify intended product scope first. It is an inactive prototype, not a planned public individual-profile route; do not register it by assumption.
@@ -212,5 +214,5 @@ Session E2E tests cover expired save, server-error retry, cancellation without s
 ## Current navigation after removal
 
 Historical references above to `Profile.tsx` describe removed behavior, not active entry points.
-`ProfileUpdate` now mounts from the organization dashboard only.
+`ProfileUpdate` is not mounted anywhere.
 The individual editor keeps its API payload and welcome/questions; successful save and cancellation return Home.

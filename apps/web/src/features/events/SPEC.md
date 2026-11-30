@@ -67,7 +67,7 @@ and every read goes through `useSWR` with `eventEndpoints` from
 | `components/HostedEvents.tsx` | My events' Hosting view: the organization's own events in Upcoming, Past and Drafts lists, with their actions | ✅ used by `MyEvents.tsx`, renders **live data** via `GET /events?host={handle}` |
 | `components/AttendingEvents.tsx` | My events' Attending view: Upcoming, Past and Invited lists | ✅ used by `MyEvents.tsx` |
 | `components/MyEventsTabs.tsx` | Keyboard-usable tab list for both switches of My events | ✅ used by `MyEvents.tsx`, `AttendingEvents.tsx` and `HostedEvents.tsx` |
-| `utils/joinedMessage.ts` | The toast after a join; warns about email only when a send failed | ✅ used by `DetailedEvent.tsx` |
+| `utils/joinedMessage.ts` | The toast after a join; warns about email only when `emailFailed` is true, which the API no longer reports | ✅ used by `DetailedEvent.tsx` |
 | `pages/MyEvents.tsx` | The `/events/mine` page: the Attending view for everyone, plus a Hosting view for organization accounts (2026-11-27; `/organization/events` redirects here) | ✅ routed, renders **live data** |
 | `pages/DetailedEvent.tsx`           | The `/events/:eventId` detail page                                                                                                                                                                                                        | ✅ routed, renders **live data** via `GET /events?uid={id}` (September 2026 — see below)                                                                                                                               |
 | `components/detail/`                | The nine pieces that page composes — `EventHero`, `EventFacts`, `EventCalendarLinks` (PG-19), `EventAgenda`, `EventLocationPanel`, `EventJoinPanel`, `EventMobileActionBar`, `EventFundraiserPanel`, `EventSection`                                                    | ✅ rendered by `DetailedEvent.tsx` only                                                                                                                                                                                |
@@ -80,7 +80,7 @@ and every read goes through `useSWR` with `eventEndpoints` from
 | `utils/editEvent.ts` | `isMissingEvent` and `editBlocker` (foreign, cancelled, ended or draft-expired, judged at the load time) | ✅ used by `EditEvent.tsx` |
 | `utils/eventToFormState.ts` | Turns a stored `ApiEvent` into the form's starting values for editing | ✅ used by `EditEvent.tsx` |
 | `utils/buildEventChanges.ts` | Diffs the form against the stored event into the `PATCH /events/:uid` body (only changed fields; cover only if replaced; a start left alone is not re-sent; location fields travel as a group; an emptied description or location field goes as `null`). Also `buildCreatePayload`, the `POST /events/create` body (only filled-in fields) | ✅ used by `useEvent.ts` |
-| `pages/EventAttendees.tsx` | The `/organization/events/:eventId/attendees` page (November 2026, PG-6): totals, search, per-person check-in toggle, CSV download, load more (50 per page); host only | ✅ routed behind `RequireSignIn` |
+| `pages/EventAttendees.tsx` | The `/organization/events/:eventId/attendees` page (November 2026, PG-6): totals, search, per-person check-in toggle, CSV download, next page on scroll (50 per page); host only | ✅ routed behind `RequireSignIn` |
 | `components/EventInvitePanel.tsx` | The "Invite people" box on the attendee page (November 2026, PG-4): emails typed, sent to `POST /events/:uid/invites`, list of invitations with remove for unused ones; closed (list read only) once the event has started | ✅ used by `EventAttendees.tsx` for approval and invite-only events |
 | `utils/joinView.ts` | `joinView(event, registration)` and `leaveLabel`: the one place that decides what the join controls offer (PG-4, PG-14); unit tested | ✅ used by `DetailedEvent.tsx` and both join controls |
 | `utils/validateEvent.ts` | `validateEventForm` in draft and publishing strength, `EVENT_LIMITS`, `onlyKindStopsPublish`, and the mapping of API field errors onto form fields (`formErrorsFromApi`) | ✅ used by `useEvent.ts`, `CreateEvents.tsx` and `HostedEvents.tsx` |
@@ -135,7 +135,7 @@ club → organization rename.
 **The event list is live (September 2026) and server-driven (November 2026)** -
 `GET /events` through
 `eventEndpoints.directory({ period, search, mode, type, access, page, limit })`
-with `useSWRInfinite`, 12 cards per page (`PAGE_SIZE`), mapped through
+with `usePagedList` (which wraps `useSWRInfinite`), 12 cards per page (`PAGE_SIZE`), mapped through
 `utils/toDisplayEvent.ts` into `EventCardEvent`. Search, the Upcoming/Past split
 and the type filter are all sent to the API; the browser no longer fetches 100
 events and filters them. The count above the grid is `pagination.total`, and a
@@ -306,8 +306,8 @@ worth spelling out. The free branch says so in words ("Free to attend"), never a
 currency-formatted zero.
 
 **Join writes a registration.** `DetailedEvent.tsx` calls `JoinEvent` from
-`KarmaCircleApi.ts`; the API returns whether it joined and whether confirmation
-email was sent. Success updates SWR registration state and shows feedback, while
+`KarmaCircleApi.ts`; the API returns whether it joined and whether a confirmation
+email was queued for sending. Success updates SWR registration state and shows feedback, while
 failures leave Join available for retry. The mobile action bar and side panel
 share the same joined/loading state. Share is `navigator.share` with a clipboard
 fallback, treating a dismissed sheet (`AbortError`) as a non-event.
@@ -681,12 +681,12 @@ changing together.
   `DetailedEvent.tsx`, `capacity` in the form and `capacityCounts` in
   `toDisplayEvent.ts`, `EventAttendees.tsx`, and `EventDetailsSection.tsx` with
   `eventDetailFields.ts`. Going and spots left are shown only for an event with a
-  capacity. See [apps/api/docs/specs/events.md](../../../../apps/api/docs/specs/events.md).
+  capacity. See [apps/api/docs/specs/events.md](../../../../api/docs/specs/events.md).
 - **"Edit an event" / "cancel an event"** → both exist (November 2026): edit is
   `EditEvent.tsx` + `EventForm` + `buildEventChanges`, cancel is
   `CancelEventDialog` in `HostedEvents.tsx`. The page address cannot change, a
   cancelled event cannot be edited, and the API emails the people affected (2026-11-26, superseding "nobody is emailed"); see
-  [apps/api/docs/specs/events.md](../../../../apps/api/docs/specs/events.md).
+  [apps/api/docs/specs/events.md](../../../../api/docs/specs/events.md).
 - **"Add event creation" / "fix the create event button"** → both `/events` and
   the Hosting view of My events link to `CreateEvents.tsx` + `useEvent.ts`, which
   submit to `POST /events/create`. The old `CreateEvent.tsx` profile-editor copy

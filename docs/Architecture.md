@@ -21,7 +21,7 @@ flowchart LR
     api -->|"pooled connection"| db
     api -.->|"POST /wake after commit"| worker
     worker -->|"claim jobs, roll up views"| db
-    worker -->|"send in production"| resend
+    worker -->|"send when APP_ENV is production"| resend
     api -->|"password reset only"| resend
 ```
 
@@ -30,6 +30,10 @@ flowchart LR
 | Web | [`apps/web`](../apps/web) | Directory, events, organization profiles and the owner dashboard |
 | API | [`apps/api`](../apps/api) | Rules, authorization and every database write apart from the worker's own |
 | Worker | [`apps/worker`](../apps/worker) | Sends queued email and totals profile views per day |
+
+As of 2026-11-30 production runs from `main`: the web app and API on Vercel, PostgreSQL on Neon and the worker on Render.
+The production worker runs with `APP_ENV=development`, so queued email is not sent yet.
+The dev environment has no worker.
 
 ## Decisions
 
@@ -50,7 +54,8 @@ A payment is verified and credited in one transaction, so a repeated confirmatio
 ### Email goes through a transactional outbox
 
 The email job is inserted into the `jobs` table in the same transaction as the change it reports.
-Either both are saved or neither is, so there is no registration without its email and no email for a change that rolled back.
+Either both are saved or neither is, so a crash cannot save a registration and lose its email, or send an email for a change that rolled back.
+The daily email budgets are the deliberate exception: mail over the limit is not queued ([limits](../apps/api/docs/specs/architecture.md#limits-against-abuse)).
 After the commit the API pokes the worker and waits about 1.5 seconds at most; a missed poke only delays the email.
 
 ```mermaid
@@ -94,7 +99,7 @@ See [Database performance](./db-performance.md).
 
 - The API and database run in Singapore, next to each other and close to users in India.
 - Rate limits and daily email budgets bound what a public sign-up form can spend ([limits](../apps/api/docs/specs/architecture.md#limits-against-abuse)).
-- Only pushes to `main` and `dev` reach deploy secrets ([security](./specs/security.md)).
+- Only pushes and manual runs on `main` and `dev` reach deploy secrets ([security](./specs/security.md)).
 
 ## Known limits
 
@@ -102,3 +107,4 @@ See [Database performance](./db-performance.md).
 - Sign-up does not verify the email address.
 - Event search is an unindexed scan, and lists page by offset ([details](./db-performance.md#left-as-it-is)).
 - Email is capped at the provider's free daily allowance.
+- The production API runs on Node.js 26, because `apps/api/package.json` asks only for 18 or newer, while CI tests on Node.js 22.

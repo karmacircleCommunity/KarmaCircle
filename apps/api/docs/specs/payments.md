@@ -4,7 +4,7 @@
 
 ## `POST /payment/razorpay`
 
-No auth. `validate(createOrderSchema)` — `{ amount: number (positive, max 1,000,000) }`, in **rupees** (see below). `paymentController.createOrder` → `paymentService.createOrder(amount)`:
+No auth; `orderLimiter` allows 10 order requests in 15 minutes per client address, counted across both order routes. `validate(createOrderSchema)` - `{ amount: number (positive, max 1,000,000) }`, in **rupees** (see below). `paymentController.createOrder` → `paymentService.createOrder(amount)`:
 
 ```ts
 razorpay.orders.create({
@@ -35,7 +35,7 @@ An order points at its organization with a restricting foreign key, so an organi
 
 ### `POST /payment/organizations/{handle}/order`
 
-No auth — a supporter doesn't need a KarmaCircle account. `validate(organizationHandleParamSchema, "params")` + `validate(createSponsorshipOrderSchema)` (`{ amount, supporterName?, supporterEmail? }`). `paymentService.createSponsorshipOrder`:
+No auth - a supporter doesn't need a KarmaCircle account. `orderLimiter` (shared with the generic route), `validate(organizationHandleParamSchema, "params")` + `validate(createSponsorshipOrderSchema)` (`{ amount, supporterName?, supporterEmail? }`). `paymentService.createSponsorshipOrder`:
 
 1. `404` if the handle isn't a **live** organization (`findLiveByHandle` — the same lookup `GET /organizations/{handle}` uses, so a draft can't be sponsored any more than it can be viewed).
 2. `403` (`SPONSORSHIP_NOT_ENABLED`) if the organization hasn't turned `sponsorship.enabled` on.
@@ -66,5 +66,6 @@ Which payment **methods** a supporter sees (cards, UPI, netbanking, wallets, int
 - The generic `POST /payment/razorpay` route still has no persisted record and no live caller — informational, not a regression.
 - No Razorpay webhook — see the client-callback-verification gap above.
 - Currency is hardcoded to `"INR"` throughout, both routes.
+- The verify route does not check that `RAZORPAY_KEY_SECRET` is set: without it the signature is computed with an empty key ([known-issues.md](./known-issues.md#payments)).
 
 See [known-issues.md](./known-issues.md#payments).

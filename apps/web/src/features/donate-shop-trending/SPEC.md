@@ -6,7 +6,8 @@ Shop and Trending no longer exist as pages - both were deleted in August 2026, a
 
 ## What this feature is responsible for
 
-A donation flow (broken, unroutable), the Razorpay checkout integration that donation flow was meant to use (partially broken in a way not previously documented — see below), and two deliberate "coming soon" placeholder pages.
+A donation flow (broken, unroutable) and the Razorpay checkout integration that flow was meant to use (partially broken — see below).
+The two "coming soon" placeholder pages this folder once held were deleted.
 
 ## Why it's shaped this way
 
@@ -44,7 +45,7 @@ import Loading from "../../components/Loading";
 - **Uses raw `react-toastify`'s `toast.error(...)` directly**, not the app's `showErrorToast`/`showSuccessToast` wrapper from `src/utils/Toasts.ts` — bypasses the offline-suppression behavior every other toast call site in the app gets for free (see [api-integration.md](../../../../../docs/specs/api-integration.md#toast-conventions)).
 - **`GetAllOrganizations()` response is stored directly as `organizationData`** (`const response = await GetAllOrganizations(); setOrganizationData(response);`) without checking `response.status` first — `GetAllOrganizations()` (`KarmaCircleApi.ts`) follows the catch-and-return-`error.response` pattern, so on a failed request `organizationData` would become an Axios *error response* object (with `.status`, `.data`, etc.) rather than an array, and the later `organizationData.map(...)` call would throw (`.map` is not a function on a non-array object) rather than showing any error state.
 
-**If asked to "fix the donate page,"** treat this as a near-full rewrite — fix the two broken imports, add a route, fix the `useEffect` dependency array, remove the imperative `document.title`, align the login gate with the rest of the app's `Token`-cookie + Redux pattern (and point it at `/auth/signin`), switch to `showErrorToast`, and add a response-status check before setting `organizationData` — not a small patch. Confirm scope before starting, per the existing guidance in `docs/specs/donate-shop-trending.md`; this spec adds several more items to that scope than were previously catalogued.
+**If asked to "fix the donate page,"** treat this as a near-full rewrite — fix the two broken imports, add a route, fix the `useEffect` dependency array, remove the imperative `document.title`, keep the login gate on Redux `selectIsLoggedIn`, switch to `showErrorToast`, and add a response-status check before setting `organizationData` — not a small patch. Confirm scope before starting, per the existing guidance in `docs/specs/donate-shop-trending.md`; this spec adds several more items to that scope than were previously catalogued.
 
 ## `services/PaymentGateway.ts` — `displayRazorpay(money)`
 
@@ -66,9 +67,9 @@ const options = {
 Razorpay's checkout widget requires a valid `order_id` to open a real payment session — an `undefined` `order_id` would very likely cause Razorpay's own client-side SDK to reject or misbehave when `paymentObject.open()` is called, independent of anything else being fixed in `Donate.tsx`.
 **This is a real, currently-untested bug** (untested because nothing reachable in the live app calls `displayRazorpay` at all) — fix `data.currency` → `data.data.currency` and `data.id` → `data.data.id` as part of any work that wires this function back in.
 
-**Hardcoded `prefill` block** (already documented in `docs/specs/donate-shop-trending.md`): `name: "Tamal Das"`, `email: "tamalcodes@gmail.com"`, `contact: "8240415709"` — the app author's own real contact details, not the logged-in user's. Replace with real user data (from Redux — see [state-management.md](../../../../../docs/specs/state-management.md)) before this ships to real donors; leaving this as-is would prefill every donor's checkout with someone else's contact info.
+**Hardcoded `prefill` block** (also noted in `docs/specs/donate-shop-trending.md`): a fixed name, email and phone number — one person's real contact details, not the logged-in user's. Remove them and use real user data (from Redux — see [state-management.md](../../../../../docs/specs/state-management.md)) before this ships to real donors; leaving this as-is would prefill every donor's checkout with someone else's contact info.
 
-**Success handler** only shows a thank-you toast (`toast("🌈 Thankyou for the help.", {...})`, again raw `react-toastify`, not the app's wrapper) — it doesn't confirm the payment with the backend or update any client-side order/donation record. Presumably the backend confirms payment via Razorpay webhooks server-side, but there's nothing in this repo to verify that assumption; don't assume the donation is recorded just because this handler fired.
+**Success handler** only shows a thank-you toast (`toast("🌈 Thankyou for the help.", {...})`, again raw `react-toastify`, not the app's wrapper) — it doesn't confirm the payment with the backend or update any client-side order/donation record. The API has no webhook route, and `POST /payment/razorpay` only creates an order, so nothing confirms this payment; don't assume the donation is recorded just because this handler fired.
 
 **Not imported by any component today** — the Razorpay checkout script itself is loaded separately, by `Donate.tsx`'s own broken `loadScript` call, not by this file; if `Donate.tsx` is rewritten, decide whether script-loading responsibility should move into this file instead (arguably a better home for it, since it's specifically needed for what this file does).
 
@@ -108,20 +109,20 @@ Note the fetch-organizations-then-donate flow doesn't even have a visible "choos
 ## Types
 
 This folder is TypeScript (`.ts`/`.tsx`) as of the dashboard/donate-shop-trending conversion pass — see [authentication/SPEC.md](../authentication/SPEC.md#types) for the general pattern.
-`types/index.ts` holds `RazorpayCheckoutOptions` plus a `declare global` augmentation of `Window` for `window.Razorpay` (Razorpay ships no npm types — its SDK is loaded at runtime via `<script>`, not installed as a package).
+`types/interfaces.ts` (re-exported by `types/index.ts`) holds `RazorpayCheckoutOptions` plus a `declare global` augmentation of `Window` for `window.Razorpay` (Razorpay ships no npm types — its SDK is loaded at runtime via `<script>`, not installed as a package).
 `Donate.tsx`'s two broken imports (`SingleOrganizationEvent`, `Loading`) are still broken — they're suppressed with documented `@ts-expect-error` comments rather than fixed, matching this file's existing "near-full rewrite, confirm scope first" status; `organizationData` is typed `any[]` rather than a guessed `Organization[]`, since `GetAllOrganizations()`'s real response shape has never been exercised by this dead code path. `PaymentGateway.ts`'s `currency`/`order_id` bug (reading `data.x` instead of `data.data.x`) is likewise still present, suppressed the same way — see "Known issues" below for both.
 
 ## Known issues specific to this feature (superset of known-issues.md's entries, plus new findings)
 
-- Broken imports (`SingleOrganizationEvent`, `Loading`), no route, `isLoggedIn` cookie gate that can never pass — already in `known-issues.md`.
+- Broken imports (`SingleOrganizationEvent`, `Loading`) and no route — already in `known-issues.md`.
 - **`loadScript`'s `useEffect` has no dependency array — re-injects the Razorpay script on every render.** New finding.
 - **Conflicting title-setting** (imperative `document.title` + a differently-worded `<Helmet>` title). New finding.
-- **Login-gate redirects to `/user/login`, a route that doesn't exist** (should be `/auth/signin`). New finding.
+- ~~Login gate redirected to `/user/login` and read a cookie that could never pass.~~ Fixed August 2026: it reads Redux and redirects to `/auth/signin`.
 - **Uses raw `toast.error`/`toast(...)` instead of the app's `showErrorToast`/`showSuccessToast` wrappers**, in both `Donate.tsx` and `PaymentGateway.ts`. New finding.
 - **`GetAllOrganizations()`'s response is used without a status check**, so a failed fetch would crash `organizationData.map(...)` rather than showing an error state. New finding.
 - **`PaymentGateway.ts`'s `currency`/`order_id` read off the wrong object level (`data.x` instead of `data.data.x`)** — would break the actual Razorpay checkout even after every other bug is fixed. New finding, likely the single most important bug in this feature if donations are ever prioritized.
-- Hardcoded `prefill` contact details (the app author's own) — already in `known-issues.md`.
-- No client-side payment confirmation after a successful Razorpay handler fires — already in `known-issues.md`.
+- Hardcoded `prefill` contact details.
+- No payment confirmation after a successful Razorpay handler fires.
 - `SingleOrganizationEvent`, the component that would actually trigger `displayRazorpay`, doesn't exist anywhere in the current tree and would need to be built, not just relocated. New finding/clarification.
 
 ## If you're asked to...

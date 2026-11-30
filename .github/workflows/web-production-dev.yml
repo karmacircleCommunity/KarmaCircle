@@ -11,6 +11,10 @@ on:
       - dev
     paths:
       - "apps/web/**"
+      # Both apps install from the root lockfile, so a dependency change
+      # there has to deploy them.
+      - "pnpm-lock.yaml"
+      - "pnpm-workspace.yaml"
 
 permissions:
   contents: read

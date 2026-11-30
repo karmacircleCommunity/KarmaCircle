@@ -9,13 +9,14 @@ An index on `(email, created_at)` backs the cooldown lookup.
 
 ## `POST /user/report`
 
-No auth. `validate(createReportSchema)` requires all four fields (`email` must be a valid email format). Flow:
+No auth. `reportLimiter` (5 an hour per client address) runs first, then `validate(createReportSchema)`, which requires all four fields: `firstName` and `lastName` at most 100 characters, `email` a valid address of at most 254, `reportmessage` at most 5000. Flow:
 
 1. `reportService.hasReportedRecently(email)` - looks for any report from this exact `email` with `createdAt >= now - 2h`. If one exists: `429 { success: false, message: STATUS_MESSAGE.TOO_MANY_REQUESTS }` (note this is a `200`-shaped-looking body but with `429` as the actual HTTP status - matches the frontend's own `response.data.success` check).
 2. Otherwise: `reportService.createReport(data)` stores it and responds `200 { success: true }`.
 
-The cooldown is **per email, not per IP/session** — nothing stops a caller from reporting once per email address across many different emails in rapid succession; the rate limit here is specifically an anti-spam-per-identity measure, not a general abuse throttle (the global `apiLimiter`/`authLimiter` in [architecture.md](./architecture.md#middleware-stack-createapp-in-order) are the IP-based throttles). There's also no auth requirement tying the report to the currently logged-in user (if any) — `email` is just a free-text field in the body, unverified against any account.
+The cooldown is **per email, not per IP/session** - nothing stops a caller from reporting once per email address across many different emails in rapid succession; the rate limit here is specifically an anti-spam-per-identity measure, not a general abuse throttle (the global `apiLimiter` and this route's `reportLimiter` are the address-based throttles, see [architecture.md](./architecture.md#limits-against-abuse)). There's also no auth requirement tying the report to the currently logged-in user (if any) - `email` is just a free-text field in the body, unverified against any account.
 
 ## What's known-broken here
 
-Nothing module-specific found. The frontend's own spec (`api-integration.md`) already documents `ReportProblem()`'s odd success-detection logic (`response.data.success === true` / `response.data.message === "tryagain"` / else `false`) — note this backend **never actually sends `message: "tryagain"`** in any response; that branch in the frontend's client code appears to be dead/speculative on the frontend side, not something this API produces. See [known-issues.md](./known-issues.md#cross-repo-contract-breaks).
+The web app defines `ReportProblem()` in `KarmaCircleApi.ts`, but nothing calls it, so no screen sends a report today.
+That function also checks for `response.data.message === "tryagain"`, which this backend never sends.

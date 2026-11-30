@@ -150,6 +150,8 @@ Check the preview, the slow-network behavior, and what is shown when the image i
 
 ## 3. Database (MongoDB)
 
+Superseded, 2026-11-29: the API moved to PostgreSQL, so the items below record work done on the earlier database.
+
 ### DB-1 Cover images are stored inside the event document
 Status: done (2026-11-23). Priority: P1.
 The browser sent the image as a text string and it was saved in the event record, so the public list returned every cover image in every response.
@@ -197,6 +199,7 @@ The limiter keeps its counts in memory on each server instance.
 On Vercel, many instances run at once and each starts at zero, so the limit is easy to bypass.
 Fix: use a shared store such as Redis or a database-backed counter, at least for sign-in and password reset.
 Done: a small MongoDB-backed store (`mongo-rate-limit-store.ts`) for the auth limiter only. The general 300-per-15-minutes limiter stays in memory on purpose, and if the database cannot be reached the request is let through.
+Superseded 2026-11-29: the shared counts are kept in PostgreSQL (`postgres-rate-limit-store.ts`), and the tighter per-route limiters use the same store.
 
 ### S-3 Known vulnerable packages
 Status: partly done (2026-11-19). Priority: P1.
@@ -208,6 +211,7 @@ The remaining critical `tar` and the npm tooling flaws live inside `semantic-rel
 `npm audit` also does not run in CI yet.
 Update (2026-11-29): the web app and worker advisories that have a patch or minor fix are applied, which supersedes the two lines above about `apps/web` and which lockfile counts.
 What is still open, and why, is in [security.md](./specs/security.md#alert-triage-2026-11-29).
+Update (2026-11-30): both `package-lock.json` files were removed, so `pnpm-lock.yaml` is the only lockfile; this supersedes the mentions of two lockfiles above.
 
 ### S-4 Large request bodies are accepted on every route
 Status: done (2026-11-19). Priority: P2.
@@ -229,6 +233,7 @@ The signature check itself is present.
 Status: done (already fixed, found stale on 2026-11-19). Priority: P1.
 This entry was out of date: `POST /product/cart/add` is behind `requireAuth` and only ever changes the signed-in user's own cart (see `apps/api/docs/specs/known-issues.md`).
 Still open elsewhere in the products module and not events code: `POST /product/addproduct` has no sign-in check, and the cart accepts product ids that do not exist.
+Update (2026-11-29): `POST /product/addproduct` answers `404` in production; outside production it still has no sign-in check.
 
 ## 5. Backend scalability and operations
 
@@ -241,6 +246,7 @@ Result: `createConnectionGate()` in `apps/api/src/config/database.ts` shares one
 Status: open. Priority: P2.
 CH-6 is done, so the events directory now loads 12 at a time and the API list is capped at 100 per page.
 Add a hard maximum page size everywhere, which exists for events at 100.
+Noted 2026-11-30: the shared pagination schema (`apps/api/src/utils/pagination.ts`) caps `limit` at 100 for the list routes that use it; the status is left for Tamal to change.
 
 ### O-5 No monitoring of errors
 Status: done for the health check (2026-11-23); error tracking left out on purpose. Priority: P2.
@@ -279,7 +285,7 @@ Update them in the same change.
 9. Decided 2026-11-19: volunteering roles and shifts are not an event feature.
 10. Decided 2026-11-19: events do not take money through tickets or donations.
 11. Decided and built 2026-11-23: a brand-new organization needs nothing beyond its account to host events. What Tamal meant was the "Finish your organization profile before publishing events" gate, not the event fields. The create, edit, Your events and attendee pages now pass `requireLive={false}` to `OrganizationSetupGate`, and Your events no longer waits for the profile to be live. The event form's own required fields are unchanged (superseded 2026-11-26: a draft now needs only the name, page address, format and dates, while publishing and saving a published event need everything). The dashboard still needs a finished profile.
-12. Decided and built 2026-11-23: a one-off email when an organization signs up, saying it can host events now and that its public page stays a draft until it adds its details (`sendOrganizationSetupReminder`, production only, best effort). No repeat reminders and no scheduler, on purpose. Not sent for organizations created through Google sign-in. The organizer link on an event page still leads to a "Not found" page until the profile is live (see known issues).
+12. Decided and built 2026-11-23: a one-off email when an organization signs up, saying it can host events now and that its public page stays a draft until it adds its details (`sendOrganizationSetupReminder`, production only, best effort). No repeat reminders and no scheduler, on purpose. Not sent for organizations created through Google sign-in. The organizer link on an event page still leads to a "Not found" page until the profile is live (see known issues). Superseded 2026-11-29: the email is queued in the database and sent by the worker (`renderOrganizationSetupReminder`), within a daily limit; the production worker does not send email yet (2026-11-30).
 
 ## 8. Done
 

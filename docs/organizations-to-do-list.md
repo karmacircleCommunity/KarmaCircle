@@ -92,10 +92,11 @@ Fix: add a "Report this organization" action that records the organization handl
 
 ### OG-7 Logo, cover and gallery are pasted links, not uploads
 Status: open. Priority: P2.
-`logo`, `cover`, `gallery` and leader photos are plain URL strings, and no upload endpoint exists.
+`logo`, `cover`, `gallery` and leader photos are plain URL strings, and no upload endpoint exists for them.
 This is already planned as P2 in [organization-editing-plan.md](./specs/organization-editing-plan.md).
 Fix: choose object storage, add owner-only upload and removal endpoints with type and size rules, and keep images optional.
 This is the same storage work as DB-1 in the events list, so do both with one storage decision.
+Superseded 2026-11-23: DB-1 settled the storage choice (Vercel Blob) and added uploads for event covers only, so what is left here is to use it for organization images.
 
 ### OG-8 No programs, projects or impact numbers
 Status: open. Priority: P2.
@@ -185,7 +186,7 @@ Fix: write a short refund policy, add a contact route, and record disputes again
 
 ### OG-20 Directory filters are limited
 Status: open. Priority: P3.
-Filters are search, tag, domain and city, and the taxonomy is a closed list.
+Filters are search (name, description and city), tag and domain, and the taxonomy is a closed list.
 Fix: add distance or region filtering, a sort choice, and a way to request a new tag, without breaking the closed vocabulary the setup form relies on.
 
 ### OG-21 No structured data for search engines
@@ -216,11 +217,14 @@ Review date: 2026-11-16.
 Summary of the review: the backend is strict TypeScript on Node with Express, Mongoose, Zod, signed-cookie sessions, Jest and a Vercel serverless deploy.
 It is a sound base, not "basic JavaScript".
 The versions are behind, and most real limits are operational and data-model issues, not language limits.
+Superseded 2026-11-29: PostgreSQL and Drizzle replaced Mongoose (ST-1), and the summary above is kept as it was written.
 
 ### ST-1 Consider moving from MongoDB to PostgreSQL
 
-Decided and done 2026-11-29: moved to PostgreSQL with Drizzle; see `apps/api/docs/specs/architecture.md`. ST-3 (upgrading Mongoose) is superseded.
-Status: needs decision. Priority: P2.
+Decided and done 2026-11-29: moved to PostgreSQL with Drizzle; see `apps/api/docs/specs/architecture.md`.
+ST-3 (upgrading Mongoose) is superseded.
+Status: done (2026-11-29). Priority: P2.
+The reasoning below is kept as it was written before the move.
 The data is relational: users, organizations, events, registrations, orders and follows.
 Several open items are race conditions that SQL constraints and transactions prevent more naturally.
 Examples: unique usernames (DB-6), not overselling the last event spot (PG-5), and one registration per person and event.
@@ -232,13 +236,13 @@ Images should go to object storage either way (OG-7, DB-1).
 
 ### ST-2 Upgrade Express 4 to Express 5
 Status: open. Priority: P2.
-The API depends on `express` `^4.17`.
+The API depends on Express 4.
 Express 5 is the current default release and handles rejected promises in route handlers natively.
 Fix: upgrade, review the breaking changes, and check that `asyncHandler` is still needed.
 Run the full API suite afterwards.
 
 ### ST-3 Upgrade Mongoose 7 to Mongoose 8
-Status: open. Priority: P2.
+Status: superseded by ST-1 (2026-11-29). Priority: P2.
 The API depends on `mongoose` `^7.5`, and Mongoose 8 is current.
 Fix: upgrade and run the suite.
 If ST-1 goes ahead, this becomes a stop-gap, so mark it superseded by ST-1 in that case.
@@ -253,15 +257,17 @@ Fix: upgrade, review schema and error-format changes, and rerun the validation t
 Status: open. Priority: P2.
 `engines` says `node >=18`, and Node 18 is no longer supported.
 Fix: set the floor to a currently supported long-term release, and make CI, Vercel and local development use the same version.
+Noted 2026-11-30: because of this floor the production API runs on Node.js 26, while CI uses Node.js 22.
 
 ### ST-6 Clear the known vulnerable packages
 Status: open. Priority: P1.
 This is S-3 in the events list: a production audit found 1 critical and 12 high issues.
 It is repeated here because it belongs with the upgrades above and is the first thing a reviewer would run.
 Fix: update the packages, rerun the audit, and add the audit to CI.
+Update (2026-11-29): the safe fixes are applied; what is still open is in [security.md](./specs/security.md#alert-triage-2026-11-29), and the audit is not in CI.
 
 ### ST-7 Fix the operational limits that hold back scale
-Status: open. Priority: P1.
+Status: done (noted 2026-11-30; see `apps/api/docs/specs/architecture.md`). Priority: P1.
 These already exist in the events list and apply to the whole API.
 They are the real scalability limits, and a rewrite in any language would keep them:
 1. S-1, the session cookie is written to the logs.
@@ -280,7 +286,7 @@ Fastify and NestJS are the usual next steps in TypeScript, adding built-in valid
 Fix: decide whether the extra structure is worth the move, or whether upgrading Express (ST-2) is enough.
 
 ### ST-9 Optional: one small service in another language
-Status: needs decision. Priority: P3.
+Status: done (2026-11-29): the Go worker in `apps/worker` runs the email queue; see `docs/specs/worker.md`. Priority: P3.
 If Tamal wants a polyglot story, add one bounded service in Go or .NET and do not rewrite the API.
 Good candidates: the reminder and notification worker (PG-18, OG-15) or event check-in.
 It shows choosing a language for a problem, and the main API keeps working.
@@ -292,6 +298,7 @@ Status: open. Priority: P3.
 Reviewers will ask why this stack.
 Fix: add a short architecture decision record in `apps/api/docs/specs/architecture.md` covering why TypeScript and Node, why MongoDB or PostgreSQL once ST-1 is decided, what was considered and rejected (see section 9), and the trade-offs.
 Keep it factual and keep it updated as ST items ship.
+Noted 2026-11-30: [How KarmaCircle works](./Architecture.md) records why PostgreSQL and its trade-offs, but not why TypeScript and Node or what was rejected.
 
 ## 9. Considered and not recommended
 
@@ -314,10 +321,11 @@ Replaced by: ST-1 (PostgreSQL), ST-2 to ST-5 (upgrades) and ST-9 (one small serv
 4. Handle change, unpublish and delete: decide each (OG-13).
 5. Money model: how support money reaches the organization (OG-17).
 6. Receipts: which receipts the product can honestly issue (OG-18).
-7. Database: stay on MongoDB, or move to PostgreSQL (ST-1).
+7. Database: decided 2026-11-29, PostgreSQL (ST-1).
 8. Framework: upgrade Express, or move to Fastify or NestJS (ST-8).
-9. Another language: add one small service in Go or .NET, or keep one language (ST-9).
+9. Another language: decided 2026-11-29, a Go worker (ST-9).
 
 ## 11. Done
 
-Nothing done yet.
+Superseded 2026-11-30: this section said nothing was done.
+Finished items keep their text in section 8: ST-1, ST-7 and ST-9.

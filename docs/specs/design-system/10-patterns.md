@@ -10,7 +10,8 @@ Copy-paste recipes. Each is the form already used in the codebase; using anythin
 <div className="mx-auto max-w-6xl px-9 py-12 sm:px-10 lg:px-12 lg:py-16">
 ```
 
-Wide grids use `max-w-7xl`, prose uses `max-w-3xl`, single-column forms use `max-w-2xl`.
+Directory grids use `max-w-6xl`, prose uses `max-w-3xl`, single-column forms use `max-w-2xl`.
+Superseded: wide grids used `max-w-7xl`, which now appears only in the organization profile editor.
 Never omit `mx-auto` + a `max-w-*`; that is what covers 4K/5K.
 
 ---
@@ -68,7 +69,7 @@ For a warning state, swap for `border-warning/30 bg-warning/10 text-warning`.
 ```
 
 Emphasis inside a heading is `<span className="text-brand">`, never a weight change.
-`leading-[1.1]` in brackets, never `leading-1.1`. See [03-typography.md](./03-typography.md#leading-is-a-trap).
+`leading-[1.1]` in brackets, never `leading-1.1`. See [03-typography.md](./03-typography.md#leading-decimal-is-a-trap).
 
 ---
 
@@ -85,7 +86,7 @@ Emphasis inside a heading is `<span className="text-brand">`, never a weight cha
 </Button>
 ```
 
-The 13 existing call sites write `rgba(168,98,62,0.5)` and `text-[15px]` instead.
+Existing call sites write `rgba(168,98,62,0.5)` (and some `text-[15px]`) instead.
 `color-mix` and `text-body` are the correct forms; use them in new code and migrate existing sites when you touch them.
 
 ---
@@ -115,7 +116,7 @@ The 13 existing call sites write `rgba(168,98,62,0.5)` and `text-[15px]` instead
 
 `inputClasses` from [AuthFieldKit.tsx](../../../apps/web/src/features/authentication/components/AuthFieldKit.tsx).
 **A non-empty `errors` object must actually block the API call.**
-Several existing forms compute errors and call the API anyway; do not copy that.
+The unmounted `useProfileCompletion` hook computes errors and calls the API anyway; do not copy that.
 
 ---
 

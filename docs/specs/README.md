@@ -21,13 +21,13 @@ This directory (`docs/specs/`) covers `apps/web` only; there is no server-side c
 ## Tech stack
 
 - **React 19** with `react-router-dom` v7 for routing (`BrowserRouter`, all routes rendered in [App.tsx](../../apps/web/src/app/App.tsx)).
-- **Vite** as the build tool, with `vite-plugin-pwa` for PWA/service-worker support and `vite-plugin-svgr` for importing SVGs as components.
+- **Vite** as the build tool, with `vite-plugin-svgr` for importing SVGs as components. `vite-plugin-pwa` runs with `selfDestroying: true`, so there is no offline or PWA support ([architecture.md](./architecture.md#build-configuration)).
 - **Redux Toolkit + redux-persist** for the logged-in user's profile/session data (persisted to `localStorage`).
 - **Zustand** for one small piece of ephemeral UI state — a global `isLoading` flag (see [state-management.md](./state-management.md)).
 - **SWR** (`useSWR`) for server-state fetching/caching in most read paths; a few older call sites use raw `axios` in `useEffect` instead.
-- **MUI** (`@mui/material`, `@mui/x-date-pickers`) for the event-creation date/time pickers and a few form controls.
-- **Tailwind CSS v4** for all component styling (via `@tailwindcss/vite`), plus a small amount of hand-written global CSS in `apps/web/src/styles/index.css` for things Tailwind's class scanner can't reach — react-select/MUI-generated class names, a `<input type="radio">`-driven pseudo-element toggle switch, and Bootstrap's `.container` replicated for a few not-yet-Tailwind files. See [design-system/04-spacing-layout.md](./design-system/04-spacing-layout.md).
-- **Playwright** for end-to-end tests (`e2e/smoke.spec.ts`, `e2e/organizations/organization-setup.spec.ts`, and feature-first suites under `e2e/<feature>/`), replacing Cypress (September 2026) — see [testing.md](./testing.md).
+- **MUI** packages are still listed in `package.json`, but no source file imports them (checked 2026-11-30).
+- **Tailwind CSS v4** for all component styling (via `@tailwindcss/vite`), plus a small amount of hand-written global CSS in `apps/web/src/styles/index.css` for things Tailwind's class scanner can't reach - react-select/MUI-generated class names (neither library is imported today), a `<input type="radio">`-driven pseudo-element toggle switch, and Bootstrap's `.container` replicated for a few not-yet-Tailwind files. See [design-system/04-spacing-layout.md](./design-system/04-spacing-layout.md).
+- **Vitest** for unit tests of pure helpers, and **Playwright** for end-to-end tests (`e2e/smoke.spec.ts`, `e2e/organizations/organization-setup.spec.ts`, and feature-first suites under `e2e/<feature>/`), replacing Cypress (September 2026) - see [testing.md](./testing.md).
 
 ## Folder structure
 

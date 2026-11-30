@@ -1,44 +1,68 @@
 # Backend setup
 
-The API lives in `apps/api` and uses Express, TypeScript, and PostgreSQL.
-For the full local stack with the frontend and the local databases, follow the [local development guide](../../../docs/LocalDevSetup.md).
+The API lives in `apps/api` and uses Express, TypeScript, Drizzle ORM and PostgreSQL 17.
+Install, database and environment steps are in the [local development guide](../../../docs/LocalDevSetup.md), which is the one place they are kept.
 
-## Requirements
+## Set up
 
-- Node.js 20.19+ or 22.12+, matching the frontend tooling's supported versions.
-- pnpm 11.22.0, pinned by the repository root `package.json`.
-- PostgreSQL 17, installed locally or through the local Docker setup ([other options](../../../docs/DatabaseHosting.md)).
-- After setting `DATABASE_URL`, create the tables with `npm run db:migrate` and load demo data with `npm run db:seed`.
+1. [Check the prerequisites and install dependencies](../../../docs/LocalDevSetup.md#0-prerequisites).
+2. [Start PostgreSQL](../../../docs/LocalDevSetup.md#2-start-postgresql).
+3. [Create `apps/api/.env`](../../../docs/LocalDevSetup.md#api-appsapienv).
+4. [Create the tables and load demo data](../../../docs/LocalDevSetup.md#4-create-the-tables-and-load-demo-data).
+5. Optionally [run the worker](../../../docs/LocalDevSetup.md#6-run-the-worker).
 
-## Install dependencies
+## Commands
 
-Install the pinned pnpm version and workspace dependencies from the repository root:
+Run these from the repository root.
 
-```bash
-npm install --global pnpm@11.22.0
-pnpm install --frozen-lockfile
-```
-
-Copy `apps/api/.env.example` to `apps/api/.env` and follow the [environment setup table](../../../docs/LocalDevSetup.md#2-set-up-the-backend-appsapi).
-Use development credentials only.
-Never commit `.env` files or secrets.
-
-## Run and check the API
+Start the API with reload at `http://localhost:5050`:
 
 ```bash
 pnpm --filter karmacircle-api dev
-pnpm --filter karmacircle-api build
-pnpm type-check
+```
+
+```bash
 pnpm --filter karmacircle-api lint
+```
+
+```bash
+pnpm --filter karmacircle-api type-check
+```
+
+```bash
+pnpm --filter karmacircle-api build
+```
+
+Run the built API:
+
+```bash
+pnpm --filter karmacircle-api start
+```
+
+Run the Jest and Supertest suite:
+
+```bash
 pnpm --filter karmacircle-api test
 ```
 
-The API runs at `http://localhost:5050/` when configured with the local development settings.
-Interactive API documentation is available at `http://localhost:5050/docs` while the API is running.
-The Jest and Supertest suite uses a separate local PostgreSQL database (`karmacircle_test`), which it creates itself.
+The suite uses a local database named `karmacircle_test`, which it creates and empties itself.
+
+## Database
+
+| Command | What it does |
+| --- | --- |
+| `pnpm --filter karmacircle-api db:generate` | Writes a SQL migration from the Drizzle schema |
+| `pnpm --filter karmacircle-api db:migrate` | Applies pending migrations to `DATABASE_URL` |
+| `pnpm --filter karmacircle-api db:seed` | Loads demo data into a local database |
+
+Nothing migrates the database when the API starts.
+Deploys run the migrations first ([database hosting](../../../docs/DatabaseHosting.md#on-deploy)).
+The performance scripts, `perf:seed` and `perf:explain`, are described in [Database performance](../../../docs/db-performance.md#run-it-again).
+
+Interactive API documentation is at `http://localhost:5050/docs` while the API is running.
 
 ## Code conventions
 
-Use the existing route, service, schema, and test patterns.
-Document API changes in the backend specs and the API contract, and update frontend integration docs when a request or response shape changes.
+Use the existing route, service, schema and test patterns.
+Document API changes in the [backend specs](./specs/README.md) and the [API contract](./specs/api-contract.md), and update the frontend integration docs when a request or response shape changes.
 Run the relevant checks before opening a pull request.

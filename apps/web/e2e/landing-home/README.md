@@ -19,7 +19,7 @@ Basic navbar link navigation (Organizations, Events) is covered by [../smoke.spe
 ## What's not covered, on purpose
 
 - **Animation/motion** — the GSAP entrance tweens, scroll-linked parallax, the `DrivesRail` marquee's drift, `prefers-reduced-motion` handling, and `HeroScene`'s CSS grid layer. All decorative, all documented in detail in `landing-home.md` and each component's own comments; none of it is asserted on here. If a future regression in this area needs a regression test, visual snapshot testing (not currently set up anywhere in this repo) would be the right tool, not a DOM assertion.
-- **Responsive breakpoints** — `landing-home.md` documents two real historical bugs at the `max-500px` breakpoint (hero alignment, hero padding), both fixed. Neither has a regression test here yet; `playwright.config.ts` doesn't currently run any project at a mobile viewport. Worth adding if this breakpoint regresses again.
+- **Responsive breakpoints** — `landing-home.md` documents two real historical bugs at the `max-500px` breakpoint (hero alignment, hero padding), both fixed. Neither has a regression test here yet; `playwright.config.ts` doesn't run any project at a mobile viewport, so a spec has to set one itself (as `navbar-menus.spec.ts` does). Worth adding if this breakpoint regresses again.
 - **The `sampleDrives` content itself** — illustrative placeholder data (see `landing-home.md`), not worth pinning specific card copy to a test that would need updating every time the placeholder content changes.
 
 ## Keeping this honest

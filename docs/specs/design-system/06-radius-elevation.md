@@ -2,17 +2,19 @@
 
 ## Radius
 
+The use counts below were recounted on 2026-11-30 from non-comment `.tsx` source, variant-prefixed uses included; they are a snapshot, so recount before relying on one.
+
 | Utility | px | Uses | Where |
 | --- | --- | --- | --- |
-| `rounded-full` | pill | 69 | Eyebrows, badges, dots, avatars, icon buttons, status pills |
-| `rounded-lg` | 8 | 28 | Form inputs, primary CTA, combobox rows, icon chips |
-| `rounded-2xl` | 16 | 19 | **Cards.** All three card surfaces |
-| `rounded-md` | 6 | 17 | Navbar dropdown panel |
-| `rounded-xl` | 12 | 13 | `Button` outline variant, `Combobox` panel, mobile nav sheet |
-| `rounded-5px` | 5 | 11 | Navbar CTA, dropdown rows, small chips |
-| `rounded-10px` | 10 | 8 | Footer input and Subscribe, `BacktoTop`, event-type tiles, toasts |
-| `rounded-15px` | 15 | 5 | |
-| `rounded-3xl` | 24 | 4 | |
+| `rounded-full` | pill | 158 | Eyebrows, badges, dots, avatars, icon buttons, status pills |
+| `rounded-lg` | 8 | 69 | Form inputs, primary CTA, combobox rows, icon chips |
+| `rounded-2xl` | 16 | 54 | **Cards.** All three card surfaces |
+| `rounded-md` | 6 | 4 | Navbar dropdown panel |
+| `rounded-xl` | 12 | 40 | `Button` outline variant, `Combobox` panel, mobile nav sheet |
+| `rounded-5px` | 5 | 6 | Navbar CTA, dropdown rows, small chips |
+| `rounded-10px` | 10 | 4 | Footer input and Subscribe, `BacktoTop`, toasts |
+| `rounded-15px` | 15 | 4 | |
+| `rounded-3xl` | 24 | 15 | |
 
 Decision table:
 
@@ -71,7 +73,7 @@ hover:shadow-[0_10px_26px_-6px_rgba(168,98,62,0.55)]
 hover:-translate-y-0.5
 ```
 
-13 occurrences. `rgba(168,98,62,...)` is `--color-brand` frozen as a literal; it will not follow a retheme.
+11 occurrences (2026-11-30). `rgba(168,98,62,...)` is `--color-brand` frozen as a literal; it will not follow a retheme.
 **In new code write `color-mix(in srgb, var(--color-brand) 50%, transparent)` instead.**
 See [14-drift-register.md](./14-drift-register.md#d1).
 
@@ -90,7 +92,7 @@ The account dropdown uses the identical geometry at `color-mix(... 12.5%, transp
 shadow-[0_16px_36px_-20px_rgba(56,44,36,0.45)]
 ```
 
-`rgba(56,44,36,...)` is `--color-brand-secondary`. Same freezing problem, one occurrence.
+`rgba(56,44,36,...)` is `--color-brand-secondary`. Same freezing problem, in `Combobox`, `Dropdown` and `FilterDropdown`.
 
 ### Toast
 
@@ -151,7 +153,7 @@ technique, the npm libraries considered, and the solid-revert reasoning):
 `shadow-[0_8px_24px_-10px_var(--color-brand)]` (4), `shadow-[0_12px_28px_-8px_var(--color-brand)]` (3), `shadow-[0_8px_24px_-14px_var(--color-brand)]` (2), `shadow-[0_16px_34px_-22px_var(--color-brand)]`, `shadow-[0_16px_34px_-18px_var(--color-brand)]`, `shadow-[0_10px_26px_-14px_var(--color-brand)]`, `shadow-[0_8px_24px_-12px_var(--color-brand)]`.
 All correctly reference the token.
 
-Two legacy ones do not: `shadow-[0px_3px_5px_0px_#e8e8e8]` (CreateEvent), `shadow-[1px_3px_80px_rgba(255,255,255,0.346)]` (mobile nav sheet).
+One legacy one does not: `shadow-[1px_3px_80px_rgba(255,255,255,0.346)]` (mobile nav sheet).
 
 **Elevation shape rule:** every shadow in this system is a large-blur, large-negative-spread, warm-tinted glow, offset only on Y.
 There is no neutral gray drop shadow anywhere in the design.
@@ -193,10 +195,10 @@ The `liquid-glass` utility (`src/styles/index.css`) carries its own inset highli
 | `z-99` | Navbar bar |
 | `z-50` | `Dropdown` panel (portaled to `document.body`, `position: fixed`) |
 | `z-30` | `Combobox` suggestion panel, `FilterDropdown` panel (`FilterMenu` is a modal `<dialog>` in the top layer and needs no value) |
-| `z-20` | `Modal` scrim, Navbar mobile sheet scrim |
-| `z-10` | Navbar logo, Navbar dropdown panel, `SplitPanelLayout` aside content, `EventMobileActionBar` (the event detail page's fixed mobile join bar — deliberately below the Navbar mobile sheet scrim's `z-20`, so an open hamburger menu covers it rather than floating above it) |
+| `z-20` | `Modal` scrim |
+| `z-10` | Navbar logo, `SplitPanelLayout` aside content, `EventMobileActionBar` (the event detail page's fixed mobile join bar; the mobile menu is a modal `<dialog>` in the top layer, so it covers the bar) |
 | `z-3` | Navbar CTA, `Header` text, `Landing` hero copy |
 | `z-1` | Navbar link row, `EventCard`'s organizer link (above the stretched card overlay) |
-| `100` | `.nav_dropdown_visible`, set in global CSS |
+| `z-100` | Navbar account dropdown panel |
 
 `ScrollProgress` and `BacktoTop` share `z-999` and never coexist visually (one is a 2px rule at `top-0`, the other a 40px button at `bottom-7.5 right-7.5`).

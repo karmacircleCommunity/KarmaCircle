@@ -30,7 +30,7 @@ An empty toast is a bubble that appears, says nothing and leaves, which is exact
 Success says nothing instead.
 An error the user cannot see is worse than a vague one, so error alone falls back to generic copy.
 
-`showWarningToast` and `showInfoToast` have **no API call site yet**.
+`showWarningToast` is called only from `DetailedEvent.tsx` (for an `emailFailed` join answer, which the API no longer sends), and `showInfoToast` has **no call site yet**.
 They exist so a future needs-attention-but-not-failed case does not reintroduce a raw `toast.warning(...)` and with it react-toastify's stock look.
 
 ### `BASE_OPTIONS`
@@ -89,14 +89,14 @@ Relying on source order alone is not safe here; see [04-spacing-layout.md](./04-
 
 | Surface | Implementation |
 | --- | --- |
-| Page / section | `<Loading />` — 64px, `border-4`, `border-brand!`, `border-r-transparent`, `animate-spin`, `role="status"` + `sr-only` text |
+| Page / section | `<Loading />` - 64px, `border-4`, `border-brand!`, `border-r-transparent`, `animate-spin`, `role="status"` + `sr-only` text. No routed page renders it today |
 | Button | `Button`'s `isLoading` prop — a `react-spinners` `ClipLoader`, `color="#000000"`, `size={25}`, replacing children |
-| Card grid, first load (September 2026) | `OrganizationCardSkeleton` × 6, box-matched to `OrganizationCard` so the grid doesn't reflow. Renders only for the *true* first load (`isLoading && !data`) — this also fixed a real bug, where that condition being unguarded meant the empty state ("No organizations here yet") could flash for a frame before real data arrived, since `results.length === 0` is also true while nothing has loaded yet |
+| Card grid, first load (September 2026) | `OrganizationCardSkeleton` × 6, box-matched to `OrganizationCard` so the grid doesn't reflow. Renders only for the *true* first load (`isLoading && loadedPages === 0`) — this also fixed a real bug, where that condition being unguarded meant the empty state ("No organizations here yet") could flash for a frame before real data arrived, since `results.length === 0` is also true while nothing has loaded yet |
 | Events (November 2026) | `EventCardSkeleton` × 6 on `/events`, up to one row of them while the next page arrives, and `DetailedEventSkeleton` on the event page, shaped like what replaces them |
 | Building a placeholder (2026-11-27) | `Skeleton`, `SkeletonText`, `SkeletonCard`, `SkeletonRegion` from `@components` ([08-components-shared.md](./08-components-shared.md#skeletons)); never a hand-rolled shimmer |
 | Next page of a list (2026-11-27) | `InfiniteScroll` ([08-components-shared.md](./08-components-shared.md#infinitescroll)) |
-| Card grid, revalidating (September 2026) | No skeleton — `keepPreviousData` keeps the previous cards on screen, dimmed to `opacity-50` and `pointer-events-none` for `duration-300` via `useSWR`'s `isValidating`, so a filter/search change reads as a soft crossfade rather than an instant pop. See `Organizations.tsx` |
-| Global flag | A Zustand `isLoading` boolean, the app's one piece of ephemeral global UI state |
+| Card grid, revalidating (September 2026) | No skeleton — `keepPreviousData` keeps the previous cards on screen, dimmed to `opacity-50` and `pointer-events-none` for `duration-300` while `usePagedList`'s `isLoading` is true, so a filter/search change reads as a soft crossfade rather than an instant pop. See `Organizations.tsx` |
+| Global flag | A Zustand `isLoading` boolean, read only by unused or unrouted code (`useFormLogic`, `AuthButton`, `UserProfile`) |
 | `.loader` in `index.css` | A 30px conic-gradient + radial-mask spinner, `animation: l13 1s infinite linear`. Legacy; prefer `<Loading />` |
 
 Loading indicators are **not** `motion-safe:`-gated. They are status, not decoration.
@@ -107,10 +107,11 @@ The one exception since 2026-11-27 is the skeleton sweep, which stops under redu
 - Inline message color is `text-error` (`#a8402f`). Never `text-red-*`.
 - The required asterisk is `RequiredMark` / `SetupFieldLabel`'s span: `ml-0.5 align-top text-xs text-error`, `aria-hidden`.
 - Password strength colors come from `features/authentication/utils/passwordStrength.ts`, already migrated onto the semantic tokens.
-- **A non-empty `errors` object must block the API call.** Several existing forms compute errors and call the API anyway; that is recorded in `known-issues.md` and must not be copied.
+- **A non-empty `errors` object must block the API call.** The unmounted `useProfileCompletion` hook computes errors and calls the API anyway; that is recorded in `known-issues.md` and must not be copied.
 
 The migration onto `text-error` / `text-warning` covered `Auth.tsx`, `ForgotPassword.tsx`, `ResetPassword.tsx`, `passwordStrength.ts`, `AuthFieldKit.tsx` and the organization setup wizard.
-It did **not** cover the profile and event forms; see [14-drift-register.md](./14-drift-register.md#d2).
+It did **not** cover the two unmounted profile modals; see [14-drift-register.md](./14-drift-register.md#d2).
+Superseded, 2026-11-30: the event form no longer carries raw status colors.
 
 ## Offline
 
@@ -123,6 +124,6 @@ Compare against `STATUSCODE` from [statics/Constants.ts](../../../apps/web/src/s
 
 ## Empty and error states
 
-`/events` and `/organizations` render a filtered-to-nothing state through the toolbar's `summary` count plus a page-level empty block.
+`/events` and `/organizations` render a filtered-to-nothing state as a page-level empty block; `/events` also shows the count through the toolbar's `summary`, which `/organizations` does not pass.
 The empty and error blocks are left-aligned on a phone (`sm:text-center` for the empty one), use the status tokens (`border-error/25 bg-error/5`) and carry `role="alert"` when something failed.
 `Error404.tsx` is the reference for a full-page terminal state: eyebrow, heading, lead, and a single pill `Button` (`rounded-full px-6 py-3 font-poppins text-body`).
