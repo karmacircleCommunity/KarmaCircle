@@ -16,7 +16,7 @@ See [../../../../CLAUDE.md](../../../../CLAUDE.md) for how the two apps relate a
 
 ## Tech stack
 
-- **Express 4** on **Node** (`>=18`), written in **TypeScript** (`strict: true`), compiled with `tsc` for production and run via `tsx watch` in dev.
+- **Express 4** on **Node** (`engines` is `>=18`; CI uses Node 22 and the production API runs on Node 26 as of 2026-11-30), written in **TypeScript** (`strict: true`), compiled with `tsc` for production and run via `tsx watch` in dev.
   The Go worker in `apps/worker` sends the email this API queues ([jobs.md](./jobs.md)).
 - **PostgreSQL** via **Drizzle ORM** and `pg` for everything stored; SQL migrations in `apps/api/migrations/`.
 - **Zod** for request validation (`src/middleware/validate.ts` + one `<module>.validation.ts` per module) — also used to parse/validate `process.env` at startup (`src/config/env.ts`), so a missing/malformed env var fails fast with a readable error instead of `undefined` propagating into runtime code.
@@ -31,7 +31,7 @@ See [../../../../CLAUDE.md](../../../../CLAUDE.md) for how the two apps relate a
 
 ## Folder structure
 
-The codebase is organized **module-first** under `src/modules/<name>/`, one folder per domain concept: `auth`, `users`, `organizations`, `directory`, `events`, `payments`, `products`, `reports`, `uploads` (event cover images, November 2026).
+The codebase is organized **module-first** under `src/modules/<name>/`, one folder per domain concept: `auth`, `users`, `organizations`, `directory`, `events`, `payments`, `products`, `reports`, `uploads` (event cover images, November 2026), `jobs` (the worker queue; a model and a service, no routes).
 Every module folder follows the same file-per-concern pattern (not every module needs every file):
 
 | File | Role |
@@ -42,7 +42,7 @@ Every module folder follows the same file-per-concern pattern (not every module 
 | `<name>.validation.ts` | Zod schemas + their inferred `z.infer` types, used by both `validate()` middleware and the controller's request-body casts |
 | `<name>.model.ts` | The module's own Drizzle tables, only in modules that own data; `directory` and `auth` own none |
 
-`src/config/` (env, database, logger, passport, swagger), `src/middleware/` (auth, error-handler, rate-limit, validate), `src/constants/` (`STATUS_CODE`/`STATUS_MESSAGE`), and `src/utils/` (`asyncHandler`, `pagination`) hold everything shared across modules - see [architecture.md](./architecture.md) for what each does.
+`src/config/` (env, database, logger, mailer, passport, swagger), `src/db/` (schema list and database helpers), `src/middleware/` (auth, budget, error-handler, rate-limit and its PostgreSQL store, validate), `src/constants/` (`STATUS_CODE`/`STATUS_MESSAGE`), and `src/utils/` (`asyncHandler`, `pagination`) hold everything shared across modules - see [architecture.md](./architecture.md) for what each does.
 `src/routes/index.ts` mounts every module's router onto its base path; `src/app.ts` assembles the whole Express app (middleware stack + mounted routes); `src/server.ts` and `api/index.ts` are the two ways that app actually gets served (see [architecture.md](./architecture.md#two-entry-points-one-app)).
 
 ## Module map
@@ -53,18 +53,19 @@ Every module folder follows the same file-per-concern pattern (not every module 
 | [testing.md](./testing.md) | Jest+Supertest (per-module coverage), and the standalone e2e server `apps/web`'s Playwright suite drives | — | — |
 | [auth.md](./auth.md) | Email/password signup+signin, password update, Google OAuth (Passport), JWT issuance, cookie shapes, `requireAuth` middleware | reuses the `users` table | mixed (see file) |
 | [users.md](./users.md) | Look up a user (or list individuals) by username, fetch/update/complete the authenticated user's own profile, the shared `users` table (used by `auth`/`organizations`/`directory`/`events`/`products` too) | ✅ `users` (PostgreSQL) | `GET /user/profile`, `PATCH /user/update`, `PATCH /user/complete` |
-| [organizations.md](./organizations.md) | The organization's own record: public directory + profile, owner-only setup/edit, the draft→live gate, the tag/domain taxonomy; plus the legacy account-lookup and dashboard branches | ✅ `organizations` and two more (PostgreSQL), owned by a `users` login | `GET/PATCH /organizations/me`, `GET /organizations/dashboard` |
+| [organizations.md](./organizations.md) | The organization's own record: public directory + profile, owner-only setup/edit, follows, profile views, the owner dashboard, the draft→live gate, the tag/domain taxonomy; plus the legacy account-lookup branch | ✅ `organizations`, `organization_follows`, `organization_analytics_events`, `organization_view_daily` (PostgreSQL), owned by a `users` login | `/organizations/me`, `/organizations/dashboard`, the follow routes |
 | [directory.md](./directory.md) | Public, unfiltered "list every user" / "list every organization" endpoints - no pagination, no auth | reuses the `users` table | no |
-| [events.md](./events.md) | List all events / one event by `uid`, create, edit and cancel an event as the authenticated host, join and leave with an optional capacity, host attendee list, check-in and CSV | ✅ `events`, `event_registrations`, `event_invites` (PostgreSQL) | `POST /events/create`, `PATCH /events/:uid`, `POST /events/:uid/cancel`, `DELETE /events/:uid/registration`, `GET /events/:uid/attendees` (and `/export`), `PATCH /events/:uid/attendees/:id`, `POST /events/:uid/publish`, `POST /events/:uid/unpublish`, `DELETE /events/:uid` (drafts) |
+| [events.md](./events.md) | List all events / one event by `uid`, create, edit and cancel an event as the authenticated host, join and leave with an optional capacity, host attendee list, check-in and CSV | ✅ `events`, `event_registrations`, `event_invites` (PostgreSQL) | every route except `GET /events`, which reads the cookie when one is sent |
 | [payments.md](./payments.md) | Create a Razorpay order (amount → order id); an organization's real "Support" flow with signature-verified persistence | ✅ `payment_orders` (the sponsorship flow only) | no |
 | [products.md](./products.md) | Add a product, list/get products, add a product to a user's cart (writes into `users.cart`) | ✅ `products` | `POST /product/cart/add` only |
 | [reports.md](./reports.md) | "Report a problem" form submission, rate-limited per email | ✅ `problem_reports` | no |
 | [jobs.md](./jobs.md) | The queue the API writes for the Go worker, and the daily view totals it reads back | ✅ `jobs` | no |
+| `uploads` module ([events.md](./events.md#cover-images-november-2026-db-1), [api-contract.md](./api-contract.md)) | Upload tickets for event cover images, and the local disk driver for development and test | no | `POST /uploads/event-covers`; the local `PUT` takes a signed token |
 | [api-contract.md](./api-contract.md) | Every route this API exposes, cross-referenced against exactly what the frontend calls (`src/services/ApiEndpoints.ts` / `KarmaCircleApi.ts` in the KarmaCircle repo) — **read this before changing any route path, method, or response shape** | — | — |
 | [known-issues.md](./known-issues.md) | Cross-cutting bugs and gaps found while writing these specs (most now resolved — the file tracks what's still open vs. fixed) — read this before touching `auth`/`users` | — | — |
 
 Unlike the frontend, this backend does **not** use a two-tier "short cross-feature summary here, deep colocated `SPEC.md` inside the folder" split.
-Each module here is small enough (typically under ~150 lines total across its `.controller`/`.service`/`.routes`/`.validation` files) that a single `docs/specs/<module>.md` file already serves as the file-by-file deep reference.
+That one `docs/specs/<module>.md` file serves as the file-by-file deep reference.
 If a module ever grows past that, add a colocated `src/modules/<name>/SPEC.md` then, mirroring [the frontend's pattern](../../../../docs/specs/README.md#deeper-colocated-specs), and turn this directory's copy into the short summary.
 
 ## How this relates to the frontend's specs

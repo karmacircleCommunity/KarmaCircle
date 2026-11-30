@@ -51,8 +51,8 @@ Additions over the shared skeleton:
 - **Verified tick**: `MdVerified` at `size-4 shrink-0 text-brand`, `role="img"`, `aria-label="Verified organization"`.
 - **Arrow**: `FiArrowUpRight`, `ml-auto size-5 shrink-0 text-brand-secondary/35 ... group-hover:text-brand motion-safe:group-hover:translate-x-0.5 motion-safe:group-hover:-translate-y-0.5`. Decorative, `aria-hidden`.
 - `min-w-0` on the title is what lets it truncate instead of pushing the tick and arrow out of the card.
-- **Meta row**: `mt-2.5 flex items-center gap-1.5 font-poppins text-caption tracking-wide text-ink/55` with `FiMapPin` at `size-3.5`, and `Since {founded}`. The separator (September 2026) is a drawn `size-1 rounded-full bg-ink/25` dot, not a `•` character — a text bullet's vertical position varies by font/renderer and read noticeably high against the pin icon and the digits either side of it under close zoom; a fixed-size circle centers identically everywhere.
-- **Stat row**: `mt-auto grid grid-cols-3 gap-2 border-t border-border-subtle pt-3.5 font-outfit`. `<dt>`/`<dd>` both carry `truncate` (September 2026) so a longer label ("Focus areas") can't wrap to two lines while its neighbours stay on one, which used to throw the row's baseline off between columns. `<dt>` `font-poppins text-caption tracking-wide text-ink/50 uppercase`, `<dd>` `m-0 mt-0.5 text-body font-semibold text-brand-secondary`. Three stats: Followers, Team, Focus areas.
+- **Meta row**: `mt-2.5 mb-4 flex items-center gap-1.5 font-poppins text-caption tracking-wide text-ink/65` with `FiMapPin` at `size-3.5`, and `Since {founded}`. The separator (September 2026) is a drawn `size-1 rounded-full bg-ink/25` dot, not a `•` character — a text bullet's vertical position varies by font/renderer and read noticeably high against the pin icon and the digits either side of it under close zoom; a fixed-size circle centers identically everywhere.
+- **Stat row**: `mt-auto grid grid-cols-3 gap-2 border-t border-border-subtle pt-3.5 font-outfit`. `<dt>`/`<dd>` both carry `truncate` (September 2026) so a longer label ("Focus areas") can't wrap to two lines while its neighbours stay on one, which used to throw the row's baseline off between columns. `<dt>` `font-poppins text-caption tracking-wide text-ink/65 uppercase`, `<dd>` `m-0 mt-0.5 text-body font-semibold text-brand-secondary`. Three stats: Followers, Team, Focus areas.
 
 The monogram was removed from the cover when real per-organization photos landed; over a photo it read as clutter, and it survives on the profile header where a profile picture belongs.
 
@@ -72,7 +72,8 @@ Additions over the shared skeleton:
 - **Status label**, in the shared bottom-left slot over the scrim, one of: "Cancelled" or "Completed" (both with a grayscale cover), "Happening now" (`FiRadio` at `size-3`, cover in colour; 2026-11-26), otherwise the kind of event.
 - **Organizer link**: `relative z-1 mt-1 block w-fit max-w-full truncate font-poppins text-caption tracking-wide text-ink/65 uppercase hover:text-brand`.
 - **Meta stack**: `flex flex-col gap-3 font-poppins text-caption tracking-wide text-ink/65`, plus `mb-4` when the card has capacity data (`going`/`spotsLeft`) or `mt-auto mb-0.5` when it doesn't. `FiClock` + weekday/time; `FiVideo` + `Online · {platform}` or `FiMapPin` + `{city}, {country}`. Icons `size-3.5 shrink-0`.
-  The explicit `mb-4` is load-bearing on a capacity card: without it, the `mt-auto` on the stat row below resolves to zero and the rule would sit directly on the location line. A live-API event has no capacity data yet (`event.model.ts`), so those cards skip the stat row and pull the meta stack itself down to the bottom with `mt-auto mb-0.5` instead.
+  The explicit `mb-4` is load-bearing on a capacity card: without it, the `mt-auto` on the stat row below resolves to zero and the rule would sit directly on the location line. Only an event with a capacity has these numbers; other cards skip the stat row and pull the meta stack itself down to the bottom with `mt-auto mb-0.5` instead.
+  Superseded: this said no live event had capacity data.
   The gap above this block is **not** an `mt-*` on the block itself — it's `mb-6` on the summary `<p>` right above it. A flex item's `mt-*` here would sit on the same element as the no-capacity branch's `mt-auto`, and Tailwind's cascade order (not the class string's order) decides which `mt-*` utility wins; `mt-auto` won every time, so an `mt-6`/`mt-4`/`mt-3` here was a silent no-op on any card without a stat row. Put the gap on the previous sibling's `mb-*` instead — flex-item margins don't collapse with a sibling's, so it's a safe, guaranteed minimum regardless of which branch runs.
   September 2026: bumped the gap from `mt-2.5` (10px) to `mb-6` (24px, after the `mt-*`/`mt-auto` conflict above was found) and the line gap from `gap-1.5` to `gap-3` — the tighter spacing read as cramped once real cover photos and longer descriptions landed. The icon was also swapped from `FiCalendar` to `FiClock`, since the cover badge above already carries a calendar glyph for the date; reusing it here read as the same fact printed twice.
 - **Bottom rule**: `mt-auto flex items-center justify-between gap-3 border-t border-border-subtle pt-3.5 font-outfit`. Left `m-0 text-body font-semibold text-brand-secondary` reading `{going} going`. Right a pill, `m-0 rounded-full px-2.5 py-1 font-poppins text-caption tracking-wide`, either `bg-brand/10 text-brand-hover` with `{spotsLeft} spots left`, or `bg-brand-secondary/8 text-ink/70` reading **"Full"**. "Full" rather than "0 spots left"; a zero reads as a data bug.
@@ -145,7 +146,9 @@ Do not add fabricated social proof.
 
 ## Setup kit
 
-[features/organizations/components/setup/](../../../apps/web/src/features/organizations/components/setup/): `SetupAside`, `SetupFieldLabel`, `SetupIntro`, `SetupLayout`, `SetupLocateButton`, `SetupLocationFields`, `SetupQuestion`.
+Shared by both setup flows, in [components/setup/](../../../apps/web/src/components/setup/): `SetupAside` (with `setupAsideQuotes.ts`), `SetupFieldLabel`, `SetupLayout`, `SetupLocateButton`.
+Organization-only, in [features/organizations/components/setup/](../../../apps/web/src/features/organizations/components/setup/): `SetupIntro`, `SetupLeadershipEditor`, `SetupLocationFields`, `SetupQuestion`.
+The profile flow has its own intro, location fields and question components in `features/onboarding-profile/components/setup/`.
 
 ### `SetupFieldLabel`
 
@@ -162,7 +165,7 @@ Note it uses `text-ink/70` while the auth forms use `text-gray-800` for the same
 
 ### `SetupAside`
 
-The left panel's rotating quote, backed by `constants/setupAsideQuotes.ts`.
+The left panel's rotating quote, backed by `components/setup/setupAsideQuotes.ts`.
 The **same quote panel on the intro and on every question screen**, so the flow reads as one design.
 Entrance is `motion-safe:animate-rise-in`.
 

@@ -6,6 +6,10 @@
 For current work, follow the repo-root [AGENTS.md](../../../../AGENTS.md); [CLAUDE.md](../../../../CLAUDE.md) is a supplemental navigation guide.
 Current branch, commit, push, review, and testing rules there replace any conflicting instructions below.
 
+Nothing below describes the current code.
+Among the things replaced since: MongoDB and Mongoose gave way to PostgreSQL and Drizzle on 2026-11-29, so the discriminator, the index checks and the in-memory Mongo tests are gone; sponsorship payments are now stored ([payments.md](./payments.md)); the commands are `pnpm`, not `npm`; and Git hooks live at the repository root.
+Read the [spec map](./README.md) and [known-issues.md](./known-issues.md) for the current state.
+
 At the time of this handoff, the backend was `KarmaCircle-BE` (`karmacircle-api`), a sibling of the frontend repo.
 The rounds below were committed and pushed to `origin/main` then; that historical activity does not authorize future actions.
 
@@ -16,7 +20,7 @@ A prior session read every module in this backend end-to-end and wrote a full sp
 That same session gave the codebase an informal architecture rating (~7/10: good layering/validation/error-handling habits, but real scalability/security gaps) and produced a backlog.
 The historical work below proceeded one item at a time, with a plan, live verification, and documentation updates.
 
-## Backlog status
+## Backlog status (historical)
 
 1. ✅ **Pagination** — every unbounded list endpoint now returns `{ data, pagination: { page, limit, total, totalPages } }`. Shared utility: `src/utils/pagination.ts`.
 2. ✅ **Cart auth gap** — `POST /product/cart/add` used to identify whose cart to mutate by an `email` string in the body with zero auth. Now `requireAuth`-gated, mutates `req.auth.email`'s own cart only; body no longer has an `email` field.
@@ -29,7 +33,7 @@ The historical work below proceeded one item at a time, with a plan, live verifi
 
 Full narrative detail for rounds 1–4 (design reasoning, alternatives considered, exact file lists) is in the plan file: `/Users/tamalcodes/.claude/plans/toasty-giggling-snowflake.md`. Worth reading before starting #5+ — it's the closest thing to a design log.
 
-## Decisions already made (don't re-litigate unless something changed)
+## Decisions made at the time (historical)
 
 - Pagination envelope is `{ data, pagination }`, not a bare array + headers.
 - This backlog work is **backend-only** — no KarmaCircle (frontend) repo edits, even where a fix would need one (e.g. item 8). Flag what the frontend would need; don't implement it there without being asked.

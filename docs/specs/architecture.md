@@ -32,13 +32,16 @@ The route table lives in [apps/web/src/app/routes/routesConfig.tsx](../../apps/w
 | `/organization/:userName` | `OrganizationProfile` | Public organization profile. The parameter is named `userName` in the route, while links and API records use the organization handle |
 | `/dashboard` | `Dashboard` | Organization dashboard; setup gate handles incomplete or signed-out states |
 | `/organization/events` | redirect | Old address; goes to `/events/mine?tab=hosting` |
+| `/organization/events/new` | `CreateEvents` (wrapped in `RequireSignIn`) | Create an event; organization accounts |
+| `/organization/events/:eventId/edit` | `EditEvent` (wrapped in `RequireSignIn`) | Edit one hosted event |
+| `/organization/events/:eventId/attendees` | `EventAttendees` (wrapped in `RequireSignIn`) | Host's attendee list and check-in |
 | `/events/mine` | `MyEvents` (wrapped in `RequireSignIn`) | The account's own events |
 | `/events` | `Events` | Live event directory |
 | `/events/:eventId` | `DetailedEvent` | Event detail; `eventId` is the event `uid` |
 | `*` | `Error404` | Catch-all for unknown paths |
 
 The three authentication pages are wrapped by [DonotRenderWhenLoggedIn](../../apps/web/src/features/authentication/components/DonotRenderWhenLoggedIn.tsx), which redirects a visitor who is already signed in to `/`.
-`ProfileSetup` and `MyEvents` are wrapped by [RequireSignIn](../../apps/web/src/features/authentication/components/RequireSignIn.tsx).
+`ProfileSetup`, `CreateEvents`, `EditEvent`, `EventAttendees` and `MyEvents` are wrapped by [RequireSignIn](../../apps/web/src/features/authentication/components/RequireSignIn.tsx).
 See [authentication.md](./authentication.md).
 
 Every routed page except `Home` is a `React.lazy` import in [apps/web/src/app/routes/route.ts](../../apps/web/src/app/routes/route.ts), so each ships as its own chunk (2026-11-29).
@@ -63,8 +66,8 @@ PWA support is not wanted for now (2026-11-29).
 - Environment variables are read via `import.meta.env.*` and must be prefixed `VITE_`.
   The frontend reads `VITE_API_URL`, optional `VITE_GEOAPIFY_API_KEY`, and `VITE_RAZORPAY_KEY_ID`.
   See [LocalDevSetup.md](../LocalDevSetup.md#web-app-appswebenv) for which ones are required or optional.
-- `eslint.config.js` and the root `.prettierrc` define lint/format rules. `apps/web/package.json` configures `lint-staged`, but the root pre-commit hook has it commented out.
-- `commitlint.config.js` sets Conventional Commits, used by the `.husky/commit-msg` hook. No script installs the hooks, so a fresh clone does not run them.
+- `eslint.config.js` and the root `.prettierrc` define lint/format rules. The root `.husky/pre-commit` hook runs `lint-staged`, which applies the `lint-staged` block of `apps/web/package.json` to staged files (restored 2026-11-30).
+- The root `commitlint.config.js` sets Conventional Commits, used by the `.husky/commit-msg` hook. The root `prepare` script installs the hooks on `pnpm install`.
 
 ## TypeScript
 
@@ -97,7 +100,8 @@ apps/web/src/
     donate-shop-trending/      — unrouted Donate page and payment integration files; no Shop or Trending route
     error-handling/            — Error404 page
   components/                  — shared UI: Navbar, Footer, Header, Button, Combobox, Modal, Loading, ScrollProgress, ComponentHelmet, ClickAwayListener
-  hooks/                       — cross-cutting hooks used by 2+ features (useSectionReveal, useMagnetic, useReducedMotion — the shared motion layer, see ui-kit.md#motion)
+  hooks/                       — cross-cutting hooks: the shared motion layer (useSectionReveal, useMagnetic, useReducedMotion, see ui-kit.md#motion), paged lists (usePagedList, useInfiniteScroll) and useLocateCity
+  types/                       - types shared across features (api, setup, user)
   services/                    — KarmaCircleApi.ts (most backend calls), ApiConnector.ts + ApiEndpoints.ts (shared API infra)
   statics/                     — static reference data (Constants.ts, CountryList.ts, OnlinePlatform.ts, IndiaStates.ts, IndiaCities.ts)
   utils/                       — cross-cutting helpers used by 2+ features (toasts, fetcher, connectivity check, locationSuggest)
@@ -105,7 +109,7 @@ apps/web/src/
   assets/                      — images, SVGs
 ```
 
-Inside a feature folder, only the needed subfolders exist — e.g. `organizations/` has no `hooks/`, `donate-shop-trending/` has no `components/`.
+Inside a feature folder, only the needed subfolders exist — e.g. `events/` has no `services/`, `donate-shop-trending/` has no `components/`.
 A file only lives at the top level (`components/`, `services/`, `utils/`) when more than one feature actually imports it; single-consumer helpers moved into that consumer's feature folder even if they were previously top-level.
 
 Two deliberate exceptions, both added with the organization setup flow's location question ([organizations.md](./organizations.md#where-are-you-based-suggests-and-can-answer-itself)) and both with exactly one consumer today: `components/inputs/Combobox.tsx` and `utils/locationSuggest.ts`.

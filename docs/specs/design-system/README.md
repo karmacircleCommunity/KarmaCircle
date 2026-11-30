@@ -38,7 +38,7 @@ Nothing else is authoritative; this directory is a description of it plus the us
 There is a second, unenforced copy of the tokens in the standalone `karmacircleCommunity/karmacircle-brand` repo (rendered at `brand.karmacircle.org`).
 It is a **manual** copy.
 Changing a token here does not change it there.
-`/brand` in this app is a redirect to that site, not a page ([app/routes/routesConfig.tsx:45](../../../apps/web/src/app/routes/routesConfig.tsx#L45)).
+`/brand` in this app is a redirect to that site, not a page ([app/routes/routesConfig.tsx](../../../apps/web/src/app/routes/routesConfig.tsx)).
 
 ## File map
 
@@ -63,9 +63,9 @@ Changing a token here does not change it there.
 
 - **Tailwind CSS v4** via `@tailwindcss/vite`. There is **no `tailwind.config.js`**; configuration is the `@theme` block in `src/styles/index.css`.
 - `--spacing` is Tailwind's default `0.25rem`. Every numeric spacing utility is `n * 4px`. `p-3.75` is 15px, `size-7.5` is 30px.
-- Tailwind's class scanner only sees **literal strings in source**. A class built by string concatenation at runtime will not be generated. That is why react-select, MUI and the signup toggle are hand-written global CSS ([04-spacing-layout.md](./04-spacing-layout.md#what-cannot-be-tailwind)).
+- Tailwind's class scanner only sees **literal strings in source**. A class built by string concatenation at runtime will not be generated. That is why the rules for react-select, MUI and the signup toggle are hand-written global CSS ([04-spacing-layout.md](./04-spacing-layout.md#what-cannot-be-tailwind)); no source file uses react-select or MUI today.
 - No `.scss` and no CSS Modules remain. Two `.css` files remain inside features (`Donate.css`, `UserProfile.css`) plus the two in `src/styles/`.
-- `styled-components` and `@emotion/styled` are installed transitively by MUI. **No component authors CSS-in-JS.** Do not start.
+- `styled-components`, `@emotion/styled` and the MUI packages are still listed in `apps/web/package.json`, but no source file imports them. **No component authors CSS-in-JS.** Do not start.
 
 ## Change protocol
 

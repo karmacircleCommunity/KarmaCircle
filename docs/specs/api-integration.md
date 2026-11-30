@@ -22,8 +22,13 @@ a couple of functions) instead of throwing — callers must check
 `ResetPassword`, `GetAllOrganizations`, `UpdateMyOrganization`,
 `CreateSponsorshipOrder`, `VerifySponsorshipPayment`, `ReportProblem`,
 `completeProfileApiCall`, `updateUserProfile`, `GoogleAuth`, `successCallback`,
-`Logout`, `CreateEvent`, `JoinEvent`, and `fetchDashboard`. Authenticated
-POST/PATCH calls pass `{ withCredentials: true }` so the backend's session/auth
+`Logout`, `CreateEvent`, `UpdateEvent`, `PublishEvent`, `UnpublishEvent`,
+`DeleteDraft`, `CancelEvent`, `LeaveEvent`, `SetAttendeeCheckIn`,
+`RequestCoverUpload`, `ApproveAttendee`, `DeclineAttendee`, `InviteToEvent`,
+`RevokeInvite`, `FetchAttendeesCsv`, `JoinEvent`, and `fetchDashboard`.
+The later event calls return an `{ ok, ... }` result instead of the raw
+response (see below), and `ReportProblem` returns a boolean or `"tryagain"`.
+Authenticated writes pass `{ withCredentials: true }` so the backend's session/auth
 cookie is sent. Public reads and flows such as email availability, password
 reset, organization directory, and sponsorship calls do not require that cookie.
 
@@ -58,7 +63,10 @@ by both layers above.
 ```js
 userEndpoints:  details(userName), profile, update, report, completeProfile, updateProfile
 organizationEndpoints:  all, details(userName), createEvent, dashboard, mine, taxonomy, follow(handle), profileView(handle), byHandle(handle), directory({...})
-eventEndpoints: create, mine(), invitations(), byHost(handle), byUid(uid), join(uid), registration(uid), directory({ period, search, mode, type, access, page, limit })
+eventEndpoints: create, mine(), invitations(), byHost(handle), byUid(uid), update(uid), publish(uid), unpublish(uid), cancel(uid), coverUpload,
+                join(uid), registration(uid), leave(uid), attendees(uid, params), attendee(uid, id), approveAttendee(uid, id),
+                declineAttendee(uid, id), invites(uid), invite(uid, inviteId), attendeesExport(uid),
+                directory({ period, search, mode, type, access, page, limit })
 ```
 
 The attendee and invitation endpoints added in November 2026: `attendees(uid, { page, limit, search, status })`, `attendee(uid, id)`, `approveAttendee(uid, id)`, `declineAttendee(uid, id)`, `invites(uid)`, `invite(uid, inviteId)` and `attendeesExport(uid)`, and `coverUpload` (November 2026, `POST /uploads/event-covers`, used by `RequestCoverUpload`). The matching calls in `KarmaCircleApi.ts` are `ApproveAttendee`, `DeclineAttendee`, `InviteToEvent` and `RevokeInvite`.
@@ -71,7 +79,7 @@ authEndpoints:  signin, signup, checkEmail, forgotPassword, resetPassword, googl
 `eventEndpoints.all` was removed in November 2026 (only the deleted
 `getEvents()` used it). `eventEndpoints.directory(params)` takes an object with a
 required `period` (`upcoming` or `past`) and optional `search`, `mode`,
-`access` (`open`, `approval` or `invite`), `page` (default 1) and `limit` (default 12), and builds the
+`type` (the kind of event), `access` (`open`, `approval` or `invite`), `page` (default 1) and `limit` (default 12), and builds the
 `GET /events?...` URL; it no longer returns a fixed URL. `eventEndpoints.byHost(handle)`
 is `/events?host=<handle>&limit=100`. There is no `isDirectoryKey` helper: SWR's
 global `mutate` skips `useSWRInfinite` keys, so the directory refreshes itself.
@@ -83,6 +91,8 @@ This list was itself out of date before the September 2026 pass that added
 without this file being updated alongside them. Corrected here rather than left
 compounding; the SWR call-site table below is narrower on purpose (see its own
 intro) and wasn't re-audited beyond adding the one new sponsorship-flow entry.
+
+`organizationEndpoints.createEvent` points at `/organization/createevent`, which the API does not serve, and nothing calls it.
 
 `userEndpoints.update` and `userEndpoints.updateProfile` both exist and point to
 different URLs (`/user/update/profile` vs `/user/update`); check the current
@@ -103,21 +113,23 @@ components. Two fetcher functions exist:
   file) — SWR mutations in this app instead call the relevant
   `KarmaCircleApi.ts` function directly and then call `mutate()`.
 
-Current routed SWR call sites (including `useSWRInfinite`):
+Current routed SWR call sites.
+The lists the API pages go through the shared `hooks/usePagedList.ts`, which wraps `useSWRInfinite`.
 
-| Component                                          | Key                                                                                                 | Purpose                                                                            |
-| -------------------------------------------------- | --------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
-| `Organizations.tsx`                                | `organizationEndpoints.directory()` and taxonomy endpoint                                           | Loads the public organization directory and filter taxonomy                        |
-| `OrganizationProfile.tsx`                          | `organizationEndpoints.byHandle()`, `organizationEndpoints.follow()`, and `eventEndpoints.byHost()` | Loads a public organization profile, authenticated follow state, and hosted events |
-| `OrganizationSetup.tsx` and `useMyOrganization.ts` | `organizationEndpoints.mine` and taxonomy endpoint                                                  | Loads the signed-in organization's editable record and setup taxonomy              |
-| `Dashboard.tsx`                                    | `organizationEndpoints.dashboard`                                                                   | Loads the owner-only organization workspace and its dashboard data                 |
-| `Events.tsx`                                       | `eventEndpoints.directory()` via `useSWRInfinite`                                                   | Loads the public event directory a page at a time; search and filters are applied by the API, not in the browser |
-| `DetailedEvent.tsx`                                | `eventEndpoints.byUid()` and `eventEndpoints.registration()`; `eventEndpoints.join()` through `JoinEvent(uid, note?)`; `eventEndpoints.leave()` through `LeaveEvent()` | Loads public event details and, for a signed-in visitor, saved registration state; joins (with an optional note) and leaves |
-| `HostedEvents.tsx`                                 | `eventEndpoints.byHost()`; `CancelEvent()`, `PublishEvent()`, `UnpublishEvent()`, `DeleteDraft()` | Loads the signed-in organization's hosted events and manages them on My events' Hosting view |
-| `EventAttendees.tsx`                               | `eventEndpoints.attendees()` via `useSWRInfinite`; `eventEndpoints.attendee()` through `SetAttendeeCheckIn()`; `eventEndpoints.attendeesExport()` through `FetchAttendeesCsv()` | Loads the host's attendee list a page at a time, checks people in, downloads CSV |
-| `EditEvent.tsx`                                    | `eventEndpoints.byUid()` through `useEventSnapshot` (one fetch per visit, not `useSWR`); `eventEndpoints.update()` through `UpdateEvent()` (via `useEvent.ts`, which returns the stored event) | Loads one hosted event into the shared form and saves only the changed fields      |
-| `AttendingEvents.tsx`                              | `eventEndpoints.mine()` or `eventEndpoints.invitations()` via `useSWRInfinite`                      | Loads the signed-in account's registrations (Upcoming, Past) or invitations       |
-| `ProfileSetup.tsx`                                 | `userEndpoints.profile`                                                                             | Loads the signed-in individual's saved profile answers                             |
+| Component                                          | Key                                                                                                                                                                                            | Purpose                                                                                                                     |
+| -------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `Organizations.tsx`                                | `organizationEndpoints.directory()` via `usePagedList`, and the taxonomy endpoint                                                                                                              | Loads the public organization directory a page at a time, and the filter taxonomy                                           |
+| `OrganizationProfile.tsx`                          | `organizationEndpoints.byHandle()`, `organizationEndpoints.follow()`, and `eventEndpoints.byHost()`                                                                                            | Loads a public organization profile, authenticated follow state, and hosted events                                          |
+| `OrganizationSetup.tsx` and `useMyOrganization.ts` | `organizationEndpoints.mine` and taxonomy endpoint                                                                                                                                             | Loads the signed-in organization's editable record and setup taxonomy                                                       |
+| `Dashboard.tsx`                                    | `organizationEndpoints.dashboard`                                                                                                                                                              | Loads the owner-only organization workspace and its dashboard data                                                          |
+| `Events.tsx`                                       | `eventEndpoints.directory()` via `usePagedList`                                                                                                                                                | Loads the public event directory a page at a time; search and filters are applied by the API, not in the browser            |
+| `DetailedEvent.tsx`                                | `eventEndpoints.byUid()` and `eventEndpoints.registration()`; `eventEndpoints.join()` through `JoinEvent(uid, note?)`; `eventEndpoints.leave()` through `LeaveEvent()`                         | Loads public event details and, for a signed-in visitor, saved registration state; joins (with an optional note) and leaves |
+| `HostedEvents.tsx`                                 | `eventEndpoints.byHost()`; `CancelEvent()`, `PublishEvent()`, `UnpublishEvent()`, `DeleteDraft()`                                                                                              | Loads the signed-in organization's hosted events and manages them on My events' Hosting view                                |
+| `EventAttendees.tsx`                               | `eventEndpoints.attendees()` via `usePagedList`; `eventEndpoints.attendee()` through `SetAttendeeCheckIn()`; `eventEndpoints.attendeesExport()` through `FetchAttendeesCsv()`                  | Loads the host's attendee list a page at a time, checks people in, downloads CSV                                            |
+| `EditEvent.tsx`                                    | `eventEndpoints.byUid()` through `useEventSnapshot` (one fetch per visit, not `useSWR`); `eventEndpoints.update()` through `UpdateEvent()` (via `useEvent.ts`, which returns the stored event) | Loads one hosted event into the shared form and saves only the changed fields                                               |
+| `AttendingEvents.tsx`                              | `eventEndpoints.mine()` or `eventEndpoints.invitations()` via `usePagedList`                                                                                                                   | Loads the signed-in account's registrations (Upcoming, Past) or invitations                                                 |
+| `EventInvitePanel.tsx`                             | `eventEndpoints.invites()` and `eventEndpoints.byUid()`; `InviteToEvent()`, `RevokeInvite()`                                                                                                   | Lists, sends and takes back an event's invitations                                                                          |
+| `ProfileSetup.tsx`                                 | `userEndpoints.profile`                                                                                                                                                                        | Loads the signed-in individual's saved profile answers                                                                      |
 
 `CreateEvents.tsx` is routed as a full page at `/organization/events/new` for
 signed-in organization accounts, with or without a live profile. The public directory and
@@ -186,15 +198,12 @@ verified raised totals.
 
 [apps/web/src/statics/Constants.ts](../../apps/web/src/statics/Constants.ts)
 exports `STATUSCODE` (a full HTTP status-code map) and `STATUSMESSAGE` (a set of
-canned backend message strings). `STATUSCODE.OK` is used in a handful of places
-(`useProfileCompletion.ts`, `ProfileUpdate.tsx`) to check
-`data.status === STATUSCODE.OK`; most other call sites just compare raw numbers
-(`response?.status === 201 || response?.status === 200`) inline instead of using
-the constant — prefer `STATUSCODE` in new code for consistency. `STATUSMESSAGE`
-values don't appear to be read anywhere in the frontend; toasts display whatever
-message string the backend response includes (`response?.data?.message`), so
-this constant is effectively documentation of expected backend messages rather
-than live code.
+canned backend message strings). Several call sites compare against
+`STATUSCODE`, while others (such as `useAuth.ts`) still compare raw numbers
+(`response?.status === 201 || response?.status === 200`) inline — prefer
+`STATUSCODE` in new code for consistency. Toasts display whatever message string
+the backend response includes (`response?.data?.message`); `useAuth.ts` is the
+reader of `STATUSMESSAGE`, to recognise `USER_ALREADY_EXISTS`.
 
 ## Toast conventions
 
@@ -204,7 +213,8 @@ All user-facing success/error feedback for API calls goes through
 reports the browser is offline. Follow this pattern for any new API-triggered
 feedback rather than calling `toast.success`/`toast.error` directly.
 `showWarningToast`/`showInfoToast` exist alongside them for a
-needs-attention-but-not-failed case; no current API call site uses either yet.
+needs-attention-but-not-failed case; `DetailedEvent.tsx` uses the warning one
+after a join, and nothing calls `showInfoToast`.
 All four are visually themed through `styles/index.css`'s `--toastify-*`
 overrides, not per-call styling - see [ui-kit.md](./ui-kit.md#toast) and the
 live samples at [brand.karmacircle.org](https://brand.karmacircle.org).

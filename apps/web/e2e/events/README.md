@@ -93,7 +93,7 @@ hours after the start, and moves the past one with the E2E-only
 
 ## Editing and cancelling an event
 
-`event-management.spec.ts` (4 tests, November 2026, plus 2 written 2026-11-26, below). Each test signs its own
+`event-management.spec.ts` (4 tests, November 2026, plus 2 written 2026-11-26 and first run with the whole folder on 2026-11-29, below). Each test signs its own
 organization up through the UI, publishes the profile and an event through the API
 (`event-helpers.ts`), and uses unique names.
 
@@ -110,9 +110,9 @@ organization up through the UI, publishes the profile and an event through the A
   event was cancelled" instead of a form.
 - A second organization sees "You can only edit your own events" on the edit page,
   and the API returns `403` for its edit and cancel calls; the event is unchanged.
-- Not run: the edit form starts from a fresh copy, not the one the event page cached.
+- The edit form starts from a fresh copy, not the one the event page cached.
   The meeting link of a draft is changed through the API after the event page loaded, the form is reached by links only (a full load would empty the cache), it shows the new link, and saving the name keeps that link.
-- Not run: an edit form that cannot load its event shows "Could not load this event" with no form, and "Try again" opens it once the request works.
+- An edit form that cannot load its event shows "Could not load this event" with no form, and "Try again" opens it once the request works.
 
 ## Leave, capacity and the attendee list
 
@@ -287,6 +287,14 @@ These specs passed with the real upload path on 2026-11-29.
 - At 320px wide the page with both tab rows does not scroll sideways.
 
 The other specs that opened `/organization/events` now open `/events/mine?tab=hosting` (`&show=drafts` for drafts).
+
+## Endless scroll on lists
+
+`event-lists-scroll.spec.ts` (2 tests).
+Both serve their pages through `../mock-pages.ts`, so no large data set is needed.
+
+- The events a person is attending load further as they scroll, with row placeholders, no "Load more" button and a closing message.
+- An attendee list keeps its rows when a later page fails, retries on request, and keeps the page and search focus while a new search loads.
 
 ## A brand-new organization
 

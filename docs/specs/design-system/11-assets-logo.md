@@ -26,16 +26,15 @@ Gap is always `gap-2` (8px). The wrapper is always a `<Link to="/">` with `no-un
 | File | Referenced from | Notes |
 | --- | --- | --- |
 | `public/favicon.ico` | `index.html` `<link rel="icon">` | |
-| `public/logo192.png` | `index.html` `<link rel="apple-touch-icon">` | **Missing from `public/`.** The file does not exist. |
+| `public/assets/icons/icon-192x192.png` | `index.html` `<link rel="apple-touch-icon">` | Superseded: this referenced a missing `public/logo192.png`. |
 | `src/assets/pictures/solidarity.png` | `index.html` `<link rel="shortcut icon" href="./src/assets/...">` | A source-tree path in a static tag; it will not resolve in the production build. |
 | `public/assets/icons/icon-{48,72,96,128,144,152,192,384,512}x{...}.png` | `public/manifest.json` | Nine sizes, each `"purpose": "maskable any"` |
 
-`manifest.json`: `short_name`/`name` "KarmaCircle", `start_url` `"./"`, `display` `"standalone"`, `theme_color` `#000000`, `background_color` `#ffffff`.
+`manifest.json`: `short_name`/`name` "KarmaCircle", `start_url` `"./"`, `display` `"standalone"`, `theme_color` and `background_color` `#fffcf7`.
 
-**Chrome color drift.** `index.html` sets `theme-color`, `msapplication-navbutton-color`, `msapplication-TileColor` and `apple-mobile-web-app-status-bar-style` to `#ff5b31`, the pre-rebrand orange, while `manifest.json` sets `theme_color` to `#000000`.
-Neither is the brand.
-The correct value for all of them is `#a8623e`.
-See [14-drift-register.md](./14-drift-register.md#d6).
+**Chrome color.** `index.html` sets `theme-color`, `msapplication-navbutton-color` and `msapplication-TileColor` to `#fffcf7` (`--color-surface`), matching `manifest.json`, and `apple-mobile-web-app-status-bar-style` is `default`.
+Superseded, September 2026: these were the pre-rebrand `#ff5b31` and a `#000000` manifest color ([14-drift-register.md](./14-drift-register.md#d6)).
+`vite-plugin-pwa` in `vite.config.mjs` also declares a manifest with other colors, but the plugin runs with `selfDestroying: true`.
 
 ## Social / SEO imagery
 
@@ -61,17 +60,17 @@ All under [apps/web/src/assets/](../../../apps/web/src/assets/), imported throug
 - `signup-panel-waves.jpg` — **the `SplitPanelLayout` left-panel art**, the one asset the whole focused-flow shell depends on. Rendered `scale-125 object-cover blur-2xl` under a gradient scrim, so it is atmosphere, not an image anyone reads.
 - `authbanner.png`, `authbannerimg.webp` — legacy.
 
-### `pictures/organizations/` — 12 cover photos
-`aarogya-volunteers`, `casa-abierta`, `clearwell-foundation`, `green-corridor-collective`, `himal-light-collective`, `mercy-paws-lagos`, `north-star-shelter`, `pawsitive-pune`, `sandhya-elder-care`, `sunrise-youth-club`, `tanaka-skills-lab`, `ubuntu-learning-trust`. All `.jpg`.
+### Removed
 
-### `pictures/events/` — 12 cover photos
-`adoption-sunday`, `borewell-maintenance-webinar`, `free-vet-clinic-mushin`, `homework-club-new-term`, `library-shelving-weekend`, `mangrove-planting-day`, `monsoon-health-camp-ward-four`, `morning-movement-class`, `night-kitchen-shift`, `night-shift-induction`, `solar-lamp-install`, `welding-intake-day`. All `.jpg`.
+`pictures/organizations/` and `pictures/events/`, the fixture cover photos, were deleted with their fixtures in September 2026.
+One public cover remains for the dashboard demo record: `public/images/organization-covers/riverbend-resilience.jpg`.
 
 ### `pictures/drives/` — 5 landing-rail photos
 `monsoon-health-camp`, `school-library`, `solar-lamps`, `street-dog-van`, `winter-blankets`. All `.jpg`.
 
-### `avatars/` — 5 contributor photos
+### `avatars/` — contributor photos
 `gh-56752104`, `gh-71691473`, `gh-72697074`, `gh-72851613`, `gh-94097778`. Named by GitHub user id.
+`Landing.tsx` imports four of them; `gh-72851613` is not imported.
 
 ### Others
 - `pictures/ProfilePicture.png`
@@ -98,13 +97,15 @@ Covers stand in for the image a real organization or event would upload. They ar
 
 `react-icons` only. There is no in-house icon set and no SVG sprite.
 
+The import counts were taken from the source on 2026-11-30.
+
 | Pack | Imports | Use |
 | --- | --- | --- |
-| `react-icons/fi` (Feather) | **23** | **The house set.** Use this for anything new |
-| `react-icons/fa6` | 5 | Brand marks (GitHub, X, LinkedIn), chevrons |
-| `react-icons/rx` | 3 | `RxCaretDown`, `RxCross2` in `Navbar` |
-| `react-icons/md` | 3 | `MdVerified` |
-| `react-icons/io`, `io5`, `fa`, `tb`, `ri`, `pi`, `gi`, `fc`, `ci`, `bs`, `bi` | 1-2 each | Legacy one-offs. Do not add to these |
+| `react-icons/fi` (Feather) | **46** | **The house set.** Use this for anything new |
+| `react-icons/fa6` | 7 | Brand marks (GitHub, X, LinkedIn), chevrons |
+| `react-icons/rx` | 2 | `RxCaretDown`, `RxCross2` in `Navbar` |
+| `react-icons/md` | 2 | `MdVerified` |
+| `react-icons/fa`, `io`, `ri`, `pi`, `gi`, `fc`, `bs`, `bi` | 1-2 each | Legacy one-offs. Do not add to these |
 
 Sizing is always a Tailwind `size-*`, never a `size` prop: `size-3.5` (14px) in meta rows, `size-4` (16px) for the verified tick and clear icon, `size-4.5` (18px) for the search icon, `size-5` (20px) for the card arrow, `size-6.25` (25px) for the nav caret, `size-7.5` (30px) for the hamburger and avatar.
 

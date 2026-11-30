@@ -13,23 +13,24 @@ That alone covers 4K/5K in most cases without extra breakpoints.
 
 ## Breakpoints in use
 
+The occurrence counts below were recounted on 2026-11-30 from non-comment `.tsx` source, variant-prefixed uses included; they are a snapshot, so recount before relying on one.
+
 | Variant | Query | Occurrences in `.tsx` | Source |
 | --- | --- | --- | --- |
-| `sm:` | `>= 640px` | 180 | Tailwind default |
-| `lg:` | `>= 1024px` | 82 | Tailwind default |
-| `xl:` | `>= 1280px` | 2 | Tailwind default |
-| `md:` | `>= 768px` | 0 | Tailwind default, unused |
-| `max-500px:` | `< 500px` | 86 | `@custom-variant` |
-| `max-430px:` | `< 430px` | 32 | `@custom-variant` |
-| `min-430px:` | `>= 430px` | 1 | `@custom-variant` |
-| `max-[540px]:` | `< 540px` | 20 | arbitrary |
-| `max-[991px]:` | `< 991px` | 14 | arbitrary |
-| `max-[525px]:` | `< 525px` | 11 | arbitrary |
-| `min-[900px]:` | `>= 900px` | 5 | arbitrary |
-| `max-[767px]:` | `< 767px` | 2 | arbitrary |
+| `sm:` | `>= 640px` | 400 | Tailwind default |
+| `lg:` | `>= 1024px` | 111 | Tailwind default |
+| `xl:` | `>= 1280px` | 26 | Tailwind default |
+| `md:` | `>= 768px` | 10 | Tailwind default |
+| `max-500px:` | `< 500px` | 62 | `@custom-variant` |
+| `max-430px:` | `< 430px` | 2 | `@custom-variant` |
+| `min-430px:` | `>= 430px` | 0 | `@custom-variant` |
+| `max-[525px]:` | `< 525px` | 7 | arbitrary |
+| `min-[900px]:` | `>= 900px` | 6 | arbitrary |
 
 **Prefer `sm:` and `lg:` in new code.**
-The arbitrary tiers (`540`, `991`, `525`, `767`) are legacy and each exists in exactly one component family.
+The arbitrary tier `525` is legacy (`Modal.tsx` and the two unmounted profile modals).
+`max-[900px]:` pairs with `min-[900px]:` in `Navbar.tsx`.
+Superseded, 2026-11-30: the `540`, `991` and `767` tiers no longer appear in the code.
 `900px` is meaningful: it is where `SplitPanelLayout` drops its left panel, and it is deliberately not a token for the same reason 430/500 are not (see [01-tokens.md](./01-tokens.md#custom-variants-not-breakpoints)).
 
 Two components additionally branch in **JavaScript** on `window.innerWidth`, re-measured on `resize` (`Navbar.tsx` is *not* one of these, despite an earlier version of this file claiming otherwise — its 900px split is pure CSS, `min-[900px]:flex`/`max-[900px]:block`; see [layout-navigation.md](../layout-navigation.md)):
@@ -62,6 +63,8 @@ The hairline exists only below `lg`, where the brand block and the link columns 
 
 ## Horizontal overflow
 
+Superseded in part: `DirectoryToolbar` no longer has a chip row (it takes a `FilterDropdown` or `FilterMenu`), so the example below is history and a recipe for any future scroller.
+
 A filter row that would wrap into multiple rows above the fold should scroll horizontally instead — at every breakpoint, not just below `sm`.
 `DirectoryToolbar` used to let the row `sm:flex-wrap` once there was room; a ten-option taxonomy (`/organizations`' causes) wrapped into a ragged block with the result count stranded alone, which read as more clutter than the wrap was meant to avoid. September 2026: it never wraps now, full-bleed negative margin matched to the page padding below `sm`, contained within the page padding above it:
 
@@ -74,7 +77,7 @@ sm:mx-0 sm:px-0
 The `-mx-9` must always equal the page's mobile `px-9`.
 If the page padding changes, this changes with it.
 
-`body` carries `overflow-x: hidden` twice in `index.css`; that is a safety net, not a licence to overflow.
+`body` carries `overflow-x: hidden` in `index.css`; that is a safety net, not a licence to overflow.
 
 ## Scroll-linked and transform effects
 

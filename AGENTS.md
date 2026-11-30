@@ -62,9 +62,9 @@ Finish the change and say that tests were not run.
 This repo is worked on by multiple AI agents (and humans), often in separate sessions with no shared memory of what a previous session already checked. This section exists so any agent — new to this repo or not — can answer "do I need to test this, and if so, how" without guessing. Read it once; don't rediscover it per session.
 
 **What exists, in one sentence each:**
-- `apps/api`: Jest + Supertest, per-module suites plus short smoke flows, against a local PostgreSQL test database - `npm test` / `pnpm --filter karmacircle-api test`.
+- `apps/api`: Jest + Supertest, per-module suites plus short smoke flows, against a local PostgreSQL test database - `pnpm --filter karmacircle-api test`.
 - `apps/web`: Vitest unit tests for pure helpers (`src/**/*.test.ts`, `pnpm test:unit`), plus Playwright E2E, organized feature-first under `apps/web/e2e/<feature>/` (mirroring `apps/web/src/features/<feature>/`), each folder with its own `README.md` - `pnpm test` (from `apps/web`, runs the unit tests first, then Playwright) or `npx playwright test e2e/<folder>/` for one feature.
-- Root `pnpm test` runs **both**, concurrently, via Turborepo — the API and the UI, at the same time, no server needs to be running beforehand. This is the one command to reach for by default.
+- Root `pnpm test` runs **both**, concurrently, via Turborepo - the API and the UI, at the same time, no app server needs to be running beforehand, only a local PostgreSQL server. This is the one command to reach for by default.
 
 **The full picture — read before writing or changing a test, not just before running one:**
 [docs/specs/testing.md](./docs/specs/testing.md) (`apps/web`, and how the two apps' suites relate) and [apps/api/docs/specs/testing.md](./apps/api/docs/specs/testing.md) (`apps/api`). `docs/specs/testing.md` has a table pointing at every `apps/web/e2e/<feature>/README.md` — **check whether the feature you're touching already has one before writing new coverage**; it names what's covered, what's deliberately skipped (often because the underlying app code is unreachable/dead, not because testing it was skipped), and feature-specific test-data gotchas. A feature with no `e2e/` folder yet has no E2E coverage at all (see `docs/specs/testing.md#what-this-doesnt-cover`) — that's a gap to flag or fill, not to assume is covered elsewhere.
@@ -73,11 +73,13 @@ This repo is worked on by multiple AI agents (and humans), often in separate ses
 - Touched `apps/api/src/**`? Run `apps/api`'s Jest suite (`pnpm --filter karmacircle-api test`) at minimum. If you touched a module with no test file (check the coverage table in `apps/api/docs/specs/testing.md`), that's a gap — consider adding one rather than shipping the module still untested.
 - Touched `apps/web/src/features/<name>/**`? Check whether `apps/web/e2e/<name>/` exists. If it does, run it (`npx playwright test e2e/<name>/`) and update it if the change affects behavior that folder's README says is covered. If it doesn't exist yet, the change is going out with zero automated coverage — say so plainly rather than implying it's tested.
 - Touched something both sides depend on (a route contract, shared config, `app.ts`, `env.ts`) — run the full `pnpm test` from the repo root.
-- Before claiming a bug is fixed or a feature works: reproduce it (or the feature's happy path) through the relevant test tooling or a manual check first — see CLAUDE.md's "start with reproducing the bug" rule. A claim of "tested" that wasn't actually run through anything is worse than saying it wasn't tested.
+- Before claiming a bug is fixed or a feature works: reproduce it (or the feature's happy path) through the relevant test tooling or a manual check first. A claim of "tested" that wasn't actually run through anything is worse than saying it wasn't tested.
 
 **Never point a test - new or existing - at real local dev.** Both suites are isolated by design specifically so an agent can run them without touching a developer's actual running `pnpm dev` session or its data: dedicated ports (3001/5051 vs. local dev's 3000/5050), separate `karmacircle_test` and `karmacircle_e2e` databases, and a test-only mail outbox instead of real email. If you're ever tempted to hardcode `localhost:3000`/`:5050` into a test, that's a sign something's wired wrong - see `docs/specs/testing.md`'s isolation table.
 
-The `CI` workflow runs workspace lint, API and frontend type checks, builds, and both test suites for pull requests.
+The `CI` workflow runs workspace lint, API and frontend type checks, builds, the API tests and the web unit tests for pull requests.
+A condition bug in `.github/workflows/ci.yml` currently skips the browser tests there (noted 2026-11-30).
+Superseded, 2026-11-30: this said that pull requests run both test suites.
 The active GitHub ruleset for `main` requires the `validate` check for pull requests; a workflow file alone does not block merges.
 When working locally, "I made this change" and "I ran the tests for this change" are different claims; report exactly what ran.
 
@@ -98,16 +100,16 @@ When a change touches both sides (a new field, a renamed route, a changed status
 Concrete "don't reintroduce this" rules, accumulated as issues get found and fixed. Add to this list as you go — see the "Keep the specs honest" section in `CLAUDE.md`.
 
 **Frontend (`apps/web`):**
-- For new frontend auth-gated UI, use `useSelector(selectIsLoggedIn)` as the saved app-session check. Do not require `Cookies.get("Token")`: Google OAuth sets that cookie as `httpOnly`, so browser JavaScript cannot read it. `Events.tsx` still has an extra cookie check on its create-event control; do not copy that inconsistency into new UI. Backend routes must still enforce access through `requireAuth`. See `docs/specs/state-management.md`.
+- For new frontend auth-gated UI, use `useSelector(selectIsLoggedIn)` as the saved app-session check. Do not require `Cookies.get("Token")`: the API sets that cookie as `httpOnly` on every sign-in path, so browser JavaScript cannot read it. Superseded, 2026-11-30: the extra cookie check that `Events.tsx` had on its create-event control is gone, and it now uses `selectIsLoggedIn` with the account type. Backend routes must still enforce access through `requireAuth`. See `docs/specs/state-management.md`.
 - Don't add another logout cleanup path. The routed `Navbar.tsx` calls `Logout()`, then clears local storage and dispatches `resetUserData()`; the unrouted `UserProfile.tsx` calls `Logout()` but does not reset Redux state. If you touch logout, prefer consolidating into one shared helper and check both call sites.
-- Don't wire new event-creation UI to `updateUserProfile`/`PATCH /user/update`. The routed `CreateEvent.tsx` modal does this today by mistake. `CreateEvents.tsx` calls the real `POST /events/create` endpoint but is not routed; confirm the intended form behavior before wiring it in.
+- Don't wire new event-creation UI to `updateUserProfile`/`PATCH /user/update`. The routed `CreateEvents.tsx` page (`/organization/events/new`) creates events through `POST /events/create`. Superseded, 2026-11-30: the `CreateEvent.tsx` modal that used the profile endpoint was deleted in November 2026, and `CreateEvents.tsx` is no longer unrouted.
 - `organizationEndpoints.details(userName)` is a legacy endpoint builder with no active frontend call site. The public organization page uses `organizationEndpoints.byHandle()`.
 
 **Backend (`apps/api`):**
 - Don't add a new ad-hoc auth check. `requireAuth` (`apps/api/src/middleware/auth.ts`) reading the `Token` cookie is the one mechanism this API uses — see `apps/api/docs/specs/auth.md`.
 - Don't return a raw user row or `IUser` to a client. Always go through `userService.sanitize()` or `userService.toPublicUser()` - see `apps/api/docs/specs/users.md`.
-- Don't add a new "create X, checking uniqueness first" flow that assumes the existence-check-then-save pattern is race-safe - it isn't (see the `userName`/`productSlug` races cataloged in `apps/api/docs/specs/known-issues.md`); rely on a unique constraint; the error handler turns the violation into a `409`.
-- Don't wire a new mutation to identify "which user" purely by an `email` string in the request body without also gating it behind `requireAuth`. `POST /product/cart/add` already does this and it's cataloged as the most significant access-control gap in the codebase, not a pattern to repeat — see `apps/api/docs/specs/known-issues.md#products`.
+- Don't add a new "create X, checking uniqueness first" flow that assumes the existence-check-then-save pattern is race-safe - it isn't (unique constraints now cover `userName` and `productSlug`; see `apps/api/docs/specs/known-issues.md#users`); rely on a unique constraint; the error handler turns the violation into a `409`.
+- Don't wire a new mutation to identify "which user" purely by an `email` string in the request body without also gating it behind `requireAuth`. Superseded, 2026-11-30: `POST /product/cart/add` used to do this and is now behind `requireAuth`, changing only the caller's own cart; do not bring the pattern back - see `apps/api/docs/specs/known-issues.md#products`.
 
 ## when you're not sure which duplicate a request means
 

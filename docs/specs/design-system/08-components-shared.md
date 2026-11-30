@@ -1,8 +1,8 @@
 # 08 — Shared components
 
 Everything in [apps/web/src/components/](../../../apps/web/src/components/).
-The barrel is [components/index.ts](../../../apps/web/src/components/index.ts) and exports: `BacktoTop`, `Button`, `Combobox`, `DirectoryToolbar`, `Dropdown` (and the `DropdownOption` type), `Footer`, `Header`, `Loading`, `Modal`, `Navbar`, `ScrollProgress`, `SmoothScroll`.
-Not in the barrel, import by path: `ClickAwayListener`, `ComponentHelmet`, `SplitPanelLayout`.
+The barrel is [components/index.ts](../../../apps/web/src/components/index.ts) and exports: `BacktoTop`, `Button`, `Combobox`, `DirectoryToolbar`, `Dropdown` (and the `DropdownOption` type), `FilterDropdown`, `FilterMenu` (and the `FilterGroup` type), `Footer`, `Header`, `InfiniteScroll`, `Loading`, `Modal`, `Navbar`, `ScrollProgress`, `Skeleton`, `SkeletonCard`, `SkeletonRegion`, `SkeletonRows`, `SkeletonText`, `SmoothScroll`.
+Not in the barrel, import by path: `AppLoading`, `ClickAwayListener`, `ComponentHelmet`, `SkipLink`, `SplitPanelLayout`, and the shared setup-flow components in `components/setup/`.
 
 **Prefer the barrel** (`@components`) for anything exported there.
 
@@ -144,7 +144,7 @@ rounded-md bg-white shadow-[...color-mix(...12.5%...)]
 A disclosure, not an ARIA menu: the trigger carries `aria-expanded` and `aria-controls`, and the panel holds ordinary links plus a Logout `<button>`.
 It closes on Escape (focus returns to the trigger if it was inside), on a press outside, when keyboard focus moves out of it, and when an entry is chosen.
 
-Positioned off a `relative` wrapper around the "Profile" trigger itself (October 2026 — supersedes a fixed `top-10 right-17.75` anchored to the whole nav row's own `relative`). That fixed offset was calibrated for one specific nav padding and drifted out from under the trigger at other widths — confirmed live, the panel's right edge landing tens of pixels inside the trigger's own right edge rather than flush with it. `top-full right-0 mt-2` tracks the trigger exactly at every width instead, nav padding included, with no magic number to keep in sync. `w-50` = 200px, radius 6px. The `.nav_dropdown_visible` class (below) no longer carries its own `top` override for the same reason — `top-full` already does that job correctly.
+Positioned off a `relative` wrapper around the "Profile" trigger itself (October 2026 — supersedes a fixed `top-10 right-17.75` anchored to the whole nav row's own `relative`). That fixed offset was calibrated for one specific nav padding and drifted out from under the trigger at other widths — confirmed live, the panel's right edge landing tens of pixels inside the trigger's own right edge rather than flush with it. `top-full right-0 mt-2` tracks the trigger exactly at every width instead, nav padding included, with no magic number to keep in sync. `w-50` = 200px, radius 6px. Superseded, November 2026: the `.nav_dropdown_visible` class is gone; the panel's visibility is React state.
 Rows: `flex justify-between rounded-5px p-2.5 font-outfit text-base leading-none font-normal text-brand-secondary hover:bg-black/[3.5%]`.
 Separators: `h-px w-full bg-black/5`, `role="separator"` (October 2026 — was the drifted `bg-[#e2e5e883]`; see [02-color.md](./02-color.md)).
 Draft-organization row is `text-brand`, `font-medium`, `hover:bg-brand/8`, with a trailing `size-1.5` brand dot, `data-cy="nav-finish-setup"`.
@@ -188,7 +188,7 @@ sm:gap-8 sm:py-12 lg:flex-row lg:items-center lg:px-12 lg:py-16
 mx-auto flex max-w-6xl flex-col gap-8 px-9 py-10
 sm:gap-10 sm:py-12 lg:flex-row lg:justify-between lg:px-12 lg:py-16
 ```
-- Wordmark: 6px dot (`size-2` here is 8px; the footer uses `size-2` too) plus `font-outfit text-lg leading-none font-medium tracking-tight text-white sm:text-xl`.
+- Wordmark: an 8px dot (`size-2`) plus `font-outfit text-lg leading-none font-medium tracking-tight text-white sm:text-xl`.
 - Tagline: `font-poppins text-xs text-white/50 sm:text-body`.
 - Social icons: `size-[1.1rem] text-white/60 hover:text-brand`, `target="_blank" rel="noopener noreferrer"`, `aria-label` from config.
 - Column heading: `font-outfit text-caption font-medium tracking-[0.12em] text-white/50 uppercase`.
@@ -484,8 +484,8 @@ Body: one column, two from `sm` up; a segmented group spans both. Rows are `roun
 [components/inputs/Combobox.tsx](../../../apps/web/src/components/inputs/Combobox.tsx).
 A text field that suggests without insisting: whatever is typed is the value, and a suggestion is only ever a shortcut to typing it.
 
-That distinction is why this is not react-select (already a dependency, and correct for closed-set cases).
-react-select's free-text mode is `creatable`, which announces "create option" for what is really just a place that already exists.
+That distinction is why this is not react-select (correct for closed-set cases).
+(react-select is still listed in `package.json`, but no source file imports it.) react-select's free-text mode is `creatable`, which announces "create option" for what is really just a place that already exists.
 
 **The caller owns the matching.** It passes `options` already filtered and ordered.
 The component owns only what a combobox has to own: open state, the active row, the keyboard, and the ARIA.
@@ -532,6 +532,7 @@ Used today by the organization setup flow's city and state question.
 ## `Loading`
 
 [components/Loading.tsx](../../../apps/web/src/components/Loading.tsx).
+No routed page renders it; the only JSX use is in the unrouted `Donate.tsx`.
 
 ```
 w-screen text-center
@@ -545,6 +546,7 @@ Note `animate-spin` is **not** `motion-safe:`-gated; a loading indicator is stat
 ## `BacktoTop`
 
 [components/buttons/BacktoTop.tsx](../../../apps/web/src/components/buttons/BacktoTop.tsx).
+Built but not mounted anywhere.
 
 Appears once `document.documentElement.scrollTop > 250`, on a **300ms debounced** scroll listener.
 
@@ -625,5 +627,5 @@ The list draws its own placeholders, because they have to sit in its grid.
 - Helpers for paged answers are in [utils/pagedList.ts](../../../apps/web/src/utils/pagedList.ts): `hasMorePages` and `uniqueItems` (an item that moved between pages is shown once).
 - With `useSWRInfinite`, do not use `revalidateAll`: it refetches every page each time one is added.
 
-Used by `/events`.
+Used by `/events`, `/organizations`, My Events' Attending view and the event attendee list.
 Everything below the list is only reachable once it has all loaded, so think before using it on a page whose footer matters and whose list is long.

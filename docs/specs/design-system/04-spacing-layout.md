@@ -42,29 +42,30 @@ Observed shells, all real:
 | `mx-auto max-w-6xl px-9 py-12 sm:px-10 lg:px-12 lg:py-16` | directory page bodies |
 | `mx-auto max-w-6xl px-9 py-16 sm:py-24 lg:px-12 lg:py-32` | landing sections |
 | `mx-auto max-w-6xl px-9 pt-8 sm:px-10 lg:px-12 lg:pt-12` | directory page headers |
-| `mx-auto max-w-7xl px-9 pt-10 pb-6 sm:px-10 lg:px-12 lg:pt-14` | wide page headers |
-| `mx-auto max-w-7xl px-9 pb-20 sm:px-10 lg:px-12` | wide grids |
+| `mx-auto max-w-7xl px-9 pt-10 pb-6 sm:px-10 lg:px-12 lg:pt-14` | none today (superseded: the directory headers are `max-w-6xl`) |
+| `mx-auto max-w-7xl px-9 pb-20 sm:px-10 lg:px-12` | none today (superseded: the directory grids are `max-w-6xl`) |
 | `mx-auto max-w-4xl px-9 pt-10 pb-20 sm:px-10 lg:px-12 lg:pt-14` | narrow article pages |
 | `mx-auto max-w-3xl px-9 py-24 sm:px-10 lg:px-12` | prose pages |
 | `mx-auto max-w-2xl px-9 pt-14 pb-24 sm:px-10 lg:px-12 lg:pt-20` | single-column forms |
 
 ## Max-width scale
 
+The use counts below were recounted on 2026-11-30 from non-comment `.tsx` source, variant-prefixed uses included; they are a snapshot, so recount before relying on one.
+
 | Utility | Value | Uses |
 | --- | --- | --- |
-| `max-w-xs` | 320px | 1 |
-| `max-w-sm` | 384px | 5 (the `SplitPanelLayout` right-panel default) |
-| `max-w-md` | 448px | 4 (the split-panel aside, footer newsletter copy) |
-| `max-w-lg` | 512px | 1 |
-| `max-w-xl` | 576px | 8 (section headings and leads) |
-| `max-w-2xl` | 672px | 4 |
+| `max-w-xs` | 320px | 2 |
+| `max-w-sm` | 384px | 9 (includes the `SplitPanelLayout` right-panel default) |
+| `max-w-md` | 448px | 11 (includes the split-panel aside and footer newsletter copy) |
+| `max-w-lg` | 512px | 2 |
+| `max-w-xl` | 576px | 11 (section headings and leads) |
+| `max-w-2xl` | 672px | 7 |
 | `max-w-3xl` | 768px | 2 |
 | `max-w-4xl` | 896px | 1 |
-| `max-w-6xl` | **1152px** | 11 — the default content cap |
-| `max-w-7xl` | 1280px | 4 — wide grids only |
+| `max-w-6xl` | **1152px** | 23 - the default content cap |
+| `max-w-7xl` | 1280px | 1 (`OrganizationProfileEditor.tsx`) - wide layouts only |
 | `max-w-prose` | 65ch | 2 |
 | `max-w-76` | 304px | 1 |
-| `max-w-250` | 1000px | 1 |
 
 Vertical section rhythm: `py-16 sm:py-24 lg:py-28` (64 / 96 / 112px) and `py-16 sm:py-24 lg:py-32` (64 / 96 / 128px).
 Tighten vertical padding at mobile rather than reusing the desktop value; a narrow screen turns a comfortable desktop stack into an undifferentiated column.
@@ -110,12 +111,14 @@ A second instance of the same principle: the react-toastify override uses `:root
 ## What cannot be Tailwind
 
 Tailwind's scanner only sees literal strings in source.
-These four things are therefore hand-written global CSS in `index.css`, correctly:
+These things are therefore hand-written global CSS in `index.css`:
 
 1. **react-select** generated class names: `.css-13cymwt-control`.
 2. **MUI** generated/internal class names: `.MuiMenuItem-root`, `.css-o4b71y-MuiAccordionSummary-content`, `.CreateEvents_date_range .MuiFormControl-root`, `.MuiInputBase-input`.
 3. **The signup Individual/Organization toggle** (`.custom-checkbox`), an `input:checked`-driven pseudo-element switch using `content: attr(...)`. Fixed geometry: 250 x 40px, 15px, `border-radius: 20px` on the wrapper and `8px` on the switch, thumb inset 3px, `transition: all 0.3s ease`.
-4. **The Navbar account dropdown** visibility class (`.nav_dropdown_visible`), toggled by `Navbar.tsx` through direct `classList` manipulation rather than React state. Sets `display:flex; z-index:100` (October 2026 — dropped its own `top:60px`, now that `.nav_dropdown` positions off a `relative` wrapper around its own trigger instead of a fixed offset; see [08-components-shared.md](./08-components-shared.md#account-dropdown)).
+
+No source file imports react-select or MUI today, so items 1 and 2 style nothing.
+Superseded, November 2026: a fourth item, the `.nav_dropdown_visible` class, is gone; the Navbar account dropdown is React state ([08-components-shared.md](./08-components-shared.md#account-dropdown)).
 
 Also global, and not stylable any other way:
 

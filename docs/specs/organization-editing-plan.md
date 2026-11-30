@@ -10,6 +10,7 @@ It separates current behavior from the proposed editing experience so coding age
 3. `useAuth` sends a new organization to `/organization/setup`.
 4. The owner can leave setup and return later; the draft remains private and absent from the public directory.
 5. The setup wizard saves the About, Reach, and Support steps to `PATCH /organizations/me`.
+   Found 2026-11-30: the Reach save publishes the record and the page switches to the editor, so the Support step is not reached in the normal flow ([known issues](./known-issues.md#organization-support-cannot-be-switched-on-in-the-web-app)).
 6. The backend changes draft to live when description, organization type, at least one focus area, team size, and city are present.
 7. A live organization appears in `/organizations` and `/organization/:handle`.
 

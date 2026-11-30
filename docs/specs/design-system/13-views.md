@@ -1,7 +1,8 @@
 # 13 — Views
 
 Route table from [app/routes/routesConfig.tsx](../../../apps/web/src/app/routes/routesConfig.tsx).
-All routes render inside `App.tsx`, which mounts `SmoothScroll`, `ScrollProgress` (outside the router, so it survives navigation) and the router.
+All routes render inside `App.tsx`, which mounts `SmoothScroll`, `SkipLink`, `ScrollProgress` (outside the router, so it survives navigation), the toast container and the router.
+Inside the router, `RouteErrorBoundary` and `Suspense` wrap the routes, and every routed page except `Home` is lazy-loaded.
 
 | Path | Component | Shell | Chrome |
 | --- | --- | --- | --- |
@@ -11,14 +12,17 @@ All routes render inside `App.tsx`, which mounts `SmoothScroll`, `ScrollProgress
 | `/auth/signin` | `Auth` (same component) | `AuthLayout` | No navbar, no footer |
 | `/auth/forgot-password` | `ForgotPassword` (lazy, protected) | `AuthLayout` | No navbar, no footer |
 | `/auth/reset-password/:token` | `ResetPassword` (lazy, protected) | `AuthLayout` | No navbar, no footer |
-| `/user/setup` | `ProfileSetup` (behind `RequireSignIn`) | Standard page | Navbar, Footer |
+| `/user/setup` | `ProfileSetup` (behind `RequireSignIn`) | `SetupLayout` -> `SplitPanelLayout` | No navbar, no footer |
 | `/organizations` | `Organizations` | Standard page + `DirectoryToolbar` | Navbar, Footer |
-| `/organization/setup` | `OrganizationSetup` | `SetupLayout` -> `SplitPanelLayout` | No navbar, no footer |
+| `/organization/setup` | `OrganizationSetup` | Draft: `SetupLayout` -> `SplitPanelLayout`. Live: standard page (`OrganizationProfileEditor`) | Draft: no navbar, no footer. Live: Navbar, Footer |
 | `/organization/events` | redirect to `/events/mine?tab=hosting` | - | - |
 | `/organization/:userName` | `OrganizationProfile` | Standard page | Navbar, Footer |
-| `/dashboard` | `Dashboard` | Standard page | Navbar, Footer |
+| `/dashboard` | `Dashboard` | Standard page | Navbar; no footer on the dashboard itself (the setup gate's panel has one) |
 | `/events` | `Events` | Standard page + `DirectoryToolbar` | Navbar, Footer |
 | `/events/mine` | `MyEvents` (behind `RequireSignIn`): Attending for everyone, plus Hosting for organizations | Standard page | Navbar, Footer |
+| `/organization/events/new` | `CreateEvents` (behind `RequireSignIn`) | Standard page, gated by account type | Navbar, Footer |
+| `/organization/events/:eventId/edit` | `EditEvent` (behind `RequireSignIn`) | Standard page | Navbar, Footer |
+| `/organization/events/:eventId/attendees` | `EventAttendees` (behind `RequireSignIn`) | Standard page, gated by account type | Navbar, Footer |
 | `/events/:eventId` | `DetailedEvent` | Standard page | Navbar, Footer |
 | `*` | `Error404` | Standard page | Navbar, Footer |
 
@@ -39,13 +43,13 @@ All routes render inside `App.tsx`, which mounts `SmoothScroll`, `ScrollProgress
 | The user is | Shell |
 | --- | --- |
 | Browsing (landing, directories, profiles, detail, 404) | Standard page: Navbar + content + Footer |
-| Mid-flow and must not wander off (auth, org setup) | `SplitPanelLayout`, no navbar, no footer |
+| Mid-flow and must not wander off (auth, draft organization setup, profile setup) | `SplitPanelLayout`, no navbar, no footer |
 
 There is no third shell. If a new flow needs one, it needs `SplitPanelLayout` with a different `aside`, not a new layout component.
 
 ## Ambiguity warning
 
-`apps/web` has several places where two components do overlapping things: two profile-edit modals, and two auth-validation systems.
+`apps/web` has several places where two components do overlapping things: two profile-edit modals (neither is mounted), and two auth-validation systems.
 Superseded, 2026-11-30: the retired event form `CreateEvent.tsx` has been deleted, and `CreateEvents.tsx` is the one event form.
 `UserProfile.tsx` is an unrouted legacy profile prototype; the only routed public profile is the organization profile.
 All are catalogued in [docs/specs/known-issues.md](../known-issues.md).

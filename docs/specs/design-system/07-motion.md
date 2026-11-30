@@ -53,7 +53,7 @@ Anything consuming these must keep its own JS timeout in step with the CSS durat
 | `cubic-bezier(0.16, 1, 0.3, 1)` | Every entrance. The house ease-out. |
 | `cubic-bezier(0.4, 0, 1, 1)` | Every exit. Ease-in. |
 | `ease-out` | Hover transforms, card lift, arrow nudge |
-| `ease-in-out` | `Button` variants, `BacktoTop`, nav scrim |
+| `ease-in-out` | `Button` variants, `BacktoTop` |
 | `linear` | `orbit` |
 | `"none"` (GSAP) | Every scrub-driven tween, so it tracks scroll exactly |
 | `"power3.out"` (GSAP) | `DrivesRail` funding bars |
@@ -61,10 +61,8 @@ Anything consuming these must keep its own JS timeout in step with the CSS durat
 | Duration | Where |
 | --- | --- |
 | 200ms | Color transitions on links, filters, inputs, `Button` variants |
-| 300ms | Card hover, dot scale, underline wipe, arrow nudge, nav scrim |
+| 300ms | Card hover, dot scale, underline wipe, arrow nudge |
 | 500ms | Card image `scale-105`, `BacktoTop` |
-| 400ms | `CreateEvent` tile shadow |
-| 1000ms | `.nav_dropdown` panel (`transition-all duration-1000`) |
 
 ## App-wide interaction conventions
 
@@ -72,9 +70,9 @@ Anything consuming these must keep its own JS timeout in step with the CSS durat
 | --- | --- |
 | Button press | `motion-safe:active:scale-97`, on both `Button` variants |
 | Card hover | `motion-safe:hover:-translate-y-1` + brand glow |
-| Card hover, richer variant | `OrganizationCard` only (September 2026): `motion-safe:hover:-translate-y-1.5` + a bigger glow, title to `text-brand`, arrow gains a filled `bg-brand/10` circle behind it. See that component's own doc comment and [14-drift-register.md](./14-drift-register.md) for why `EventCard`/`EventsMarqueeCards` don't (yet) match it |
+| Card hover, richer variant | `OrganizationCard` only (September 2026): `motion-safe:hover:-translate-y-1.5` + a bigger glow, title to `text-brand`, arrow gains a filled `bg-brand/10` circle behind it. See that component's own doc comment and [14-drift-register.md](./14-drift-register.md) for why `EventCard` doesn't (yet) match it |
 | Card image hover | `motion-safe:group-hover:scale-105`, 500ms |
-| Magnetic CTA hover | `useMagnetic()` — the element leans toward the cursor; press/hover feedback moves to colour/shadow since the hook owns `transform`. `OpenSource.tsx`'s primary CTA, and (September 2026) both directories' one primary action: `Organizations.tsx`'s "Your dashboard" and `Events.tsx`'s "Create an event" |
+| Magnetic CTA hover | `useMagnetic()` — the element leans toward the cursor; press/hover feedback moves to colour/shadow since the hook owns `transform`. `OpenSource.tsx`'s primary CTA, and `Organizations.tsx`'s "Your dashboard" (September 2026). `Events.tsx`'s "Create an event" is not magnetic |
 | Nav link hover | Directional underline wipe: `after:origin-right after:scale-x-0` at rest, `hover:after:origin-left hover:after:scale-x-100`. It sweeps through rather than rubber-banding back. 1px, `bg-brand`, `after:-bottom-1.5` |
 | Logo hover | The 8px brand dot scales to `1.25` on hover of the whole link, not of itself. An 8px hit target is not a hover affordance; the wordmark next to it is. Wordmark shifts to `text-brand` |
 | Arrow hover | `motion-safe:group-hover:translate-x-0.5 motion-safe:group-hover:-translate-y-0.5` |
@@ -102,10 +100,10 @@ Two details that must survive any edit, besides the "each element once" rule abo
 
 **A scope containing async-loaded content needs a dependency array keyed on that data**, not the default `[]` (mount-only).
 This has now caused the same bug twice: `OrganizationProfile.tsx` called it with no `deps` and its `data-reveal` elements stayed at their pre-animation opacity indefinitely.
-`Organizations.tsx` and `Events.tsx` guard against it by keying on `[results.length, domain/cause]`; `OrganizationProfile.tsx` now keys on `[organization.userName]`.
+`Organizations.tsx` keys on `[results.length, domain]`, `Events.tsx` on the result count, filters and search, and `OrganizationProfile.tsx` on `[organization.userName, events.length]`.
 Treat "content behind this scope arrives from an API" as a hard requirement for a dependency array.
 
-Consumers: `HowItWorks`, `DrivesRail`, `OpenSource`, `Organizations`, `Events`, `OrganizationProfile`.
+Consumers: `HowItWorks`, `DrivesRail`, `OpenSource`, `Organizations`, `Events`, `OrganizationProfile`, `DetailedEvent`.
 `OrganizationCard` and `EventCard` carry `data-reveal` and are inert unless an ancestor scopes the hook.
 
 ### `useMagnetic({ strength, max })`
@@ -117,7 +115,7 @@ Writes through `gsap.quickTo`, so there is no React state at pointer-event frequ
 **It owns the element's `transform`.**
 An inline transform beats a class, so a magnetic element must not also carry `hover:-translate-*` or `active:scale-*`; those would silently do nothing.
 Express press and hover feedback in **color** on magnetic elements.
-Used by `OpenSource.tsx`'s primary CTA.
+Used by `OpenSource.tsx`'s primary CTA and the "Your dashboard" button on `/organizations`.
 
 ### `useReducedMotion()`
 
