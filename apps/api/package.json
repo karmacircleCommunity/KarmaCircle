@@ -34,7 +34,7 @@
     "express": "^4.22.3",
     "express-rate-limit": "^7.1.5",
     "helmet": "^7.1.0",
-    "js-yaml": "^4.1.0",
+    "js-yaml": "^5.5.0",
     "jsonwebtoken": "^9.0.0",
     "passport": "^0.6.0",
     "passport-google-oauth20": "^2.0.0",
