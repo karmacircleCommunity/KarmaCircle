@@ -1,4 +1,5 @@
 import "dotenv/config";
+import type { AddressInfo } from "node:net";
 import { createApp } from "./app";
 import { closeDatabase, connectToDatabase } from "./config/database";
 import { env } from "./config/env";
@@ -9,7 +10,9 @@ async function main() {
 
   const app = createApp();
   const server = app.listen(env.PORT, () => {
-    logger.info(`API is running on port ${env.PORT}`);
+    // The port the server opened, which is not always the one asked for.
+    const { port } = server.address() as AddressInfo;
+    logger.info(`API is running on port ${port}`);
   });
 
   const shutdown = (signal: string) => {
