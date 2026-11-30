@@ -1,7 +1,7 @@
 /**
  * Every PostgreSQL table, for drizzle-kit. Each table is defined beside the
  * module that owns it; this file only gathers them. Change a table there, then
- * run `npm run db:generate` to write the SQL migration under `migrations/`.
+ * run `pnpm db:generate` to write the SQL migration under `migrations/`.
  */
 export * from "../middleware/rate-limit.model";
 export * from "../modules/events/event.model";

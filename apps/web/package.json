@@ -23,8 +23,6 @@
     "karmacircle community frontend app"
   ],
   "dependencies": {
-    "@commitlint/cli": "^21.2.1",
-    "@commitlint/config-conventional": "^21.2.0",
     "@emotion/react": "^11.11.3",
     "@emotion/styled": "^11.11.0",
     "@gsap/react": "^2.1.2",
@@ -72,7 +70,7 @@
     "test:report": "playwright show-report",
     "test:unit": "vitest run",
     "test:unit:watch": "vitest",
-    "docker-frontend": "docker-compose -f docker-compose.dev.yaml up --build"
+    "docker-frontend": "docker compose -f docker-compose.dev.yaml up --build"
   },
   "browserslist": {
     "production": [
@@ -100,8 +98,6 @@
     "eslint-plugin-react": "^7.32.2",
     "eslint-plugin-tailwindcss": "^4.2.0",
     "globals": "^17.11.0",
-    "husky": "^9.1.7",
-    "lint-staged": "^17.3.0",
     "prettier": "^3.1.1",
     "tailwindcss": "^4.3.3",
     "typescript": "^6.0.3",
@@ -115,15 +111,5 @@
       "eslint --fix",
       "prettier --write"
     ]
-  },
-  "overrides": {
-    "@vercel/cli-config": {
-      "zod": "^4.6.6"
-    },
-    "postcss": "^8.5.26",
-    "micromatch": "^4.0.8",
-    "lint-staged": {
-      "yaml": "^2.9.0"
-    }
   }
 }

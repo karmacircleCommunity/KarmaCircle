@@ -64,4 +64,4 @@ Install the browsers first, as described in [Running tests](./LocalDevSetup.md#r
 - [Known issues](./specs/known-issues.md) before touching related code.
 
 Follow the existing feature-first structure, keep types accurate and run the checks before opening a pull request.
-Git hooks are not installed automatically, so lint your changes yourself.
+`pnpm install` sets up Git hooks that lint and format staged files and check the commit message.

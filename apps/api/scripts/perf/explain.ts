@@ -2,11 +2,11 @@
  * Runs the API's real read paths against `karmacircle_perf`, collects the SQL
  * they send, and times each statement with EXPLAIN (ANALYZE, BUFFERS).
  *
- * From apps/api, after `npm run perf:seed`:
- *   npm run perf:explain                          the SQL the code sends now
- *   npm run perf:explain -- --replay=<file>       recorded SQL instead
- *   npm run perf:explain -- --record=<file>       also write the SQL to a file
- *   npm run perf:explain -- --out=<file>          write timings and plans
+ * From apps/api, after `pnpm perf:seed`:
+ *   pnpm perf:explain                          the SQL the code sends now
+ *   pnpm perf:explain --replay=<file>          recorded SQL instead
+ *   pnpm perf:explain --record=<file>          also write the SQL to a file
+ *   pnpm perf:explain --out=<file>             write timings and plans
  */
 import "dotenv/config";
 import fs from "node:fs";

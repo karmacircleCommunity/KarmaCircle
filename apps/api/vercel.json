@@ -1,6 +1,7 @@
 {
   "version": 2,
   "regions": ["sin1"],
+  "installCommand": "npx --yes pnpm@11.22.0 install --frozen-lockfile",
   "rewrites": [{ "source": "/(.*)", "destination": "/api" }],
   "github": {
     "enabled": false,

@@ -3,6 +3,7 @@ import cookieParser from "cookie-parser";
 import cors from "cors";
 import express, { Express } from "express";
 import helmet from "helmet";
+import path from "path";
 import pinoHttp from "pino-http";
 import swaggerUi from "swagger-ui-express";
 import { isDatabaseConnected } from "./config/database";
@@ -10,7 +11,7 @@ import { env } from "./config/env";
 import { logger } from "./config/logger";
 import { clearResetOutbox, getLastResetUrl } from "./config/mailer";
 import passport from "./config/passport";
-import { swaggerSpec } from "./config/swagger";
+import { swaggerSpec, swaggerUiAssets } from "./config/swagger";
 import { resetDatabase } from "./db/reset";
 import { errorHandler, notFoundHandler } from "./middleware/error-handler";
 import { apiLimiter } from "./middleware/rate-limit";
@@ -177,6 +178,15 @@ export function createApp(): Express {
         return;
       }
       res.json({ resetUrl });
+    });
+  }
+
+  // Each file is named here so that the Vercel build ships it with the function:
+  // it cannot see the folder swagger-ui-express serves them from. `root` is
+  // needed because pnpm's path contains a dot folder, which `sendFile` refuses.
+  for (const file of swaggerUiAssets) {
+    app.get(`/docs/${path.basename(file)}`, (_req, res) => {
+      res.sendFile(path.basename(file), { root: path.dirname(file) });
     });
   }
 

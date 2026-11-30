@@ -24,8 +24,6 @@
   "author": "Tamal Das",
   "license": "ISC",
   "dependencies": {
-    "@commitlint/cli": "^17.6.1",
-    "@commitlint/config-conventional": "^17.6.1",
     "@vercel/blob": "^2.9.0",
     "bcryptjs": "^2.4.3",
     "compression": "^1.8.2",
@@ -46,6 +44,7 @@
     "razorpay": "^2.8.3",
     "resend": "^4.8.0",
     "swagger-jsdoc": "^6.2.8",
+    "swagger-ui-dist": "^5.32.14",
     "swagger-ui-express": "^5.0.0",
     "zod": "^3.22.4"
   },
@@ -70,9 +69,7 @@
     "@typescript-eslint/parser": "^6.18.1",
     "drizzle-kit": "^0.31.11",
     "eslint": "^8.50.0",
-    "husky": "^8.0.0",
     "jest": "^29.7.0",
-    "lint-staged": "^13.2.1",
     "pino-pretty": "^10.3.1",
     "prettier": "^3.0.1",
     "semantic-release": "^21.0.0",
@@ -81,23 +78,10 @@
     "tsx": "^4.7.0",
     "typescript": "^5.3.3"
   },
-  "overrides": {
-    "@vercel/cli-config": {
-      "zod": "^4.6.6"
-    },
-    "@typescript-eslint/typescript-estree": {
-      "minimatch": "^9.0.7"
-    }
-  },
   "lint-staged": {
     "*.ts": [
       "eslint --fix",
       "prettier --write"
     ]
-  },
-  "husky": {
-    "hooks": {
-      "pre-commit": "npx lint-staged"
-    }
   }
 }

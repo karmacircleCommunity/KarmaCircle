@@ -1,15 +1,13 @@
-version: "3.8"
-
 services:
   app:
     restart: always
     container_name: karmacircle-frontend-container
     image: karmacircle-frontend
     build:
-      context: .
-      dockerfile: Dockerfile
+      context: ../..
+      dockerfile: apps/web/Dockerfile
     volumes:
-      - ./src:/app/src
+      - ./src:/app/apps/web/src
     ports:
       - 3000:3000
     env_file:

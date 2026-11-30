@@ -50,8 +50,9 @@ docker compose -f docker-compose.local.yml down -v
 It does not start the API, the database or the worker.
 
 This path is separate from the main setup.
-It installs with npm from `apps/web/package-lock.json` instead of the pnpm workspace, and CI does not build it.
-The image copies the whole `apps/web` folder and there is no `.dockerignore`, so use a clone where you have not run `pnpm install`.
+The image installs from the pnpm workspace lockfile, so it is built from the repository root; the Compose file already sets that.
+The root [`.dockerignore`](../.dockerignore) lists what the build may read, which keeps `.env` files and `node_modules` out of the image.
+CI does not build this image.
 
 1. Copy `apps/web/.env.example` to `apps/web/.env`.
 2. Set `VITE_API_URL` to an API address your browser can reach, such as `http://localhost:5050`.
