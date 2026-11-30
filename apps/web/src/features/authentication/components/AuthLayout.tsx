@@ -32,17 +32,20 @@ const AuthLayout = ({ children, accountType }: AuthLayoutProps) => {
               {
                 icon: FiUsers,
                 title: "Find your community",
-                description: "Connect with causes and people who share your values.",
+                description:
+                  "Connect with causes and people who share your values.",
               },
               {
                 icon: FiCalendar,
                 title: "Take part in events",
-                description: "Discover ways to show up, volunteer, and contribute.",
+                description:
+                  "Discover ways to show up, volunteer, and contribute.",
               },
               {
                 icon: FiAward,
                 title: "Share your story",
-                description: "Build a personal profile around the causes you support.",
+                description:
+                  "Build a personal profile around the causes you support.",
               },
             ]
           : [
@@ -54,7 +57,8 @@ const AuthLayout = ({ children, accountType }: AuthLayoutProps) => {
               {
                 icon: FiCalendar,
                 title: "Host events",
-                description: "Bring your community together around your mission.",
+                description:
+                  "Bring your community together around your mission.",
               },
               {
                 icon: FiAward,
@@ -65,26 +69,25 @@ const AuthLayout = ({ children, accountType }: AuthLayoutProps) => {
       }
     : {
         eyebrow: undefined,
-        title: "Bring your cause to people who care.",
-        description:
-          "Join KarmaCircle to connect with donors, volunteers, and a community ready to help.",
+        title: "Pick up where you left off.",
+        description: "Your events, your causes and your community are waiting.",
         valueProps: [
           {
             icon: FiUsers,
-            title: "Reach the right people",
+            title: "Find your community",
             description:
-              "Get discovered by donors and volunteers actively searching for causes like yours.",
+              "Connect with causes and people who share your values.",
           },
           {
             icon: FiCalendar,
-            title: "Host events effortlessly",
-            description:
-              "Create and manage events with built-in RSVPs, all in one place.",
+            title: "Events in one place",
+            description: "Join them or host them, and see who is coming.",
           },
           {
             icon: FiAward,
-            title: "Build trust with a public profile",
-            description: "Share your story, your impact, and your mission.",
+            title: "Share your story",
+            description:
+              "Show what you support and what you have taken part in.",
           },
         ],
       };
@@ -106,10 +109,7 @@ const AuthLayout = ({ children, accountType }: AuthLayoutProps) => {
         } as CSSProperties
       }
       aside={
-        <div
-          key={accountType ?? "general"}
-          aria-live="polite"
-        >
+        <div key={accountType ?? "general"} aria-live="polite">
           {asideContent.eyebrow && (
             <p className="mb-3 font-outfit text-xs font-semibold tracking-[0.12em] text-white/65 uppercase">
               {asideContent.eyebrow}
@@ -123,21 +123,23 @@ const AuthLayout = ({ children, accountType }: AuthLayoutProps) => {
           </p>
 
           <ul className="mt-10 flex list-none flex-col gap-6 p-0">
-            {asideContent.valueProps.map(({ icon: Icon, title, description }) => (
-              <li key={title} className="flex items-start gap-3.5">
-                <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-white/10 text-white">
-                  <Icon className="text-lg" />
-                </span>
-                <div>
-                  <p className="font-outfit text-body-lg font-semibold text-white">
-                    {title}
-                  </p>
-                  <p className="mt-0.5 font-outfit text-body text-white/65">
-                    {description}
-                  </p>
-                </div>
-              </li>
-            ))}
+            {asideContent.valueProps.map(
+              ({ icon: Icon, title, description }) => (
+                <li key={title} className="flex items-start gap-3.5">
+                  <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-white/10 text-white">
+                    <Icon className="text-lg" />
+                  </span>
+                  <div>
+                    <p className="font-outfit text-body-lg font-semibold text-white">
+                      {title}
+                    </p>
+                    <p className="mt-0.5 font-outfit text-body text-white/65">
+                      {description}
+                    </p>
+                  </div>
+                </li>
+              ),
+            )}
           </ul>
         </div>
       }

@@ -185,7 +185,7 @@ const Auth = () => {
               Enter your password
             </h1>
             <p className="mt-2 font-outfit text-body text-gray-600">
-              Good to see you again — welcome back.
+              Good to see you again. Welcome back.
             </p>
           </>
         )}

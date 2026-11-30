@@ -125,6 +125,10 @@ Status: open. Priority: P1.
 Review the create form, the event detail page, and My Events in a browser, once Tamal says to test the UI.
 The 2026-11-26 additions (draft and publishing note, join note dialog, "Happening now", Invited tab, publish refusal row) have not been reviewed in a browser.
 2026-11-29: the create form was rebuilt as a four-step flow and reviewed in a browser at 320px to 1470px, then restyled with a horizontal stepper (steps, publish, draft save, draft publish refusal). My Events, the join note dialog, "Happening now", the Invited tab and the publish refusal row are still not reviewed.
+Superseded 2026-11-30: those were reviewed on the local app at about 1470px and 360px, with the events list, filters, event page, attendee page and the top of the edit page.
+Fixed: the host was offered Join, the language tile claimed one language when none was given, the filter group mixing access and format was titled "Format", the password step showed organization-only copy to everyone, phone button rows, and the Events nav link on organizer pages.
+Not checked: 320px, very wide screens, cancelled and ended states, and the Past tabs.
+Seen and left: Unpublish is still offered on an event with registrations, and the API refuses it with a message.
 Spot-checked on 2026-11-16 while building PG-1 and PG-2, which is not the full review: the create page, the edit page, Your events with its Edit and Cancel buttons, the cancel dialog, and the cancelled card and detail page at 1024px, and the cancelled detail page, card and edit page messages at 375px.
 My Events was not looked at, and nothing was checked at 320px or on very wide screens.
 

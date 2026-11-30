@@ -102,14 +102,12 @@ Note: `validate()` ([src/middleware/validate.ts](../../src/middleware/validate.t
 
 ## Pagination
 
-[src/utils/pagination.ts](../../src/utils/pagination.ts) is the one shared mechanism every paginated endpoint uses - `GET /user` (no `userName`), `GET /organizations` (no `userName`), `GET /display/users`, `GET /display/organizations`, `GET /events` (no `uid`/`slug`), `GET /events/mine`, `GET /events/invitations`, `GET /events/{uid}/attendees`, `GET /product/allproducts`. Single-item lookups (`?userName=`, `?uid=`, `/:productSlug`, etc.) don't paginate.
+[src/utils/pagination.ts](../../src/utils/pagination.ts) is the one shared mechanism every paginated endpoint uses - `GET /organizations`, `GET /events` (no `uid`/`slug`), `GET /events/mine`, `GET /events/invitations`, `GET /events/{uid}/attendees`, `GET /product/allproducts`. Single-item lookups (`?uid=`, `/:productSlug`, etc.) don't paginate.
 
 - `paginationQuerySchema` (`{ page: number (default 1), limit: number (default 20, max 100) }`, both `z.coerce.number()`) is merged into (or extended by) each of those routes' query-validation schema, so an invalid value (`page=abc`, `limit=500`) fails through the normal `validate()` → `ZodError` → `400` path with no extra error-handling code.
 - `toSkipLimit({ page, limit })` converts to an offset and limit pair.
 - `buildPaginationMeta({ page, limit, total })` returns `{ page, limit, total, totalPages }` for the response envelope.
 - Every affected service function returns `{ data, total }` (one page query and one count run together, not two sequential awaits), and every affected controller responds `{ data, pagination: buildPaginationMeta(...) }` instead of a bare array - this is a deliberate, intentional response-shape change from what these routes used to return (a bare array); see [known-issues.md](./known-issues.md#pagination) for which frontend call sites (if any) need updating for it.
-- `GET /display/organizations` lists organization-type accounts through `userService.findByType`, while `GET /organizations` lists live organization records through `organizationService.findLive`.
-  Superseded: this entry said the two routes shared one service call.
 
 ## Routing table
 
@@ -117,10 +115,9 @@ Note: `validate()` ([src/middleware/validate.ts](../../src/middleware/validate.t
 
 | Base path | Router | Notes |
 |---|---|---|
-| `/user` | `users` routes, **then** `reports` routes (both mounted at `/user`) | `GET /user`, `GET /user/profile`, `PATCH /user/update`, `PATCH /user/complete` (users) + `POST /user/report` (reports) — two different modules sharing one path prefix |
+| `/user` | `users` routes, **then** `reports` routes (both mounted at `/user`) | `GET /user/profile`, `PATCH /user/update`, `PATCH /user/complete` (users) + `POST /user/report` (reports) — two different modules sharing one path prefix |
 | `/auth` | `auth` routes | signup/signin/update-password/Google OAuth/logout |
 | `/organizations` | `organizations` routes | directory, `/taxonomy`, `/me`, `/dashboard`, `/{handle}`, follow and profile-view routes ([organizations.md](./organizations.md#routes)) |
-| `/display` | `directory` routes | `GET /display/users`, `GET /display/organizations` |
 | `/payment` | `payments` routes | `POST /payment/razorpay`, `POST /payment/organizations/{handle}/order` and `/verify` |
 | `/product` | `products` routes | `POST /product/addproduct`, `GET /product/allproducts`, `POST /product/cart/add`, `GET /product/:productSlug` |
 | `/events` | `events` routes | `GET /events`, `POST /events/create`, `PATCH /events/:uid`, `POST /events/:uid/cancel` (plus join, leave, registration, `/events/:uid/attendees`, check-in, CSV export, approve, decline, invites, publish, unpublish, delete a draft, `/events/mine` and `/events/invitations`) |

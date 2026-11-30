@@ -9,7 +9,7 @@ import { eventPhase } from "@features/events/utils/formatEventFacts";
 import type { EventCalendarLinksProps } from "@features/events/types";
 
 const pill =
-  "inline-flex items-center gap-2 rounded-full border border-brand-secondary/15 bg-transparent px-5 py-2.5 font-poppins text-body font-medium text-brand-secondary no-underline transition-colors duration-200 hover:border-brand/45 hover:text-brand";
+  "inline-flex items-center justify-center gap-2 rounded-full border border-brand-secondary/15 bg-transparent px-3 py-2.5 text-center sm:px-5 font-poppins text-body font-medium text-brand-secondary no-underline transition-colors duration-200 hover:border-brand/45 hover:text-brand";
 
 /**
  * "Add to calendar" (PG-19): a Google Calendar link and an `.ics` download.
@@ -45,7 +45,7 @@ const EventCalendarLinks = ({ event }: EventCalendarLinksProps) => {
   };
 
   return (
-    <div className="mt-5 flex flex-col items-start gap-3 sm:flex-row sm:flex-wrap sm:items-center">
+    <div className="mt-5 flex flex-col items-stretch gap-3 sm:flex-row sm:flex-wrap sm:items-center">
       <a
         href={googleCalendarUrl(event, pageUrl)}
         target="_blank"

@@ -17,8 +17,12 @@ export class PostgresRateLimitStore implements Store {
   private windowMs = 0;
   private purgeExpired: () => Promise<void> = async () => undefined;
 
-  /** `keyPrefix` keeps one limiter's counts apart from another's. */
-  constructor(private readonly keyPrefix = "") {}
+  /**
+   * `prefix` keeps one limiter's counts apart from another's. The name is the
+   * one `express-rate-limit` reads, so two limiters on one request are not
+   * reported as one request counted twice.
+   */
+  constructor(readonly prefix = "") {}
 
   init(options: Options): void {
     this.windowMs = options.windowMs;
@@ -36,7 +40,7 @@ export class PostgresRateLimitStore implements Store {
 
     const [row] = await db
       .insert(rateLimits)
-      .values({ key: this.keyPrefix + key, count: 1, resetAt: next })
+      .values({ key: this.prefix + key, count: 1, resetAt: next })
       .onConflictDoUpdate({
         target: rateLimits.key,
         set: {
@@ -54,11 +58,11 @@ export class PostgresRateLimitStore implements Store {
       .update(rateLimits)
       .set({ count: sql`${rateLimits.count} - 1` })
       .where(
-        and(eq(rateLimits.key, this.keyPrefix + key), gt(rateLimits.count, 0)),
+        and(eq(rateLimits.key, this.prefix + key), gt(rateLimits.count, 0)),
       );
   }
 
   async resetKey(key: string): Promise<void> {
-    await db.delete(rateLimits).where(eq(rateLimits.key, this.keyPrefix + key));
+    await db.delete(rateLimits).where(eq(rateLimits.key, this.prefix + key));
   }
 }

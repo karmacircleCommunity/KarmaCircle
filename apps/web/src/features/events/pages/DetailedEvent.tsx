@@ -233,7 +233,7 @@ const DetailedEventView = ({
   const user = useSelector(selectUser);
   const dispatch = useDispatch();
   const navigate = useNavigate();
-  const { organization } = useMyOrganization();
+  const { organization, isLoading: organizationLoading } = useMyOrganization();
   const [joining, setJoining] = useState(false);
   /** Set while the optional-note dialog is open. */
   const [asking, setAsking] = useState<JoinAsk>();
@@ -253,8 +253,19 @@ const DetailedEventView = ({
     isLoading: registrationLoading,
     mutate: mutateRegistration,
   } = useSWR<ApiRegistration>(registrationKey, ([url]) => fetcher(url));
-  const join = joinView(event, registration);
-  const checkingRegistration = user.isLoggedIn && registrationLoading;
+  // A draft can only be opened by its own organization.
+  const isHost =
+    event.draft ||
+    Boolean(
+      organization &&
+      (organization.handle === event.organizerUserName ||
+        organization.handle === hostUsername),
+    );
+  const join = joinView(event, registration, isHost);
+  // An organization's own record says whether it is the host, so Join waits
+  // for that too.
+  const checkingRegistration =
+    user.isLoggedIn && (registrationLoading || organizationLoading);
   const registrationCheckFailed = user.isLoggedIn && Boolean(registrationError);
 
   const phase = eventPhase(event.startsAt, event.endsAt);
@@ -265,14 +276,6 @@ const DetailedEventView = ({
     kind: join.kind,
   });
 
-  // A draft can only be opened by its own organization.
-  const isHost =
-    event.draft ||
-    Boolean(
-      organization &&
-      (organization.handle === event.organizerUserName ||
-        organization.handle === hostUsername),
-    );
   const linkNote = hasOnlineAccess(event.mode)
     ? joinLinkNote({
         hasLink: Boolean(event.platformLink),

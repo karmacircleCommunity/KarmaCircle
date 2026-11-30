@@ -18,20 +18,8 @@ import {
 } from "./organization.validation";
 
 export async function listOrganizations(req: Request, res: Response) {
-  const { userName, search, tag, domain, page, limit } =
+  const { search, tag, domain, page, limit } =
     req.query as unknown as ListOrganizationsQuery;
-
-  // Unchanged legacy branch — an account lookup by username, still served
-  // out of the users collection. See organization.validation.ts.
-  if (userName) {
-    const organization = await userService.findByUsername(userName);
-
-    if (!organization) {
-      throw new AppError(STATUS_CODE.NOT_FOUND, STATUS_MESSAGE.NOT_FOUND);
-    }
-
-    return res.status(STATUS_CODE.OK).json(organization);
-  }
 
   const { data, total } = await organizationService.findLive(
     { search, tag, domain },
@@ -216,32 +204,53 @@ export async function trackProfileView(req: Request, res: Response) {
   const handle = String(req.params.handle);
   const organization = await organizationService.findLiveByHandle(handle);
   if (!organization) {
-    throw new AppError(STATUS_CODE.NOT_FOUND, STATUS_MESSAGE.ORGANIZATION_NOT_FOUND);
+    throw new AppError(
+      STATUS_CODE.NOT_FOUND,
+      STATUS_MESSAGE.ORGANIZATION_NOT_FOUND,
+    );
   }
   await organizationService.recordProfileView(handle);
   return res.status(STATUS_CODE.NO_CONTENT).end();
 }
 
-export async function getFollowStatus(req: AuthenticatedRequest, res: Response) {
+export async function getFollowStatus(
+  req: AuthenticatedRequest,
+  res: Response,
+) {
   const handle = String(req.params.handle);
-  const following = await organizationService.isFollowing(handle, req.auth.email);
+  const following = await organizationService.isFollowing(
+    handle,
+    req.auth.email,
+  );
   return res.status(STATUS_CODE.OK).json({ following });
 }
 
-export async function followOrganization(req: AuthenticatedRequest, res: Response) {
+export async function followOrganization(
+  req: AuthenticatedRequest,
+  res: Response,
+) {
   const handle = String(req.params.handle);
   const organization = await organizationService.findLiveByHandle(handle);
   if (!organization) {
-    throw new AppError(STATUS_CODE.NOT_FOUND, STATUS_MESSAGE.ORGANIZATION_NOT_FOUND);
+    throw new AppError(
+      STATUS_CODE.NOT_FOUND,
+      STATUS_MESSAGE.ORGANIZATION_NOT_FOUND,
+    );
   }
   if (organization.ownerEmail === req.auth.email) {
-    throw new AppError(STATUS_CODE.BAD_REQUEST, "You cannot follow your own organization.");
+    throw new AppError(
+      STATUS_CODE.BAD_REQUEST,
+      "You cannot follow your own organization.",
+    );
   }
   await organizationService.follow(handle, req.auth.email);
   return res.status(STATUS_CODE.OK).json({ following: true });
 }
 
-export async function unfollowOrganization(req: AuthenticatedRequest, res: Response) {
+export async function unfollowOrganization(
+  req: AuthenticatedRequest,
+  res: Response,
+) {
   const handle = String(req.params.handle);
   await organizationService.unfollow(handle, req.auth.email);
   return res.status(STATUS_CODE.OK).json({ following: false });

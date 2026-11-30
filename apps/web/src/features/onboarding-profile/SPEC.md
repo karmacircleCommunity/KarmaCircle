@@ -44,7 +44,7 @@ Save, Close, and Maybe later return Home; cancellation discards unsaved changes.
 **No entry exists for this component in `routesConfig.tsx`** — it is unreachable through normal navigation and is not a planned replacement for the removed public profile route.
 It has no active product route or approved replacement role. Confirm product scope before implementing or exposing any part of this prototype.
 
-**Data source:** `useSWR(userEndpoints.details(params.slug), fetcher)`. This unrouted prototype uses a different endpoint builder from the legacy `organizationEndpoints.details(userName)` builder; neither is part of the current routed profile flow.
+**Data source:** `useSWR(userEndpoints.details(params.slug), fetcher)`. This unrouted prototype uses a different endpoint builder from the legacy `organizationEndpoints.details(userName)` builder; neither is part of the current routed profile flow. The API removed both lookup routes on 2026-11-30.
 
 **"Own profile" check:** `currentUser?.userName === params.slug`, reading the signed-in user from Redux (`selectUser`).
 This previously read a `userName` cookie, which could never be `true`: the API set that cookie only on the Google OAuth path, scoped to the API's own host, so page JavaScript on the frontend origin could not read it.

@@ -385,6 +385,7 @@ object).
 
 Requires `requireAuth`; registration identity and confirmation destination come from the authenticated account, never the request body.
 Returns `404` for an unknown event or a draft, `409` for a cancelled event, and `409` once `startTime` has passed.
+The organization that hosts the event gets `409 "You are hosting this event."`; other organizations may join.
 An attendee who is already registered then gets `200 alreadyJoined` with the standing they hold, or `403` if the organizer declined them (an invitation settles a request that is not yet `going`, see below).
 Otherwise an invite-only event without an invitation is `403`, and a full event without a waitlist is `409 "This event is full."` (see Capacity above).
 The row lock and the unique `(event_uid, user_id)` constraint make the write idempotent across retries and concurrent clicks.

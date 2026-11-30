@@ -1,6 +1,6 @@
 # Users Module
 
-[src/modules/users/](../../src/modules/users/) - look up a user by username (or list all individuals), and let the authenticated user update their own profile. Owns the `users` table, which is also the backing store for `organizations`, `directory`, `auth`, `events` (host lookup), and `products` (cart writes).
+[src/modules/users/](../../src/modules/users/) - let the authenticated user read and update their own profile. Owns the `users` table, which is also the backing store for `organizations`, `auth`, `events` (host lookup), and `products` (cart writes).
 
 ## The `users` table is shared across modules
 
@@ -25,24 +25,24 @@ Services pass a user around as `IUser`, in which an unfilled field is absent rat
 | `resetPasswordToken` / `resetPasswordExpires` | text, indexed / timestamptz | SHA-256 of the emailed single-use token and its 1 hour expiry; cleared by any password change. Never in a response |
 | (none) | `created_at` | Gives the list routes a stable, oldest first order. Never in a response |
 
-Modules reading or writing accounts do it through `user.service.ts`: `users` (this file), `auth`, `organizations`, `directory`, `events`, `uploads` and `products`.
+Modules reading or writing accounts do it through `user.service.ts`: `users` (this file), `auth`, `organizations`, `events`, `uploads` and `products`.
 The one exception is the owner dashboard's follower list and the seed scripts, which join or write the table directly.
 
 ## `user.service.ts`
 
 - **`generateUniqueUsername(email)`** starts from the local part of the email and, while that name is taken, appends a random 0-9999 suffix and retries.
 - **`findByEmail`** returns the whole `IUser`, password hash included, for the API's own use.
-- **`findByUsername` / `findIndividuals` / `findAll` / `findByType`** return `toPublicUser(user)`.
 - **`sanitize(user)`** drops `id`, `password`, `tokenVersion`, `resetPasswordToken` and `resetPasswordExpires`.
   It is what signup, signin, the profile and the dashboard return, so those responses carry no id at all.
-- **`toPublicUser(user)`** is `sanitize` plus `_id`, the shape of the lookup and list routes.
-- **`updateProfile` / `completeProfile`** write only the fields sent; an empty body writes nothing.
+- **`updateProfile` / `completeProfile`** write only the fields sent; an empty body writes nothing. Both return `false` when there is no such account.
 - **`findTokenVersion`, `bumpTokenVersion`, `setPassword`, `setResetToken`, `findByResetToken`, `consumeResetToken`** serve `auth` and `requireAuth`.
 - **`addCartItem`** appends one cart entry.
 
-## `GET /user`
+## No public account routes
 
-No auth. `validate(listUsersQuerySchema, "query")` - `{ userName?: string, page?: number, limit?: number }` (`page`/`limit` merged in from the shared `paginationQuerySchema`, [src/utils/pagination.ts](../../src/utils/pagination.ts) - default `page=1`, `limit=20`, `limit` capped at 100). If `userName` is present: `findByUsername` → `404 NOT_FOUND` if none, else the single user object (in the `toPublicUser` shape, so `_id` **is** present here, unlike the `sanitize()`-shaped responses elsewhere - a real shape difference between "look someone up" and "signup/signin/dashboard" responses); `page`/`limit` are accepted but ignored on this branch. If `userName` is absent: returns every `userType: "individual"` user as `{ data, pagination: { page, limit, total, totalPages } }` - `userService.findIndividuals({ skip, limit })` runs the page query and a count in parallel via `Promise.all`.
+An account is only ever returned to its own owner, so these responses carry the owner's email address.
+No route lists accounts or looks one up for another caller.
+Superseded 2026-11-30: `GET /user` (a public list of individuals and a `?userName=` lookup) was removed ([directory.md](./directory.md)).
 
 ## `GET /user/profile` — the authenticated user's own profile record
 
@@ -58,5 +58,4 @@ No auth. `validate(listUsersQuerySchema, "query")` - `{ userName?: string, page?
 
 ## What's known-broken here
 
-The list and lookup routes are public and return email addresses ([known-issues.md](./known-issues.md#users)).
 Nothing else is left open in this module from the original spec pass - see the "resolved" note in [known-issues.md](./known-issues.md#cross-repo-contract-breaks) for what was fixed and how it was verified (`tests/users.test.ts`).

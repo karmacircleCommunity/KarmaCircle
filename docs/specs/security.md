@@ -356,11 +356,10 @@ Items 17 and 18 were added on 2026-11-30 and are not ranked yet.
 16. **Generic secret scanning and validity checks are off.**
    GitHub reports `secret_scanning_non_provider_patterns` and `secret_scanning_validity_checks` disabled for this public repository as of 2026-11-02.
    Generic-pattern scanning for organization-owned repositories may require GitHub Secret Protection; confirm entitlement with an organization owner before enabling it.
-17. **Account emails are public.**
-    `GET /user`, `GET /display/users`, `GET /display/organizations` and the `?userName=` lookups return email addresses and other account fields without sign-in ([known issues](../../apps/api/docs/specs/known-issues.md#users)).
-18. **Payment verification without a Razorpay secret.**
-    The verify route signs with an empty key when `RAZORPAY_KEY_SECRET` is unset ([known issues](../../apps/api/docs/specs/known-issues.md#payments)).
-    Whether production sets the key was not checked.
+17. **Account records are private. Fixed 2026-11-30.**
+    An account is returned only to its owner; the public account list and lookup routes were removed ([directory module](../../apps/api/docs/specs/directory.md)).
+18. **Payment verification requires the Razorpay secret. Fixed 2026-11-30.**
+    Without `RAZORPAY_KEY_SECRET` the verify route answers `503` and changes no order ([payments](../../apps/api/docs/specs/payments.md)).
 
 ## Review checklist for future changes
 
