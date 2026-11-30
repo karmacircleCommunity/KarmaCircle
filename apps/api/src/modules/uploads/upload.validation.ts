@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { wholeNumber } from "../../utils/validation";
 import { COVER_IMAGE_MAX_BYTES } from "../events/event.constants";
 
 /** The image types an event cover can be, as full media types. */
@@ -19,13 +20,11 @@ export type CoverImageContentType = (typeof COVER_IMAGE_CONTENT_TYPES)[number];
 export const coverUploadRequestSchema = z
   .object({
     contentType: z.enum(COVER_IMAGE_CONTENT_TYPES, {
-      errorMap: () => ({
-        message: "Cover image must be a PNG, JPEG, WebP or GIF image",
-      }),
+      error: "Cover image must be a PNG, JPEG, WebP or GIF image",
     }),
     size: z
       .number()
-      .int()
+      .refine(...wholeNumber())
       .min(1, "Cover image is empty")
       .max(COVER_IMAGE_MAX_BYTES, "Cover image must be 5 MB or smaller"),
   })

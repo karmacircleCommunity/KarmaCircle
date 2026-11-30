@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { atLeast, atMost } from "../../utils/validation";
 
 /**
  * Profile text as signup accepts it: a number or boolean is saved as text.
@@ -12,7 +13,10 @@ const boundedText = (max: number) =>
         : value === null
           ? undefined
           : value,
-    z.string().max(max).optional(),
+    z
+      .string()
+      .refine(...atMost(max))
+      .optional(),
   );
 const profileText = boundedText(200);
 const profileLink = boundedText(2048);
@@ -33,8 +37,14 @@ const profileAddress = z.preprocess(
 
 export const signupSchema = z
   .object({
-    email: z.string().email().max(254),
-    password: z.string().min(1, "Password is required").max(200),
+    email: z
+      .string()
+      .email()
+      .refine(...atMost(254)),
+    password: z
+      .string()
+      .refine(...atLeast(1, "Password is required"))
+      .refine(...atMost(200)),
     name: boundedText(120),
     phone: profileText,
     description: boundedText(5000),
@@ -46,15 +56,15 @@ export const signupSchema = z
 
 export const signinSchema = z.object({
   email: z.string().email(),
-  password: z.string().min(1, "Password is required"),
+  password: z.string().refine(...atLeast(1, "Password is required")),
 });
 
 export const updatePasswordSchema = z.object({
   email: z.string().email(),
-  oldPassword: z.string().min(1, "Old password is required"),
+  oldPassword: z.string().refine(...atLeast(1, "Old password is required")),
   newPassword: z
     .string()
-    .min(5, "Password Length must be greater than 5 characters"),
+    .refine(...atLeast(5, "Password Length must be greater than 5 characters")),
 });
 
 export const checkEmailSchema = z.object({
@@ -66,10 +76,10 @@ export const forgotPasswordSchema = z.object({
 });
 
 export const resetPasswordSchema = z.object({
-  token: z.string().min(1, "Token is required"),
+  token: z.string().refine(...atLeast(1, "Token is required")),
   newPassword: z
     .string()
-    .min(5, "Password Length must be greater than 5 characters"),
+    .refine(...atLeast(5, "Password Length must be greater than 5 characters")),
 });
 
 export type SignupInput = z.infer<typeof signupSchema>;

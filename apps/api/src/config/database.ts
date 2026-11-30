@@ -1,5 +1,6 @@
 import { drizzle } from "drizzle-orm/node-postgres";
 import { Pool } from "pg";
+import { withVerifiedSsl } from "./connection-string";
 import { env } from "./env";
 import { logger } from "./logger";
 
@@ -11,7 +12,7 @@ import { logger } from "./logger";
  * database that has scaled to zero to wake up.
  */
 export const pool = new Pool({
-  connectionString: env.DATABASE_URL,
+  connectionString: withVerifiedSsl(env.DATABASE_URL),
   max: 5,
   idleTimeoutMillis: 10_000,
   connectionTimeoutMillis: 15_000,

@@ -1,20 +1,34 @@
 import { z } from "zod";
 import { paginationQuerySchema } from "../../utils/pagination";
 import {
+  arraysOnly,
+  atLeast,
+  atMost,
+  isUrl,
+  wholeNumber,
+} from "../../utils/validation";
+import {
   ORGANIZATION_DOMAINS,
   ORGANIZATION_TAGS,
 } from "./organization.taxonomy";
 
 export const listOrganizationsQuerySchema = z
   .object({
-    search: z.string().trim().min(1).optional(),
+    search: z
+      .string()
+      .trim()
+      .refine(...atLeast(1))
+      .optional(),
     tag: z.enum(ORGANIZATION_TAGS).optional(),
     domain: z.enum(ORGANIZATION_DOMAINS).optional(),
   })
   .merge(paginationQuerySchema);
 
 export const organizationHandleParamSchema = z.object({
-  handle: z.string().trim().min(1),
+  handle: z
+    .string()
+    .trim()
+    .refine(...atLeast(1)),
 });
 
 /**
@@ -40,7 +54,12 @@ const CONTACT_PHONE_DIGITS = /^\D*(?:\d\D*){7,15}$/;
 
 /** An empty string is a save (clearing the field), same escape hatch every
  *  other optional URL field on this schema already uses. */
-const optionalUrl = () => z.string().trim().url().or(z.literal(""));
+const optionalUrl = () =>
+  z
+    .string()
+    .trim()
+    .refine(...isUrl)
+    .or(z.literal(""));
 
 const socialLinksSchema = z
   .object({
@@ -59,41 +78,106 @@ const socialLinksSchema = z
  */
 const leaderSchema = z
   .object({
-    name: z.string().trim().min(1).max(80),
-    title: z.string().trim().min(1).max(80),
-    photo: z.string().trim().max(2000).optional(),
-    bio: z.string().trim().max(300).optional(),
+    name: z
+      .string()
+      .trim()
+      .refine(...atLeast(1))
+      .refine(...atMost(80)),
+    title: z
+      .string()
+      .trim()
+      .refine(...atLeast(1))
+      .refine(...atMost(80)),
+    photo: z
+      .string()
+      .trim()
+      .refine(...atMost(2000))
+      .optional(),
+    bio: z
+      .string()
+      .trim()
+      .refine(...atMost(300))
+      .optional(),
   })
   .strict();
 
 export const updateOrganizationSchema = z
   .object({
-    name: z.string().trim().min(1).max(120).optional(),
+    name: z
+      .string()
+      .trim()
+      .refine(...atLeast(1))
+      .refine(...atMost(120))
+      .optional(),
     tag: z.enum(ORGANIZATION_TAGS).optional(),
-    domains: z.array(z.enum(ORGANIZATION_DOMAINS)).max(5).optional(),
-    description: z.string().trim().max(500).optional(),
-    teamSize: z.coerce.number().int().min(1).max(1000000).optional(),
-    city: z.string().trim().max(120).optional(),
-    state: z.string().trim().max(120).optional(),
-    address: z.string().trim().max(200).optional(),
-    mapIframe: z.string().trim().max(2000).optional(),
-    website: z.string().trim().url().or(z.literal("")).optional(),
+    domains: z
+      .array(z.enum(ORGANIZATION_DOMAINS))
+      .max(5, arraysOnly)
+      .optional(),
+    description: z
+      .string()
+      .trim()
+      .refine(...atMost(500))
+      .optional(),
+    teamSize: z.coerce
+      .number()
+      .refine(...wholeNumber())
+      .min(1)
+      .max(1000000)
+      .optional(),
+    city: z
+      .string()
+      .trim()
+      .refine(...atMost(120))
+      .optional(),
+    state: z
+      .string()
+      .trim()
+      .refine(...atMost(120))
+      .optional(),
+    address: z
+      .string()
+      .trim()
+      .refine(...atMost(200))
+      .optional(),
+    mapIframe: z
+      .string()
+      .trim()
+      .refine(...atMost(2000))
+      .optional(),
+    website: optionalUrl().optional(),
     contactEmail: z.string().trim().email().or(z.literal("")).optional(),
     contactPhone: z
       .string()
       .trim()
-      .max(30)
+      .refine(...atMost(30))
       .regex(CONTACT_PHONE, "contactPhone must be a phone number")
       .regex(CONTACT_PHONE_DIGITS, "contactPhone must have 7 to 15 digits")
       .or(z.literal(""))
       .optional(),
-    logo: z.string().trim().max(2000).optional(),
-    cover: z.string().trim().max(2000).optional(),
-    gallery: z.array(z.string().trim().max(2000)).max(12).optional(),
+    logo: z
+      .string()
+      .trim()
+      .refine(...atMost(2000))
+      .optional(),
+    cover: z
+      .string()
+      .trim()
+      .refine(...atMost(2000))
+      .optional(),
+    gallery: z
+      .array(
+        z
+          .string()
+          .trim()
+          .refine(...atMost(2000)),
+      )
+      .max(12, arraysOnly)
+      .optional(),
     socialLinks: socialLinksSchema.optional(),
     // Capped at 8, same reasoning as `domains`' cap of 5: a list that keeps
     // growing without bound is how a "team" section turns into a wall.
-    leadership: z.array(leaderSchema).max(8).optional(),
+    leadership: z.array(leaderSchema).max(8, arraysOnly).optional(),
     sponsorship: z.object({ enabled: z.boolean() }).strict().optional(),
     fundsRaised: z.coerce.number().min(0).optional(),
     fundsGoal: z.coerce.number().min(0).optional(),

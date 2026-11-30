@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { errorMessages } from "../utils/validation";
 
 const envSchema = z.object({
   NODE_ENV: z
@@ -78,7 +79,9 @@ const envSchema = z.object({
 });
 
 function loadEnv() {
-  const parsed = envSchema.safeParse(process.env);
+  const parsed = envSchema.safeParse(process.env, {
+    error: errorMessages,
+  });
 
   if (!parsed.success) {
     const issues = parsed.error.issues

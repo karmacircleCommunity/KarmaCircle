@@ -1,20 +1,21 @@
 import { z } from "zod";
 import { paginationQuerySchema } from "../../utils/pagination";
+import { atLeast } from "../../utils/validation";
 
 export const listProductsQuerySchema = paginationQuerySchema;
 
 export const addProductSchema = z.object({
-  productType: z.string().min(1),
-  productName: z.string().min(1),
+  productType: z.string().refine(...atLeast(1)),
+  productName: z.string().refine(...atLeast(1)),
   productPrice: z.number().nonnegative(),
-  productDescription: z.string().min(1),
-  productImage: z.string().min(1),
+  productDescription: z.string().refine(...atLeast(1)),
+  productImage: z.string().refine(...atLeast(1)),
   productQty: z.number().nonnegative(),
-  productSlug: z.string().min(1),
+  productSlug: z.string().refine(...atLeast(1)),
 });
 
 export const addToCartSchema = z.object({
-  productId: z.string().min(1),
+  productId: z.string().refine(...atLeast(1)),
 });
 
 export type AddProductInput = z.infer<typeof addProductSchema>;
