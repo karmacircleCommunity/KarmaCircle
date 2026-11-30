@@ -67,7 +67,6 @@ Extending uploads to organization images is a deferred follow-up. See [known-iss
 | Route | Auth | Notes |
 |---|---|---|
 | `GET /organizations` | no | Live organizations only, `{ data, pagination }` via `toPublic()`, sorted `sponsorship.enabled` first, then `verified`, then newest - the frontend's directory reads that ordering to build its "Featured organizations" strip out of whichever sponsorship-enabled organizations land on page one, rather than a second query. Filters: `?search=` (case-insensitive partial match on name/description/city, `ILIKE` with `%` and `_` taken literally), `?tag=`, `?domain=`, plus `?page=&limit=`. |
-| `GET /organizations?userName=` | no | **Legacy branch, unchanged**: an account lookup answered out of the `users` table, not this one. The frontend endpoint builder remains, but `/user/:userName` was removed and the public organization page uses `GET /organizations/{handle}`. |
 | `GET /organizations/taxonomy` | no | `{ tags, domains }` — the closed vocabularies in [organization.taxonomy.ts](../../src/modules/organizations/organization.taxonomy.ts). The frontend renders its directory filter dropdown and setup form from this rather than keeping a second copy. |
 | `GET /organizations/me` | ✅ | The owner's own record via `toPrivate()` - public fields plus `ownerEmail`, `contactPhone`, `members`, `status`, `missingFields`, `isLive`. `403` for an individual account. Creates the record for an organization account that has none (`findOrCreateForOwner`), for example one made by Google sign-in. |
 | `PATCH /organizations/me` | ✅ | Saves any subset of `updateOrganizationSchema`, publishes if that completed the required list. Returns `{ message, organization }`. |
@@ -149,4 +148,5 @@ Demo contributions are display-only sample records and do not represent a paymen
 
 ## What's known-broken here
 
-The `?userName=` branch still looks up **any** user, not only organization-type ones, so `GET /organizations?userName=<an individual>` returns that individual with `200`.
+Nothing is cataloged.
+Superseded 2026-11-30: the `?userName=` account lookup was removed ([directory.md](./directory.md)); the parameter is now ignored.

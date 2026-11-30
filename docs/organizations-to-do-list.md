@@ -205,11 +205,8 @@ Fix: decide what is worth knowing, add it without storing IP or browser identifi
 ## 7. Code health
 
 ### OG-23 The legacy `?userName=` branch returns any user
-Status: open. Priority: P3.
-`GET /organizations?userName=<name>` looks up any user, so it returns an individual with `200`.
-It is recorded as known-broken in the API organizations spec.
-Fix: remove the branch if nothing calls it, or restrict it to organization accounts.
-Confirm no frontend call site uses it first.
+Status: done (2026-11-30). Priority: P3.
+No web page called `GET /organizations?userName=`, so the branch was removed.
 
 ## 8. Backend stack and architecture
 

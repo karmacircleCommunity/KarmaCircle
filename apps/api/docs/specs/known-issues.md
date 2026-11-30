@@ -6,6 +6,8 @@ A catalog of the cross-cutting bugs, gaps, and unresolved inconsistencies found 
 
 **Resolved.** Every "list everything" endpoint (`GET /user`, `GET /organizations`, `GET /display/users`, `GET /display/organizations`, `GET /events`, `GET /product/allproducts`) now takes `?page=&limit=` and returns `{ data, pagination: { page, limit, total, totalPages } }` instead of a bare array — see [architecture.md](./architecture.md#pagination). This is a **response-shape change** on the listed routes. Per [api-contract.md](./api-contract.md), the only currently-reachable frontend caller of any of them was `GetAllOrganizations()` (`GET /organizations`, no `userName`), and per the frontend's own `donate-shop-trending/SPEC.md` that function is only invoked from `Donate.tsx` — a page with no registered route in the frontend today — so this shipped with **no live frontend breakage**. It will still need `GetAllOrganizations()`'s caller updated to read `response.data.data` (and the frontend's own specs updated) whenever `Donate.tsx`/that call site is fixed or routed.
 
+Superseded 2026-11-30: `GET /user`, `GET /user?userName=`, `GET /organizations?userName=`, `GET /display/users` and `GET /display/organizations` were removed.
+
 Superseded: the caller analysis above describes the web app when pagination shipped; for today's callers see [api-contract.md](./api-contract.md#full-route-inventory).
 
 ## Move to PostgreSQL (2026-11-29)
@@ -50,7 +52,6 @@ See [users.md](./users.md) and [auth.md](./auth.md) for the full per-route detai
 
 ## Users
 
-- `GET /user`, `GET /user?userName=`, `GET /organizations?userName=`, `GET /display/users` and `GET /display/organizations` need no sign-in and return the `toPublicUser` shape: email address, any phone and address, the cart and the account flags. Anyone can page through every account's email address.
 - `config.hasCompletedProfile` defaults to `false`; `PATCH /user/complete` is now the one route that sets it `true` — see contract break #4 above.
 - `sanitize()` drops the id along with `password`, so the user object returned from signup/signin/dashboard has no id field at all; only the lookup and list routes include `_id`. A frontend or future backend feature that needs a stable per-user id from a sanitized response has to use `email`/`userName` instead - there is currently no id in that shape.
 - **`userName` uniqueness: resolved (2026-11-23).** The column is unique; `generateUniqueUsername`'s pre-check stays, and a race that slips past it ends as a `409` from the error handler.
@@ -96,7 +97,6 @@ Limits of the event emails and the draft rules:
 ## Payments
 
 - **`Order`/`Payment` model: resolved for the organization sponsorship flow (September 2026).** `POST /payment/organizations/:handle/order` + `.../verify` persist an `Order` per attempt and only credit `Organization.raisedViaPlatformPaise` after verifying Razorpay's own signature - see [payments.md](./payments.md#the-organization-sponsorship-flow-september-2026). The original, still-uncalled `POST /payment/razorpay` route is unchanged: it still mints a Razorpay order with nothing persisted on this side. No "my order history" feature exists yet either way - the model exists now, but nothing reads it back as a list.
-- `POST /payment/organizations/{handle}/verify` does not check that `RAZORPAY_KEY_SECRET` is set. The key is optional, and without it the expected signature is computed with an empty key, so an unpaid order that already exists could be marked paid by anyone who knows its order id.
 - **No webhook endpoint, still.** The sponsorship flow's verification is client-callback-driven (Razorpay Checkout's `handler` calling `.../verify`), which is cryptographically real (a client can't forge the HMAC signature) but has one gap: a payment that succeeds after the browser closes or loses connectivity before `.../verify` fires leaves its `Order` stuck at `"created"` forever, with no way for this API to learn otherwise. A `POST /payment/webhook/razorpay` listening for Razorpay's `payment.captured` event (verified against `RAZORPAY_WEBHOOK_SECRET`) would close this gap and is the natural next step, deliberately not built in this pass to keep it scoped to the client-driven flow.
 - Real file upload for organization logos/covers/team photos also doesn't exist - see [organizations.md](./organizations.md#what-a-real-file-upload-would-still-need) / the frontend's own known-issues entry. Every organization image field (`logo`, `cover`, `gallery`, leadership `photo`) is a pasted URL, by deliberate choice, not because it's forgotten; only event covers can be uploaded.
 - Currency is hardcoded to `"INR"` throughout — no multi-currency support.

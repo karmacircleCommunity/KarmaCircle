@@ -35,7 +35,7 @@ Mock only external services (`razorpay`, `resend`, Vercel Blob), not the databas
 
 | Area | Files |
 |---|---|
-| Accounts | `auth`, `users`, `directory` |
+| Accounts | `auth`, `users`, `public-accounts` |
 | Organizations and payments | `organizations`, `payments` |
 | Events | `events` and the `events-*` files: access and waitlist, attendees, capacity, concurrency, details, directory, draft rules, drafts, emails, hybrid, link privacy, manage, ongoing, timezone, types |
 | Other modules | `products`, `reports`, `uploads` |

@@ -87,6 +87,7 @@ The existing editor is the only routed individual profile experience.
 ### `UserProfile.tsx` — retained inactive prototype, not routed
 [apps/web/src/features/onboarding-profile/pages/UserProfile.tsx](../../apps/web/src/features/onboarding-profile/pages/UserProfile.tsx) is a second, more visually developed profile page (profile picture, social icons, an "Events Attending" `Swiper` carousel with 6–8 hardcoded placeholder slides, responsive slide count).
 Fetches via SWR: `userEndpoints.details(params.slug)` (`GET /user?userName=...`).
+The API removed that route on 2026-11-30, so the fetch would fail if the page were routed.
 **This page is not referenced by `routesConfig.tsx` at all** — there is no route for it, so it is currently unreachable through normal navigation.
 Its "own profile" branch compares `currentUser?.userName` from Redux with `params.slug`.
 This is an unrouted prototype, so the branch is not part of the current application flow.

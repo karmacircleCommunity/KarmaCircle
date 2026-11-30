@@ -31,7 +31,7 @@ See [../../../../CLAUDE.md](../../../../CLAUDE.md) for how the two apps relate a
 
 ## Folder structure
 
-The codebase is organized **module-first** under `src/modules/<name>/`, one folder per domain concept: `auth`, `users`, `organizations`, `directory`, `events`, `payments`, `products`, `reports`, `uploads` (event cover images, November 2026), `jobs` (the worker queue; a model and a service, no routes).
+The codebase is organized **module-first** under `src/modules/<name>/`, one folder per domain concept: `auth`, `users`, `organizations`, `events`, `payments`, `products`, `reports`, `uploads` (event cover images, November 2026), `jobs` (the worker queue; a model and a service, no routes).
 Every module folder follows the same file-per-concern pattern (not every module needs every file):
 
 | File | Role |
@@ -40,7 +40,7 @@ Every module folder follows the same file-per-concern pattern (not every module 
 | `<name>.controller.ts` | Thin HTTP layer — reads `req`, calls the service, shapes the response. No business logic. |
 | `<name>.service.ts` | Business logic and all database queries |
 | `<name>.validation.ts` | Zod schemas + their inferred `z.infer` types, used by both `validate()` middleware and the controller's request-body casts |
-| `<name>.model.ts` | The module's own Drizzle tables, only in modules that own data; `directory` and `auth` own none |
+| `<name>.model.ts` | The module's own Drizzle tables, only in modules that own data; `auth` owns none |
 
 `src/config/` (env, database, logger, mailer, passport, swagger), `src/db/` (schema list and database helpers), `src/middleware/` (auth, budget, error-handler, rate-limit and its PostgreSQL store, validate), `src/constants/` (`STATUS_CODE`/`STATUS_MESSAGE`), and `src/utils/` (`asyncHandler`, `pagination`) hold everything shared across modules - see [architecture.md](./architecture.md) for what each does.
 `src/routes/index.ts` mounts every module's router onto its base path; `src/app.ts` assembles the whole Express app (middleware stack + mounted routes); `src/server.ts` and `api/index.ts` are the two ways that app actually gets served (see [architecture.md](./architecture.md#two-entry-points-one-app)).
@@ -52,9 +52,9 @@ Every module folder follows the same file-per-concern pattern (not every module 
 | [architecture.md](./architecture.md) | App shell, middleware stack, config, two entry points, build/deploy | — | — |
 | [testing.md](./testing.md) | Jest+Supertest (per-module coverage), and the standalone e2e server `apps/web`'s Playwright suite drives | — | — |
 | [auth.md](./auth.md) | Email/password signup+signin, password update, Google OAuth (Passport), JWT issuance, cookie shapes, `requireAuth` middleware | reuses the `users` table | mixed (see file) |
-| [users.md](./users.md) | Look up a user (or list individuals) by username, fetch/update/complete the authenticated user's own profile, the shared `users` table (used by `auth`/`organizations`/`directory`/`events`/`products` too) | ✅ `users` (PostgreSQL) | `GET /user/profile`, `PATCH /user/update`, `PATCH /user/complete` |
-| [organizations.md](./organizations.md) | The organization's own record: public directory + profile, owner-only setup/edit, follows, profile views, the owner dashboard, the draft→live gate, the tag/domain taxonomy; plus the legacy account-lookup branch | ✅ `organizations`, `organization_follows`, `organization_analytics_events`, `organization_view_daily` (PostgreSQL), owned by a `users` login | `/organizations/me`, `/organizations/dashboard`, the follow routes |
-| [directory.md](./directory.md) | Public, unfiltered "list every user" / "list every organization" endpoints - no pagination, no auth | reuses the `users` table | no |
+| [users.md](./users.md) | Fetch/update/complete the authenticated user's own profile, the shared `users` table (used by `auth`/`organizations`/`events`/`products` too) | ✅ `users` (PostgreSQL) | `GET /user/profile`, `PATCH /user/update`, `PATCH /user/complete` |
+| [organizations.md](./organizations.md) | The organization's own record: public directory + profile, owner-only setup/edit, follows, profile views, the owner dashboard, the draft→live gate, the tag/domain taxonomy | ✅ `organizations`, `organization_follows`, `organization_analytics_events`, `organization_view_daily` (PostgreSQL), owned by a `users` login | `/organizations/me`, `/organizations/dashboard`, the follow routes |
+| [directory.md](./directory.md) | Removed 2026-11-30: the public account list routes and why they went | none | none |
 | [events.md](./events.md) | List all events / one event by `uid`, create, edit and cancel an event as the authenticated host, join and leave with an optional capacity, host attendee list, check-in and CSV | ✅ `events`, `event_registrations`, `event_invites` (PostgreSQL) | every route except `GET /events`, which reads the cookie when one is sent |
 | [payments.md](./payments.md) | Create a Razorpay order (amount → order id); an organization's real "Support" flow with signature-verified persistence | ✅ `payment_orders` (the sponsorship flow only) | no |
 | [products.md](./products.md) | Add a product, list/get products, add a product to a user's cart (writes into `users.cart`) | ✅ `products` | `POST /product/cart/add` only |

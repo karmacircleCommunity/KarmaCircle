@@ -47,6 +47,8 @@ Response: `200 { id, currency, amount, organizationName }`.
 
 No auth. `validate(verifySponsorshipPaymentSchema)` — the three fields Razorpay Checkout's own success `handler` callback hands back: `razorpay_order_id`, `razorpay_payment_id`, `razorpay_signature`. `paymentService.verifySponsorshipPayment`:
 
+If `RAZORPAY_KEY_SECRET` is unset or empty it answers `503` ("Payments are not configured yet.") before reading or changing any order.
+
 1. Looks up the `Order` by `razorpayOrderId` **and** `organizationHandle` together — a signature that's valid for one organization's order can't be replayed against a different handle in the URL. `404` (`PAYMENT_ORDER_NOT_FOUND`) if nothing matches.
 2. Recomputes the HMAC-SHA256 of `"{order_id}|{payment_id}"` keyed with `RAZORPAY_KEY_SECRET` (Razorpay's documented verification step) and compares it to the supplied signature with `crypto.timingSafeEqual`. A mismatch marks an unpaid order `"failed"` and responds `400` (`PAYMENT_VERIFICATION_FAILED`); it never changes a paid one.
 3. On a match, one transaction flips an unpaid order to `"paid"`, stores `razorpayPaymentId`, and adds the amount to the organization's `raisedViaPlatformPaise`, the only place that column is written. Re-verifying a paid order changes nothing, and two concurrent calls credit it once.
@@ -57,7 +59,7 @@ Response: `200 { status, raisedViaPlatform }` (`raisedViaPlatform` in rupees, fo
 
 ## Configuration is optional, not launch-blocking
 
-`RAZORPAY_KEY_ID`/`RAZORPAY_KEY_SECRET` (`env.ts`) are optional, not required — deployments that haven't set up Razorpay yet still boot normally. `paymentService`'s Razorpay client is constructed lazily on first use rather than at module load; if the keys aren't set, both order-creation routes respond `503` (`AppError`, "Payments are not configured yet.") instead of the whole API crashing on startup. Every other route is unaffected either way.
+`RAZORPAY_KEY_ID`/`RAZORPAY_KEY_SECRET` (`env.ts`) are optional, not required — deployments that haven't set up Razorpay yet still boot normally. `paymentService`'s Razorpay client is constructed lazily on first use rather than at module load; if the keys aren't set, both order-creation routes respond `503`, as does the verify route when the secret is missing, (`AppError`, "Payments are not configured yet.") instead of the whole API crashing on startup. Every other route is unaffected either way.
 
 Which payment **methods** a supporter sees (cards, UPI, netbanking, wallets, international cards) is a Razorpay dashboard/KYC setting on the merchant account, not something either route or the frontend's Checkout options restrict — see `RazorpayCheckoutOptions.method`'s own doc comment in `apps/web/src/features/donate-shop-trending/types/interfaces.ts`.
 
@@ -66,6 +68,5 @@ Which payment **methods** a supporter sees (cards, UPI, netbanking, wallets, int
 - The generic `POST /payment/razorpay` route still has no persisted record and no live caller — informational, not a regression.
 - No Razorpay webhook — see the client-callback-verification gap above.
 - Currency is hardcoded to `"INR"` throughout, both routes.
-- The verify route does not check that `RAZORPAY_KEY_SECRET` is set: without it the signature is computed with an empty key ([known-issues.md](./known-issues.md#payments)).
 
 See [known-issues.md](./known-issues.md#payments).

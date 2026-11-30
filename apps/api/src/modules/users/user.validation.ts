@@ -1,5 +1,4 @@
 import { z } from "zod";
-import { paginationQuerySchema } from "../../utils/pagination";
 
 // Nested address shape, matching IUser.address
 // (and, not coincidentally, exactly what the frontend's ProfileUpdate.tsx/
@@ -29,12 +28,5 @@ export const updateProfileSchema = z.object({
 // regardless of whether the client's body claims it.
 export const completeProfileSchema = updateProfileSchema;
 
-export const listUsersQuerySchema = z
-  .object({
-    userName: z.string().optional(),
-  })
-  .merge(paginationQuerySchema);
-
 export type UpdateProfileInput = z.infer<typeof updateProfileSchema>;
 export type CompleteProfileInput = z.infer<typeof completeProfileSchema>;
-export type ListUsersQuery = z.infer<typeof listUsersQuerySchema>;

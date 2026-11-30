@@ -22,12 +22,16 @@ const PAYMENT_CAPTURE = 1;
 // whole API on boot rather than just this one route on first use.
 let razorpay: Razorpay | null = null;
 
+function notConfigured() {
+  return new AppError(
+    STATUS_CODE.SERVICE_UNAVAILABLE,
+    "Payments are not configured yet.",
+  );
+}
+
 function getRazorpayClient(): Razorpay {
   if (!env.RAZORPAY_KEY_ID || !env.RAZORPAY_KEY_SECRET) {
-    throw new AppError(
-      STATUS_CODE.SERVICE_UNAVAILABLE,
-      "Payments are not configured yet.",
-    );
+    throw notConfigured();
   }
 
   if (!razorpay) {
@@ -144,6 +148,13 @@ export async function verifySponsorshipPayment(
     razorpay_signature: string;
   },
 ) {
+  // A signature can only be checked with the secret, so refuse without it,
+  // before touching any order.
+  const keySecret = env.RAZORPAY_KEY_SECRET;
+  if (!keySecret) {
+    throw notConfigured();
+  }
+
   const [order] = await db
     .select()
     .from(paymentOrders)
@@ -163,7 +174,7 @@ export async function verifySponsorshipPayment(
   }
 
   const expectedSignature = crypto
-    .createHmac("sha256", env.RAZORPAY_KEY_SECRET ?? "")
+    .createHmac("sha256", keySecret)
     .update(`${input.razorpay_order_id}|${input.razorpay_payment_id}`)
     .digest("hex");
 
