@@ -28,6 +28,43 @@
 - Do not add an AI assistant as a PR author, co-author, or collaborator.
 - Do not send messages to other people through GitHub or external services without explicit authorization.
 
+## Secrets and sensitive data - check before every commit, push and merge
+
+This repository is public.
+Treat every commit, branch, commit message, pull request text, workflow log and artifact as readable by anyone.
+This section applies to every branch, and an approval to commit, push or merge never waives it.
+
+### Before each commit, push and merge
+
+1. Read the whole diff that is about to leave: staged files before a commit, every unpushed commit before a push, and the full pull request range before a merge.
+2. Run the secret scan for that step and stop on any finding:
+   - commit: `gitleaks git --staged --redact`
+   - push: `gitleaks git --redact --log-opts="@{upstream}..HEAD"`
+   - merge: `gitleaks git --redact --log-opts="origin/<base>..<head>"`
+3. A clean scan is not enough on its own, so still look for what it misses: connection strings, passwords in examples or seed files, internal hostnames, real people's data, and screenshots.
+
+### Never commit or publish
+
+- Database connection strings with credentials, database passwords, API keys, tokens, signing or private keys, session cookies and webhook secrets.
+- `.env` files other than `.env.example` with empty or obviously fake values.
+- `local-agent-credentials.md`, private handoff notes, database dumps, and `act` files such as `.secrets` or `.actrc` that hold values.
+- Real user data, such as names, emails or phone numbers.
+- A working description of a security weakness that is still open. Fix it first, or keep the note out of the repository.
+
+### GitHub Actions and workflow files
+
+- Secrets come only from GitHub or Vercel secret stores, never from a literal in YAML, a script or a Dockerfile.
+- Never print, echo, upload or cache a secret or a file that contains one.
+- Code from a pull request must never run with secrets: do not use `pull_request_target`, or `workflow_run` that checks out pull request code, in a job that can read them.
+- Jobs that use secrets run only for this repository and its protected branches.
+- Keep `permissions` at the minimum, keep `persist-credentials: false` on checkout, and pin third-party actions to a full commit SHA.
+- Do not place user-controlled values such as `${{ github.event.pull_request.title }}` directly inside a `run` script.
+
+### If something sensitive is found
+
+- Stop. Do not commit, push or merge, and tell Tamal what was found and where, without repeating the value.
+- If it was already pushed, treat it as leaked: it must be rotated, because removing the commit is not enough.
+
 ## UI quality and verification
 
 - Follow the [UI quality checklist](./docs/agentic-readiness-checklist.md#4-ui-quality-checklist) and the [design system](./docs/specs/design-system/README.md) for user-facing UI changes.
@@ -107,7 +144,7 @@ Concrete "don't reintroduce this" rules, accumulated as issues get found and fix
 
 **Backend (`apps/api`):**
 - Don't add a new ad-hoc auth check. `requireAuth` (`apps/api/src/middleware/auth.ts`) reading the `Token` cookie is the one mechanism this API uses — see `apps/api/docs/specs/auth.md`.
-- Don't return a raw user row or `IUser` to a client. Always go through `userService.sanitize()` or `userService.toPublicUser()` - see `apps/api/docs/specs/users.md`.
+- Don't return a raw user row or `IUser` to a client. Always go through `userService.sanitize()`, and return an account only to its owner - see `apps/api/docs/specs/users.md`.
 - Don't add a new "create X, checking uniqueness first" flow that assumes the existence-check-then-save pattern is race-safe - it isn't (unique constraints now cover `userName` and `productSlug`; see `apps/api/docs/specs/known-issues.md#users`); rely on a unique constraint; the error handler turns the violation into a `409`.
 - Don't wire a new mutation to identify "which user" purely by an `email` string in the request body without also gating it behind `requireAuth`. Superseded, 2026-11-30: `POST /product/cart/add` used to do this and is now behind `requireAuth`, changing only the caller's own cart; do not bring the pattern back - see `apps/api/docs/specs/known-issues.md#products`.
 
