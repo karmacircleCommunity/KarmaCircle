@@ -1,3 +1,4 @@
+import { Link } from "react-router-dom";
 import {
   FiArrowUpRight,
   FiCheck,
@@ -7,6 +8,7 @@ import {
   FiMail,
   FiRadio,
   FiShare2,
+  FiUsers,
   FiUserCheck,
   FiUserPlus,
   FiXCircle,
@@ -31,6 +33,7 @@ const outlineButton =
  * place and, if the event is online and they do, how to get in.
  */
 const HappeningNow = ({
+  hosting,
   going,
   joinLink,
   checkingRegistration,
@@ -38,6 +41,7 @@ const HappeningNow = ({
   onRetry,
   onSignIn,
 }: {
+  hosting: boolean;
   going: boolean;
   joinLink?: string;
   checkingRegistration: boolean;
@@ -51,13 +55,16 @@ const HappeningNow = ({
       <FiRadio aria-hidden="true" className="size-3.5" />
       Happening now
     </div>
-    {going ? (
+    {going || hosting ? (
       <>
         <p className="mt-4 inline-flex items-center gap-2 font-outfit text-xl font-semibold tracking-tight text-brand-secondary">
-          <FiCheck aria-hidden="true" className="text-brand" /> You are going
+          <FiCheck aria-hidden="true" className="text-brand" />{" "}
+          {hosting ? "You are hosting" : "You are going"}
         </p>
         <p className="mt-2 font-poppins text-body leading-6 text-ink/65">
-          Your registration is saved to your account.
+          {hosting
+            ? "Check people in from the attendee list."
+            : "Your registration is saved to your account."}
         </p>
         {joinLink && (
           <a
@@ -132,6 +139,9 @@ const HappeningNow = ({
  * `eventPhase`) has closed to joining. Someone going still reads "You are
  * going", with a direct "Join online" link when they were sent one; everyone
  * else is told that joining has closed because the event has started.
+ *
+ * **The hosting organization** gets no Join control: the panel says they are
+ * hosting and links to the attendee list.
  *
  * **A signed-out viewer** who has no Join button gets a way to sign in and
  * come back: "Already joined? Sign in" while the event is running, and
@@ -251,6 +261,7 @@ const EventJoinPanel = ({
         </>
       ) : live ? (
         <HappeningNow
+          hosting={kind === "host"}
           going={kind === "going"}
           joinLink={
             hasOnlineAccess(event.mode) ? event.platformLink : undefined
@@ -296,7 +307,15 @@ const EventJoinPanel = ({
             </dl>
           )}
 
-          {kind === "invite-only" && !checkingRegistration ? (
+          {kind === "host" ? (
+            <p className="m-0 mt-6 flex gap-3 rounded-xl bg-surface-warm p-4 font-poppins text-body leading-6 text-ink/70">
+              <FiUserCheck
+                aria-hidden="true"
+                className="mt-1 size-4 shrink-0 text-brand"
+              />
+              You are hosting this event.
+            </p>
+          ) : kind === "invite-only" && !checkingRegistration ? (
             <div className="mt-6 flex gap-3 rounded-xl bg-surface-warm p-4 font-poppins text-body leading-6 text-ink/70">
               <FiUserCheck
                 aria-hidden="true"
@@ -389,6 +408,15 @@ const EventJoinPanel = ({
             </p>
           )}
         </>
+      )}
+
+      {kind === "host" && !event.draft && !cancelled && (
+        <Link
+          to={`/organization/events/${event.id}/attendees`}
+          className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-full bg-brand px-6 py-3 font-poppins text-body font-medium text-white no-underline shadow-[0_10px_26px_-14px_var(--color-brand)] transition-colors duration-200 hover:bg-brand-hover hover:text-white"
+        >
+          <FiUsers aria-hidden="true" /> Manage attendees
+        </Link>
       )}
 
       {leave && phase === "upcoming" && (

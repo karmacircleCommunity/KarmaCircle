@@ -280,7 +280,7 @@ const HostedEvents = ({ list, onList }: HostedEventsProps) => {
                     className="hidden size-5 shrink-0 text-brand sm:block"
                   />
                 </Link>
-                <div className="flex flex-wrap gap-3 border-t border-brand-secondary/8 px-5 py-3">
+                <div className="flex flex-wrap gap-3 border-t border-brand-secondary/8 px-5 py-3 *:grow *:justify-center sm:*:grow-0">
                   {event.status !== "draft" && (
                     <Link
                       to={`/organization/events/${event.uid}/attendees`}

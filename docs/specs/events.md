@@ -277,6 +277,14 @@ While an event is running, a signed-out visitor sees "Already joined? Sign in" i
 The mobile bar carries the same question beside a "Sign in" button.
 Neither is shown for a cancelled or ended event.
 
+### The hosting organization
+
+The organization that runs an event is never offered Join (November 2026).
+`joinView` returns `host` for it: the panel says "You are hosting this event" ("You are hosting" while it runs, with the online link) and links to the attendee list, and the mobile bar offers "Attendees".
+A host that still holds an older registration keeps that standing, so it can leave.
+While the organization's own record is loading, the join control reads "Checking…".
+The API refuses the join as well.
+
 ### The join note
 
 A join that waits on the organizer (a request, or a waitlist spot) first opens `components/JoinNoteDialog.tsx`: an optional note up to 300 characters (`JOIN_NOTE_MAX_LENGTH`), "Send request" or "Join waitlist", and "Not now".
@@ -329,7 +337,7 @@ Between 640px and the width where search, filters and button fit one line, the
 filters button and "Create an event" sit below the search; on a phone each of the three takes its own line.
 
 **One Filters button (2026-11-28, superseding three separate dropdowns).**
-`FilterMenu` ([08-components-shared.md](./design-system/08-components-shared.md#filtermenu)) holds three single-select groups: When (Upcoming or Past), Format (the format and access list) and Kind.
+`FilterMenu` ([08-components-shared.md](./design-system/08-components-shared.md#filtermenu)) holds three single-select groups: When (Upcoming or Past), Access and format (the format and access list; the legend read "Format" until 2026-11-30) and Kind.
 It is a liquid glass dialog from 640px up and a bottom sheet below that.
 A group with 10 or more options shows its first 8 with "Show all", and above 15 it can be searched, so a longer kind list needs no redesign.
 Choices are a draft until "Apply filters", which changes all three at once and sends one request; closing any other way discards them.
@@ -947,7 +955,7 @@ Superseded 2026-11-26: it was first kept small on purpose, with no "Invited" tab
   (an open event has none); `EventFacts`' "Who can come" reads "Approval required" or
   "Invite only" with a sentence under it. The directory filter has "Open to all",
   "Approval required" and "Invite only".
-- **The join controls** read one value, `joinView(event, registration)`
+- **The join controls** read one value, `joinView(event, registration, isHost)`
   (`utils/joinView.ts`, unit tested), so `EventJoinPanel` and
   `EventMobileActionBar` cannot disagree. The registration check
   (`GET /events/:uid/registration`) now returns `{ joined, status, invited }`.

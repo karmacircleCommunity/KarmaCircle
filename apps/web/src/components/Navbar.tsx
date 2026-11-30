@@ -72,7 +72,8 @@ const Navbar = forwardRef<HTMLElement, NavbarProps>(function Navbar(
     if (path === "/events") {
       return (
         location.pathname === "/events" ||
-        location.pathname.startsWith("/events/")
+        location.pathname.startsWith("/events/") ||
+        location.pathname.startsWith("/organization/events/")
       );
     }
 

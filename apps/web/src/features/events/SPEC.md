@@ -82,7 +82,7 @@ and every read goes through `useSWR` with `eventEndpoints` from
 | `utils/buildEventChanges.ts` | Diffs the form against the stored event into the `PATCH /events/:uid` body (only changed fields; cover only if replaced; a start left alone is not re-sent; location fields travel as a group; an emptied description or location field goes as `null`). Also `buildCreatePayload`, the `POST /events/create` body (only filled-in fields) | ✅ used by `useEvent.ts` |
 | `pages/EventAttendees.tsx` | The `/organization/events/:eventId/attendees` page (November 2026, PG-6): totals, search, per-person check-in toggle, CSV download, next page on scroll (50 per page); host only | ✅ routed behind `RequireSignIn` |
 | `components/EventInvitePanel.tsx` | The "Invite people" box on the attendee page (November 2026, PG-4): emails typed, sent to `POST /events/:uid/invites`, list of invitations with remove for unused ones; closed (list read only) once the event has started | ✅ used by `EventAttendees.tsx` for approval and invite-only events |
-| `utils/joinView.ts` | `joinView(event, registration)` and `leaveLabel`: the one place that decides what the join controls offer (PG-4, PG-14); unit tested | ✅ used by `DetailedEvent.tsx` and both join controls |
+| `utils/joinView.ts` | `joinView(event, registration, isHost)` and `leaveLabel`: the one place that decides what the join controls offer (PG-4, PG-14); unit tested | ✅ used by `DetailedEvent.tsx` and both join controls |
 | `utils/validateEvent.ts` | `validateEventForm` in draft and publishing strength, `EVENT_LIMITS`, `onlyKindStopsPublish`, and the mapping of API field errors onto form fields (`formErrorsFromApi`) | ✅ used by `useEvent.ts`, `CreateEvents.tsx` and `HostedEvents.tsx` |
 | `utils/joinLinkNote.ts` | The joining card's sentence when the viewer has no meeting link | ✅ used by `DetailedEvent.tsx` |
 | `utils/myEvents.ts` | `myEventsUrl`, `myEventStatusLabel`, and the page's address helpers (`myEventsView`, `myEventsList`, `myEventsSearch`, `hostingPath`) | ✅ used by `MyEvents.tsx` and links back to it |
@@ -273,7 +273,7 @@ wired the fetch: `about`, `agenda`, `bringAlong`,
 `EventHero` renders a brand-tinted "Government-backed" pill when set) and
 `access` (organizer-settable: `open`, `approval` or `invite`; `EventJoinPanel`
 and `EventMobileActionBar` offer a join, a request, the waitlist, accepting an
-invitation, or nothing, from `utils/joinView.ts`, and `EventFacts`'s "Who can
+invitation, the host's attendee link, or nothing, from `utils/joinView.ts`, and `EventFacts`'s "Who can
 come" cell reports a restricted level). See "Who can join, requests and the
 waitlist" in [docs/specs/events.md](../../../../../docs/specs/events.md). See
 [apps/api/docs/specs/events.md](../../../../../apps/api/docs/specs/events.md)
