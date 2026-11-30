@@ -131,6 +131,7 @@ The 5 alerts open that day should close once this reaches `main` and is scanned.
 | Clear-text logging | 1 | False positive: only the port number is logged |
 
 The other 81 alerts are in test files.
+Superseded, 2026-11-30, for the clear-text logging row: the alert failed a release check, so `server.ts` now logs the port the server opened instead of the environment value.
 
 ## Fixed in this audit
 
