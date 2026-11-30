@@ -2,6 +2,13 @@ import { z } from "zod";
 import { env } from "../../config/env";
 import { paginationQuerySchema } from "../../utils/pagination";
 import {
+  aborting,
+  arraysOnly,
+  atLeast,
+  atMost,
+  wholeNumber,
+} from "../../utils/validation";
+import {
   COVER_IMAGE_URL_MAX_LENGTH,
   EVENT_ACCESS_LEVELS,
   EVENT_ADDRESS_MAX_LENGTH,
@@ -120,9 +127,10 @@ const coverImageSchema = z
 
     if (value.startsWith("data:")) {
       ctx.addIssue({
-        code: z.ZodIssueCode.custom,
+        code: "custom",
         message:
           "Upload the cover image and send its https link, not the image data",
+        continue: false,
       });
       return;
     }
@@ -132,8 +140,9 @@ const coverImageSchema = z
       !(isHttpsUrl(value) || isLocalUploadUrl(value))
     ) {
       ctx.addIssue({
-        code: z.ZodIssueCode.custom,
+        code: "custom",
         message: "Cover image must be an https link to an uploaded image",
+        continue: false,
       });
     }
   });
@@ -144,7 +153,7 @@ const coverImageSchema = z
  * `schema`. Whether the value must be there is a publishing rule, checked by
  * `addEventRuleIssues`, never here.
  */
-const clearable = (schema: z.ZodType<string, z.ZodTypeDef, string>) =>
+const clearable = (schema: z.ZodType<string, string>) =>
   schema
     .nullable()
     .transform((value) => value || undefined)
@@ -156,7 +165,14 @@ const clearableText = (label: string, maxLength: number) =>
     z
       .string()
       .trim()
-      .max(maxLength, `Keep the ${label} to ${maxLength} characters or fewer`),
+      .refine(
+        ...aborting(
+          atMost(
+            maxLength,
+            `Keep the ${label} to ${maxLength} characters or fewer`,
+          ),
+        ),
+      ),
   );
 
 const NAME_LENGTH_MESSAGE = `Name should be between ${EVENT_NAME_MIN_LENGTH} and ${EVENT_NAME_MAX_LENGTH} characters`;
@@ -167,7 +183,15 @@ const DESCRIPTION_LENGTH_MESSAGE = `Description should be between ${EVENT_DESCRI
  * clears the field.
  */
 const textList = (maxItems: number, maxLength: number) =>
-  z.array(z.string().trim().min(1).max(maxLength)).max(maxItems);
+  z
+    .array(
+      z
+        .string()
+        .trim()
+        .refine(...atLeast(1))
+        .refine(...atMost(maxLength)),
+    )
+    .max(maxItems, arraysOnly);
 
 /**
  * The optional detail-page fields (PG-7). Every one is optional, and `null`
@@ -185,7 +209,7 @@ const detailShape = {
   contactEmail: z
     .string()
     .trim()
-    .max(EVENT_CONTACT_EMAIL_MAX_LENGTH)
+    .refine(...atMost(EVENT_CONTACT_EMAIL_MAX_LENGTH))
     .email("Enter a valid contact email")
     .nullable()
     .optional(),
@@ -203,7 +227,11 @@ const detailShape = {
         .trim()
         .toUpperCase()
         .regex(/^[A-Z]{3}$/, "Currency must be a 3-letter code such as INR"),
-      note: z.string().trim().max(EVENT_COST_NOTE_MAX_LENGTH).optional(),
+      note: z
+        .string()
+        .trim()
+        .refine(...atMost(EVENT_COST_NOTE_MAX_LENGTH))
+        .optional(),
     })
     .strict()
     .nullable()
@@ -218,7 +246,7 @@ const detailShape = {
   ).optional(),
   minimumAge: z
     .number()
-    .int("Minimum age must be a whole number")
+    .refine(...wholeNumber("Minimum age must be a whole number"))
     .min(1)
     .max(EVENT_MINIMUM_AGE_MAX)
     .nullable()
@@ -227,37 +255,45 @@ const detailShape = {
     .array(
       z
         .object({
-          time: z.string().trim().min(1).max(EVENT_AGENDA_TIME_MAX_LENGTH),
-          title: z.string().trim().min(1).max(EVENT_AGENDA_TITLE_MAX_LENGTH),
+          time: z
+            .string()
+            .trim()
+            .refine(...atLeast(1))
+            .refine(...atMost(EVENT_AGENDA_TIME_MAX_LENGTH)),
+          title: z
+            .string()
+            .trim()
+            .refine(...atLeast(1))
+            .refine(...atMost(EVENT_AGENDA_TITLE_MAX_LENGTH)),
           detail: z
             .string()
             .trim()
-            .max(EVENT_AGENDA_DETAIL_MAX_LENGTH)
+            .refine(...atMost(EVENT_AGENDA_DETAIL_MAX_LENGTH))
             .optional(),
         })
         .strict(),
     )
-    .max(EVENT_AGENDA_MAX_ITEMS)
+    .max(EVENT_AGENDA_MAX_ITEMS, arraysOnly)
     .optional(),
   /** Offline events: directions, alongside the address. */
   gettingThere: z
     .string()
     .trim()
-    .max(EVENT_GETTING_THERE_MAX_LENGTH)
+    .refine(...atMost(EVENT_GETTING_THERE_MAX_LENGTH))
     .nullable()
     .optional(),
   /** Online events: how and when the join link reaches an attendee. */
   linkDelivery: z
     .string()
     .trim()
-    .max(EVENT_JOIN_NOTE_MAX_LENGTH)
+    .refine(...atMost(EVENT_JOIN_NOTE_MAX_LENGTH))
     .nullable()
     .optional(),
   /** Online events: anything to have ready before joining. */
   joinRequirements: z
     .string()
     .trim()
-    .max(EVENT_JOIN_NOTE_MAX_LENGTH)
+    .refine(...atMost(EVENT_JOIN_NOTE_MAX_LENGTH))
     .nullable()
     .optional(),
 };
@@ -269,19 +305,27 @@ const detailShape = {
  */
 const editableEventShape = {
   name: z
-    .string({ required_error: "Add a name" })
+    .string({
+      error: (issue) => (issue.input === undefined ? "Add a name" : undefined),
+    })
     .trim()
-    .min(EVENT_NAME_MIN_LENGTH, { message: NAME_LENGTH_MESSAGE })
-    .max(EVENT_NAME_MAX_LENGTH, { message: NAME_LENGTH_MESSAGE }),
+    .refine(...atLeast(EVENT_NAME_MIN_LENGTH, NAME_LENGTH_MESSAGE))
+    .refine(...atMost(EVENT_NAME_MAX_LENGTH, NAME_LENGTH_MESSAGE)),
   /** The minimum length applies only once the event is published. */
   description: clearable(
-    z.string().trim().max(EVENT_DESCRIPTION_MAX_LENGTH, {
-      message: DESCRIPTION_LENGTH_MESSAGE,
-    }),
+    z
+      .string()
+      .trim()
+      .refine(
+        ...aborting(
+          atMost(EVENT_DESCRIPTION_MAX_LENGTH, DESCRIPTION_LENGTH_MESSAGE),
+        ),
+      ),
   ),
   coverImage: clearable(coverImageSchema),
   mode: z.enum(["Online", "Offline", "Hybrid"], {
-    required_error: "Choose where the event happens",
+    error: (issue) =>
+      issue.input === undefined ? "Choose where the event happens" : undefined,
   }),
   startTime: z.coerce.date(),
   endTime: z.coerce.date(),
@@ -304,16 +348,23 @@ const editableEventShape = {
   timezone: z
     .string()
     .trim()
-    .min(1)
-    .max(EVENT_TIMEZONE_MAX_LENGTH)
+    .refine(...atLeast(1))
+    .refine(...atMost(EVENT_TIMEZONE_MAX_LENGTH))
     .refine(isValidTimeZone, { message: "Choose a valid timezone" })
     .optional(),
   /** What kind of event this is (PG-9). Optional for compatibility; the web form requires it. */
   eventType: z.enum(EVENT_TYPES).optional(),
   /** Free-text tags, lower-cased and de-duplicated; `[]` clears them on edit. */
   tags: z
-    .array(z.string().trim().toLowerCase().min(1).max(EVENT_TAG_MAX_LENGTH))
-    .max(EVENT_TAGS_MAX_ITEMS)
+    .array(
+      z
+        .string()
+        .trim()
+        .toLowerCase()
+        .refine(...aborting(atLeast(1)))
+        .refine(...aborting(atMost(EVENT_TAG_MAX_LENGTH))),
+    )
+    .max(EVENT_TAGS_MAX_ITEMS, arraysOnly)
     .transform((tags) => [...new Set(tags)])
     .optional(),
   /**
@@ -322,7 +373,7 @@ const editableEventShape = {
    */
   capacity: z
     .number()
-    .int("Capacity must be a whole number")
+    .refine(...wholeNumber("Capacity must be a whole number"))
     .min(1, "Capacity must be at least 1")
     .max(EVENT_CAPACITY_MAX, `Capacity can be at most ${EVENT_CAPACITY_MAX}`)
     .nullable()
@@ -391,7 +442,7 @@ const addEventRuleIssues = (
   options: EventRuleOptions,
 ) => {
   const addIssue = (path: keyof EventRuleFields, message: string) =>
-    ctx.addIssue({ code: z.ZodIssueCode.custom, path: [path], message });
+    ctx.addIssue({ code: "custom", path: [path], message });
   const addMissing = (field: keyof typeof REQUIRED_FIELD_NAMES) =>
     addIssue(
       field,
@@ -512,7 +563,11 @@ export const listEventsQuerySchema = z
      * — the alternative, fetching every event and filtering in the
      * browser, silently hides matches on page two.
      */
-    host: z.string().trim().min(1).optional(),
+    host: z
+      .string()
+      .trim()
+      .refine(...atLeast(1))
+      .optional(),
     /**
      * Case-insensitive text match on the event's name, city and host name
      * (event.service.ts#findAll). Capped so a pasted wall of text cannot
@@ -521,7 +576,7 @@ export const listEventsQuerySchema = z
     search: z
       .string()
       .trim()
-      .max(EVENT_SEARCH_MAX_LENGTH)
+      .refine(...atMost(EVENT_SEARCH_MAX_LENGTH))
       .transform((value) => value || undefined)
       .optional(),
     /**
@@ -540,12 +595,15 @@ export const listEventsQuerySchema = z
   .merge(paginationQuerySchema);
 
 export const eventUidParamsSchema = z.object({
-  uid: z.string().trim().min(1),
+  uid: z
+    .string()
+    .trim()
+    .refine(...atLeast(1)),
 });
 
 /** `:registrationId` is checked here, before it reaches a query. */
 export const attendeeParamsSchema = eventUidParamsSchema.extend({
-  registrationId: z.string().uuid("Invalid registration id"),
+  registrationId: z.string().guid("Invalid registration id"),
 });
 
 export const attendeesQuerySchema = paginationQuerySchema.extend({
@@ -553,7 +611,7 @@ export const attendeesQuerySchema = paginationQuerySchema.extend({
   search: z
     .string()
     .trim()
-    .max(EVENT_SEARCH_MAX_LENGTH)
+    .refine(...atMost(EVENT_SEARCH_MAX_LENGTH))
     .transform((value) => value || undefined)
     .optional(),
   /** Which registrations to list (PG-14). Left out, only people going. */
@@ -573,9 +631,11 @@ export const joinBodySchema = z
     note: z
       .string()
       .trim()
-      .max(
-        REGISTRATION_NOTE_MAX_LENGTH,
-        `Keep the note to ${REGISTRATION_NOTE_MAX_LENGTH} characters or fewer`,
+      .refine(
+        ...atMost(
+          REGISTRATION_NOTE_MAX_LENGTH,
+          `Keep the note to ${REGISTRATION_NOTE_MAX_LENGTH} characters or fewer`,
+        ),
       )
       .transform((value) => value || undefined)
       .optional(),
@@ -588,19 +648,24 @@ export const inviteBodySchema = z
   .object({
     emails: z
       .array(
-        z.string().trim().toLowerCase().email("Enter a valid email").max(254),
+        z
+          .string()
+          .trim()
+          .toLowerCase()
+          .email("Enter a valid email")
+          .refine(...atMost(254)),
       )
-      .min(1, "Add at least one email")
-      .max(
-        EVENT_INVITES_PER_REQUEST_MAX,
-        `Invite at most ${EVENT_INVITES_PER_REQUEST_MAX} people at a time`,
-      )
+      .min(1, { ...arraysOnly, message: "Add at least one email" })
+      .max(EVENT_INVITES_PER_REQUEST_MAX, {
+        ...arraysOnly,
+        message: `Invite at most ${EVENT_INVITES_PER_REQUEST_MAX} people at a time`,
+      })
       .transform((emails) => [...new Set(emails)]),
   })
   .strict();
 
 export const inviteParamsSchema = eventUidParamsSchema.extend({
-  inviteId: z.string().uuid("Invalid invite id"),
+  inviteId: z.string().guid("Invalid invite id"),
 });
 
 export const myEventsQuerySchema = paginationQuerySchema.extend({

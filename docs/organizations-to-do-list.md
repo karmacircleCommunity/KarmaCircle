@@ -245,7 +245,7 @@ Fix: upgrade and run the suite.
 If ST-1 goes ahead, this becomes a stop-gap, so mark it superseded by ST-1 in that case.
 
 ### ST-4 Upgrade Zod 3 to Zod 4
-Status: open. Priority: P3.
+Status: done (2026-11-30; see `apps/api/docs/specs/architecture.md`). Priority: P3.
 The API depends on `zod` `^3.22`.
 Zod 4 is current, and the dependency audit in S-3 of the events list already names `zod`.
 Fix: upgrade, review schema and error-format changes, and rerun the validation tests.
@@ -262,6 +262,7 @@ This is S-3 in the events list: a production audit found 1 critical and 12 high 
 It is repeated here because it belongs with the upgrades above and is the first thing a reviewer would run.
 Fix: update the packages, rerun the audit, and add the audit to CI.
 Update (2026-11-29): the safe fixes are applied; what is still open is in [security.md](./specs/security.md#alert-triage-2026-11-29), and the audit is not in CI.
+Update (2026-11-30): `pnpm audit` reported no known vulnerabilities after the remaining upgrades; only adding the audit to CI is left.
 
 ### ST-7 Fix the operational limits that hold back scale
 Status: done (noted 2026-11-30; see `apps/api/docs/specs/architecture.md`). Priority: P1.

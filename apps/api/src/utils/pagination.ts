@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { wholeNumber } from "./validation";
 
 /**
  * Merge this into a module's list-query Zod schema (`.merge(paginationQuerySchema)`)
@@ -7,8 +8,17 @@ import { z } from "zod";
  * paginating in the first place.
  */
 export const paginationQuerySchema = z.object({
-  page: z.coerce.number().int().positive().default(1),
-  limit: z.coerce.number().int().positive().max(100).default(20),
+  page: z.coerce
+    .number()
+    .refine(...wholeNumber())
+    .positive()
+    .default(1),
+  limit: z.coerce
+    .number()
+    .refine(...wholeNumber())
+    .positive()
+    .max(100)
+    .default(20),
 });
 
 export type PaginationQuery = z.infer<typeof paginationQuerySchema>;
