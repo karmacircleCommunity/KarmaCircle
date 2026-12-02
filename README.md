@@ -3,7 +3,7 @@
 KarmaCircle connects NGOs, charities and volunteers.
 Organizations publish a profile and run events, and people find them, follow them and sign up.
 
-**[Open the site](https://www.karmacircle.org)** · [API docs](https://api.karmacircle.org/docs) · [How it works](./docs/Architecture.md) · [Run it locally](#quick-start)
+**[Open the site](https://www.karmacircle.org)** · [API docs](https://api.karmacircle.org/docs) · [Knowledge base](https://knowledgebase.karmacircle.org) · [How it works](./docs/Architecture.md) · [Run it locally](#quick-start)
 
 It is a monorepo with a React web app, a TypeScript API on PostgreSQL and a Go background worker.
 
@@ -21,7 +21,7 @@ It is a monorepo with a React web app, a TypeScript API on PostgreSQL and a Go b
 | Part | Tools |
 | --- | --- |
 | Web ([`apps/web`](./apps/web)) | React 19, TypeScript 6, Vite 8, Tailwind CSS 4, React Router 7, SWR 2, Redux Toolkit 2, Zustand 5, GSAP 3 |
-| API ([`apps/api`](./apps/api)) | Node.js, Express 4, TypeScript 5, Drizzle ORM 0.45, Zod 3, Passport and JWT, Swagger UI |
+| API ([`apps/api`](./apps/api)) | Node.js, Express 4, TypeScript 5, Drizzle ORM 0.45, Zod 4, Passport and JWT, Swagger UI |
 | Worker ([`apps/worker`](./apps/worker)) | Go 1.26, pgx 5, standard library HTTP server |
 | Data and services | PostgreSQL 17, Vercel Blob for images, Resend for email, Razorpay for payments |
 | Testing | Vitest 5, Playwright 1.63, Jest 29, Supertest 7 |

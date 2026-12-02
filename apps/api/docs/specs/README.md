@@ -4,6 +4,8 @@ This directory is a map of the codebase for AI coding agents and new contributor
 Each file documents one module: what it does, which files implement it, the exact request/response shapes, and any known gaps or inconsistencies.
 These specs describe the code as it exists today, including its rough edges — they are not aspirational.
 When you change a module, update its spec file in the same change so this map stays trustworthy.
+The plain-language companion, including what data each area collects and how long it is kept, is the [knowledge base](https://knowledgebase.karmacircle.org).
+When a change alters something a knowledge base page describes, update that page too.
 
 This directory mirrors the structure of the frontend's own `docs/specs/` (see below) on purpose, so an agent working across both apps finds the same shape of map in each.
 
