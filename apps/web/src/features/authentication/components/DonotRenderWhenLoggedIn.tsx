@@ -3,6 +3,8 @@ import { useRef } from "react";
 import { selectIsLoggedIn } from "@app/store/slices/userSlice";
 import { useSelector } from "react-redux";
 import { Navigate } from "react-router-dom";
+import AppLoading from "@components/AppLoading";
+import { useSessionChecking } from "../utils/sessionStatus";
 
 /**
  * Route guard HOC applied to the unified `Auth` page (both `/auth/signin`
@@ -30,7 +32,7 @@ import { Navigate } from "react-router-dom";
 const DonotRenderWhenLoggedIn = <P extends object>(
   Component: ComponentType<P>,
 ) => {
-  const WrappedComponent = (props: P) => {
+  const Guarded = (props: P) => {
     const isLoggedIn = useSelector(selectIsLoggedIn);
     const wasLoggedInOnMount = useRef(isLoggedIn);
 
@@ -40,6 +42,10 @@ const DonotRenderWhenLoggedIn = <P extends object>(
 
     return <Component {...props} />;
   };
+
+  // Waits for the remembered-login check, so "at mount" means after it.
+  const WrappedComponent = (props: P) =>
+    useSessionChecking() ? <AppLoading /> : <Guarded {...props} />;
 
   WrappedComponent.displayName = `WithUserLoggedInRoute(${
     Component.displayName || Component.name || "Component"

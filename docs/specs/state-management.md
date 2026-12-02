@@ -76,7 +76,7 @@ Follow [AGENTS.md](../../AGENTS.md)'s current rule when adding a new auth-gated 
 ## Session validity after rehydration
 
 Persisted `isLoggedIn` remembers login; it does not prove the server cookie remains valid.
-`SessionBootstrap` verifies remembered login through `GET /user/profile` before mounting the app.
+`SessionBootstrap` verifies remembered login through `GET /user/profile` in the background; only the route guards wait for it (superseded 2026-12-02: it used to block the whole app).
 A 401 from startup verification, a later shared-fetcher read, or `updateUserProfile()` resets the existing user slice through `clearRejectedSession()`.
 The event page's join is the one other path that resets it, as listed above.
 Network and 5xx errors do not clear login.
