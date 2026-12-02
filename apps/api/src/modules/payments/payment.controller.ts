@@ -16,13 +16,13 @@ export async function createOrder(req: Request, res: Response) {
 
 export async function createSponsorshipOrder(req: Request, res: Response) {
   const { handle } = req.params as unknown as OrganizationOrderParam;
-  const { amount, supporterName, supporterEmail } =
-    req.body as CreateSponsorshipOrderInput;
+  const { amount, supporterName } = req.body as CreateSponsorshipOrderInput;
 
-  const order = await paymentService.createSponsorshipOrder(handle, amount, {
-    name: supporterName,
-    email: supporterEmail,
-  });
+  const order = await paymentService.createSponsorshipOrder(
+    handle,
+    amount,
+    supporterName,
+  );
 
   res.status(STATUS_CODE.OK).json(order);
 }

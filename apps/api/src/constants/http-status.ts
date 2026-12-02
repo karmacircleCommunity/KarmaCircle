@@ -44,10 +44,6 @@ export const STATUS_MESSAGE = {
   EVENT_CHANGED: "This event just changed. Reload and try again.",
   EVENT_UID_ALREADY_EXISTS: "Please choose another unique event uid !",
   CREATE_EVENT_FAILED: "Failed to create event",
-  PRODUCT_SLUG_ALREADY_EXISTS: "productSlug already exists",
-  PRODUCT_ADD_FAILED: "Failed to add product",
-  PRODUCT_FETCH_FAILED: "Failed to fetch products",
-  PRODUCT_NOT_FOUND: "Product not found",
   PASSWORD_UPDATE_SUCCESS: "Password Updated Successfully",
   PASSWORD_RESET_EMAIL_SENT:
     "If that email has an account, we've sent a password reset link.",
@@ -56,7 +52,6 @@ export const STATUS_MESSAGE = {
   PROFILE_UPDATE_SUCCESS: "Profile Updated Successfully",
   PROFILE_COMPLETE_SUCCESS: "Profile Completed Successfully",
   PROFILE_FETCH_FAILED: "Failed to fetch profile data !",
-  TOO_MANY_REQUESTS: "You have already reported a problem in the last 2 hours.",
   ORGANIZATION_NOT_FOUND: "Organization not found !",
   ORGANIZATION_UPDATE_SUCCESS: "Organization Updated Successfully",
   NOT_AN_ORGANIZATION: "This account is not an organization !",

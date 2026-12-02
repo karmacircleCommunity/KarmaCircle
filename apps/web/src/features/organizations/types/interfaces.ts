@@ -15,7 +15,6 @@ export interface Organization {
   userName: string;
   name: string;
   email?: string;
-  cart?: unknown[];
   description?: string;
   __v?: number;
   [key: string]: unknown;
@@ -145,7 +144,12 @@ export interface ApiOrganization {
   domains: string[];
   description?: string;
   teamSize?: number;
-  location: { city?: string; state?: string; address?: string; mapIframe?: string };
+  location: {
+    city?: string;
+    state?: string;
+    address?: string;
+    mapIframe?: string;
+  };
   website?: string;
   contactEmail?: string;
   logo?: string;

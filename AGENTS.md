@@ -145,8 +145,8 @@ Concrete "don't reintroduce this" rules, accumulated as issues get found and fix
 **Backend (`apps/api`):**
 - Don't add a new ad-hoc auth check. `requireAuth` (`apps/api/src/middleware/auth.ts`) reading the `Token` cookie is the one mechanism this API uses — see `apps/api/docs/specs/auth.md`.
 - Don't return a raw user row or `IUser` to a client. Always go through `userService.sanitize()`, and return an account only to its owner - see `apps/api/docs/specs/users.md`.
-- Don't add a new "create X, checking uniqueness first" flow that assumes the existence-check-then-save pattern is race-safe - it isn't (unique constraints now cover `userName` and `productSlug`; see `apps/api/docs/specs/known-issues.md#users`); rely on a unique constraint; the error handler turns the violation into a `409`.
-- Don't wire a new mutation to identify "which user" purely by an `email` string in the request body without also gating it behind `requireAuth`. Superseded, 2026-11-30: `POST /product/cart/add` used to do this and is now behind `requireAuth`, changing only the caller's own cart; do not bring the pattern back - see `apps/api/docs/specs/known-issues.md#products`.
+- Don't add a new "create X, checking uniqueness first" flow that assumes the existence-check-then-save pattern is race-safe - it isn't (unique constraints now cover `userName` and the event `uid`; see `apps/api/docs/specs/known-issues.md#users`); rely on a unique constraint; the error handler turns the violation into a `409`.
+- Don't wire a new mutation to identify "which user" purely by an `email` string in the request body without also gating it behind `requireAuth`. Superseded, 2026-11-30: `POST /product/cart/add` used to do this and is now behind `requireAuth`, changing only the caller's own cart; do not bring the pattern back. Superseded, 2026-12-02: the products module and the cart were removed entirely - see `apps/api/docs/specs/products.md`.
 
 ## when you're not sure which duplicate a request means
 

@@ -20,14 +20,14 @@ a couple of functions) instead of throwing — callers must check
 `response?.status` rather than using `try/catch`. Functions exported:
 `LoginUser`, `RegisterUser`, `CheckEmailExists`, `ForgotPassword`,
 `ResetPassword`, `GetAllOrganizations`, `UpdateMyOrganization`,
-`CreateSponsorshipOrder`, `VerifySponsorshipPayment`, `ReportProblem`,
+`CreateSponsorshipOrder`, `VerifySponsorshipPayment`,
 `completeProfileApiCall`, `updateUserProfile`, `GoogleAuth`, `successCallback`,
 `Logout`, `CreateEvent`, `UpdateEvent`, `PublishEvent`, `UnpublishEvent`,
 `DeleteDraft`, `CancelEvent`, `LeaveEvent`, `SetAttendeeCheckIn`,
 `RequestCoverUpload`, `ApproveAttendee`, `DeclineAttendee`, `InviteToEvent`,
 `RevokeInvite`, `FetchAttendeesCsv`, `JoinEvent`, and `fetchDashboard`.
 The later event calls return an `{ ok, ... }` result instead of the raw
-response (see below), and `ReportProblem` returns a boolean or `"tryagain"`.
+response (see below).
 Authenticated writes pass `{ withCredentials: true }` so the backend's session/auth
 cookie is sent. Public reads and flows such as email availability, password
 reset, organization directory, and sponsorship calls do not require that cookie.

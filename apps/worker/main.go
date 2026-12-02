@@ -13,6 +13,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/getsentry/sentry-go"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -27,6 +28,16 @@ func run() error {
 	cfg, err := loadConfig()
 	if err != nil {
 		return err
+	}
+
+	if cfg.sentryDSN != "" {
+		if err := sentry.Init(sentry.ClientOptions{
+			Dsn:         cfg.sentryDSN,
+			Environment: cfg.environment,
+		}); err != nil {
+			return err
+		}
+		defer sentry.Flush(5 * time.Second)
 	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)

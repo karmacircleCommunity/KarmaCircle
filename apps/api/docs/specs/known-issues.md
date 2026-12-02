@@ -4,7 +4,7 @@ A catalog of the cross-cutting bugs, gaps, and unresolved inconsistencies found 
 
 ## Pagination
 
-**Resolved.** Every "list everything" endpoint (`GET /user`, `GET /organizations`, `GET /display/users`, `GET /display/organizations`, `GET /events`, `GET /product/allproducts`) now takes `?page=&limit=` and returns `{ data, pagination: { page, limit, total, totalPages } }` instead of a bare array — see [architecture.md](./architecture.md#pagination). This is a **response-shape change** on the listed routes. Per [api-contract.md](./api-contract.md), the only currently-reachable frontend caller of any of them was `GetAllOrganizations()` (`GET /organizations`, no `userName`), and per the frontend's own `donate-shop-trending/SPEC.md` that function is only invoked from `Donate.tsx` — a page with no registered route in the frontend today — so this shipped with **no live frontend breakage**. It will still need `GetAllOrganizations()`'s caller updated to read `response.data.data` (and the frontend's own specs updated) whenever `Donate.tsx`/that call site is fixed or routed.
+**Resolved.** Every "list everything" endpoint (`GET /user`, `GET /organizations`, `GET /display/users`, `GET /display/organizations`, `GET /events`, and the since-removed `GET /product/allproducts`) now takes `?page=&limit=` and returns `{ data, pagination: { page, limit, total, totalPages } }` instead of a bare array - see [architecture.md](./architecture.md#pagination). This is a **response-shape change** on the listed routes. Per [api-contract.md](./api-contract.md), the only currently-reachable frontend caller of any of them was `GetAllOrganizations()` (`GET /organizations`, no `userName`), and per the frontend's own `donate-shop-trending/SPEC.md` that function is only invoked from `Donate.tsx` - a page with no registered route in the frontend today - so this shipped with **no live frontend breakage**. It will still need `GetAllOrganizations()`'s caller updated to read `response.data.data` (and the frontend's own specs updated) whenever `Donate.tsx`/that call site is fixed or routed.
 
 Superseded 2026-11-30: `GET /user`, `GET /user?userName=`, `GET /organizations?userName=`, `GET /display/users` and `GET /display/organizations` were removed.
 
@@ -55,7 +55,7 @@ See [users.md](./users.md) and [auth.md](./auth.md) for the full per-route detai
 - `config.hasCompletedProfile` defaults to `false`; `PATCH /user/complete` is now the one route that sets it `true` — see contract break #4 above.
 - `sanitize()` drops the id along with `password`, so the user object returned from signup/signin/dashboard has no id field at all; only the lookup and list routes include `_id`. A frontend or future backend feature that needs a stable per-user id from a sanitized response has to use `email`/`userName` instead - there is currently no id in that shape.
 - **`userName` uniqueness: resolved (2026-11-23).** The column is unique; `generateUniqueUsername`'s pre-check stays, and a race that slips past it ends as a `409` from the error handler.
-- **There is no way to delete a user account: the API has no route for it.** So a user cannot close their account, and an operator cannot remove one through the API; the only route to deletion today is editing the database directly. Worth treating as a real gap rather than a curiosity: "delete my account" is a baseline expectation for a product handling names, emails and profile data, and it's a standing obligation under GDPR/DPDP-style right-to-erasure rules for a platform with Indian and potentially EU users. Deciding this also means deciding the semantics, hard delete versus anonymise-in-place, since a user's cart, registrations and any organization they own would be affected (foreign keys decide what cascades, so check each one in the `.model.ts` files). Not a quick add; scope it deliberately.
+- **There is no way to delete a user account: the API has no route for it.** So a user cannot close their account, and an operator cannot remove one through the API; the only route to deletion today is editing the database directly. Worth treating as a real gap rather than a curiosity: "delete my account" is a baseline expectation for a product handling names, emails and profile data, and it's a standing obligation under GDPR/DPDP-style right-to-erasure rules for a platform with Indian and potentially EU users. Deciding this also means deciding the semantics, hard delete versus anonymise-in-place, since a user's registrations and any organization they own would be affected (foreign keys decide what cascades, so check each one in the `.model.ts` files). Not a quick add; scope it deliberately.
 
 ## Events
 
@@ -89,10 +89,7 @@ Limits of the event emails and the draft rules:
 
 ## Products
 
-- **`POST /product/cart/add`'s auth/ownership gap is fixed.** It used to identify whose cart to mutate purely by an `email` string in the request body - anyone who knew a user's email could push an arbitrary `productId` into that user's cart with no token, no session, nothing tying the caller to the account being modified. It's now `requireAuth`-gated and always mutates `req.auth.email`'s own cart; the body no longer has an `email` field at all. See [products.md](./products.md#productservicets--routes) and `tests/products.test.ts` for the regression test.
-- `productId` in that same call is still never checked against `products` - a cart can reference ids that don't exist.
-- No de-duplication and no remove/clear operation exist for the cart — `cart` can only ever grow, including duplicate entries for the same product.
-- `POST /product/addproduct` has no auth. Since 2026-11-29 it answers `404` in production; outside production any caller can create products, pending an admin role that does not exist yet.
+Superseded 2026-12-02: the products module and `users.cart` were removed, so the cart and product gaps that were listed here no longer exist. See [products.md](./products.md).
 
 ## Payments
 
@@ -103,7 +100,10 @@ Limits of the event emails and the draft rules:
 
 ## Reports
 
-- The 2-hour report cooldown is per email, so a different email gets past it. A limit of 5 reports an hour per address also applies ([limits](./architecture.md#limits-against-abuse)). Reports are never deleted.
+Superseded 2026-12-02: the reports module was removed, so its cooldown and retention gaps no longer exist. See [reports.md](./reports.md).
+
+## Sign-up and uploads
+
 - Sign-up does not verify the email address, so anyone can open an account for an address they do not own. The daily email budgets only bound what that costs.
 - Uploaded cover images that no event uses are never deleted.
 

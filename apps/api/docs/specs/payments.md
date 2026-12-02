@@ -31,11 +31,15 @@ An order points at its organization with a restricting foreign key, so an organi
 | `razorpayOrderId` | Unique. What ties this row to Razorpay's own order. |
 | `razorpayPaymentId` | Set once verification succeeds. |
 | `status` | `"created" \| "paid" \| "failed"`. |
-| `supporterName` / `supporterEmail` | Optional, supplied by whoever is paying — no account is required to sponsor an organization. |
+| `supporterName` | Optional, typed by whoever is paying - no account is required to sponsor an organization. Shown on the organization's supporter list, with "Anonymous supporter" when it is blank. |
+
+Superseded 2026-12-02: the optional `supporterEmail` input and the `supporter_email` column were removed.
+The website never sent an email address, so nothing was stored for any purpose.
+A field sent anyway is stripped by validation and not saved.
 
 ### `POST /payment/organizations/{handle}/order`
 
-No auth - a supporter doesn't need a KarmaCircle account. `orderLimiter` (shared with the generic route), `validate(organizationHandleParamSchema, "params")` + `validate(createSponsorshipOrderSchema)` (`{ amount, supporterName?, supporterEmail? }`). `paymentService.createSponsorshipOrder`:
+No auth - a supporter doesn't need a KarmaCircle account. `orderLimiter` (shared with the generic route), `validate(organizationHandleParamSchema, "params")` + `validate(createSponsorshipOrderSchema)` (`{ amount, supporterName? }`). `paymentService.createSponsorshipOrder`:
 
 1. `404` if the handle isn't a **live** organization (`findLiveByHandle` — the same lookup `GET /organizations/{handle}` uses, so a draft can't be sponsored any more than it can be viewed).
 2. `403` (`SPONSORSHIP_NOT_ENABLED`) if the organization hasn't turned `sponsorship.enabled` on.

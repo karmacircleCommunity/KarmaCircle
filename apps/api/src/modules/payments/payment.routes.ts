@@ -58,7 +58,6 @@ router.post(
  *             properties:
  *               amount: { type: number, description: "Amount in rupees" }
  *               supporterName: { type: string }
- *               supporterEmail: { type: string }
  *     responses:
  *       200: { description: Order created }
  *       403: { description: Organization has not turned sponsorship on }

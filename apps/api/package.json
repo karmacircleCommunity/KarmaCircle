@@ -24,6 +24,7 @@
   "author": "Tamal Das",
   "license": "ISC",
   "dependencies": {
+    "@sentry/node": "^11.21.0",
     "@vercel/blob": "^2.9.0",
     "bcryptjs": "^2.4.3",
     "compression": "^1.8.2",

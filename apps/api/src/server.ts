@@ -4,8 +4,10 @@ import { createApp } from "./app";
 import { closeDatabase, connectToDatabase } from "./config/database";
 import { env } from "./config/env";
 import { logger } from "./config/logger";
+import { initSentry } from "./config/sentry";
 
 async function main() {
+  initSentry();
   await connectToDatabase();
 
   const app = createApp();

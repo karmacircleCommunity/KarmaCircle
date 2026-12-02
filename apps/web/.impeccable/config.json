@@ -1,0 +1,26 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "border-accent-on-rounded",
+        "value": "*",
+        "files": [
+          "src/features/events/components/EditSectionTabs.tsx"
+        ],
+        "createdAt": "2026-11-29T14:46:42.212Z",
+        "reason": "agent triage: underline tab indicator, rounding applies only to the focus-visible ring"
+      },
+      {
+        "rule": "border-accent-on-rounded",
+        "value": "*",
+        "files": [
+          "src/features/dashboard/components/TrackSection.tsx"
+        ],
+        "createdAt": "2026-11-29T14:52:49.369Z",
+        "reason": "agent triage: 2px dashed chart-legend swatch matching the dashed Sample series, not a card accent"
+      }
+    ]
+  }
+}

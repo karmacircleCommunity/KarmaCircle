@@ -2,12 +2,17 @@ import "dotenv/config";
 import { IncomingMessage, ServerResponse } from "http";
 import { LIVENESS_PATH, createApp } from "../src/app";
 import { createConnectionGate } from "../src/config/database";
+import { initSentry } from "../src/config/sentry";
 
+initSentry();
 const app = createApp();
 
 const ensureConnected = createConnectionGate();
 
-export default async function handler(req: IncomingMessage, res: ServerResponse) {
+export default async function handler(
+  req: IncomingMessage,
+  res: ServerResponse,
+) {
   try {
     // The liveness check must not wake the database.
     if (req.url?.split("?")[0] !== LIVENESS_PATH) await ensureConnected();

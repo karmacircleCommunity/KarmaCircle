@@ -118,7 +118,7 @@ export const UpdateMyOrganization = async (details: unknown) => {
 // supporter need not have a KarmaCircle account to sponsor one.
 export const CreateSponsorshipOrder = async (
   handle: string,
-  payload: { amount: number; supporterName?: string; supporterEmail?: string },
+  payload: { amount: number; supporterName?: string },
 ) => {
   try {
     const response = await Axios.post(
@@ -150,23 +150,6 @@ export const VerifySponsorshipPayment = async (
     return response;
   } catch (error) {
     return (error as AxiosError).response;
-  }
-};
-
-// REPORT PROBLEMS
-export const ReportProblem = async (credentials: unknown) => {
-  try {
-    const response = await Axios.post(userEndpoints.report, credentials);
-    if (response.data.success === true) {
-      return true;
-    } else if (response.data.message === "tryagain") {
-      return "tryagain";
-    } else {
-      return false;
-    }
-  } catch (error) {
-    console.error("Report problem request failed:", error);
-    alert("INTERNAL ERROR, PLEASE TRY AGAIN LATER");
   }
 };
 
@@ -331,11 +314,17 @@ export const PublishEvent = async (uid: string): Promise<EventWriteResult> => {
 };
 
 // take a published event with no registrations back to a draft
-export const UnpublishEvent = async (uid: string): Promise<EventWriteResult> => {
+export const UnpublishEvent = async (
+  uid: string,
+): Promise<EventWriteResult> => {
   try {
-    const response = await Axios.post(eventEndpoints.unpublish(uid), undefined, {
-      withCredentials: true,
-    });
+    const response = await Axios.post(
+      eventEndpoints.unpublish(uid),
+      undefined,
+      {
+        withCredentials: true,
+      },
+    );
     return { ok: true, status: response.status };
   } catch (error) {
     return toEventWriteFailure(error);

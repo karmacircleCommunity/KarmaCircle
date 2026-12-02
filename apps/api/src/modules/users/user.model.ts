@@ -24,12 +24,6 @@ export interface UserAddress {
   pincode?: string;
 }
 
-export interface CartItem {
-  /** The entry's own id, unlike `id`, which names the product. */
-  _id: string;
-  id: string;
-}
-
 /**
  * Every login, individuals and organizations alike, told apart by
  * `userType`. An organization's public record lives in its own table
@@ -57,7 +51,6 @@ export const users = pgTable(
     hasCompletedProfile: boolean("has_completed_profile")
       .notNull()
       .default(false),
-    cart: jsonb("cart").$type<CartItem[]>().notNull().default([]),
     /**
      * Bumped on logout and on password change to revoke every JWT issued
      * before that point (auth.service.ts's signToken, middleware/auth.ts).
@@ -107,7 +100,6 @@ export interface IUser {
   description?: string;
   address?: UserAddress;
   config: { hasCompletedProfile: boolean };
-  cart: CartItem[];
   tokenVersion: number;
   resetPasswordToken?: string;
   resetPasswordExpires?: Date;

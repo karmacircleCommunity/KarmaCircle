@@ -2,6 +2,7 @@ import { NextFunction, Request, Response } from "express";
 import { ZodError } from "zod";
 import { STATUS_CODE, STATUS_MESSAGE } from "../constants/http-status";
 import { logger } from "../config/logger";
+import { reportError } from "../config/sentry";
 import { PG_ERROR, postgresErrorCode, toLoggableError } from "../db/errors";
 
 export class AppError extends Error {
@@ -80,7 +81,12 @@ export function errorHandler(
   }
 
   logger.error({ err: toLoggableError(err) }, "Unhandled error");
-  return res
-    .status(STATUS_CODE.INTERNAL_SERVER_ERROR)
-    .json({ message: STATUS_MESSAGE.INTERNAL_SERVER_ERROR });
+  // Answer after the report is sent: a serverless function can be frozen as
+  // soon as the response is written. Without SENTRY_DSN this resolves at once.
+  void reportError(err).finally(() => {
+    res
+      .status(STATUS_CODE.INTERNAL_SERVER_ERROR)
+      .json({ message: STATUS_MESSAGE.INTERNAL_SERVER_ERROR });
+  });
+  return undefined;
 }

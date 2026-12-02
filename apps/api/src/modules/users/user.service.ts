@@ -1,4 +1,3 @@
-import { randomUUID } from "crypto";
 import { SQL, and, eq, gt, sql } from "drizzle-orm";
 import { DbExecutor, db } from "../../config/database";
 import { withoutNulls } from "../../db/rows";
@@ -183,18 +182,4 @@ export async function consumeResetToken(
     .where(liveResetToken(tokenHash))
     .returning({ email: users.email });
   return row ?? null;
-}
-
-/** Appends one product to the account's cart. `false` if there is no account. */
-export async function addCartItem(
-  email: string,
-  productId: string,
-): Promise<boolean> {
-  const entry = JSON.stringify([{ _id: randomUUID(), id: productId }]);
-  const updated = await db
-    .update(users)
-    .set({ cart: sql`${users.cart} || ${entry}::jsonb` })
-    .where(eq(users.email, email))
-    .returning({ id: users.id });
-  return updated.length === 1;
 }
