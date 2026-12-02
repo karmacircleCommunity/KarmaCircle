@@ -135,7 +135,7 @@ pnpm --filter karmacircle-api db:seed
 The migration command applies the SQL files in `apps/api/migrations/` that the database does not have yet.
 Run it again after pulling a change that adds one.
 
-The seed writes demo individuals, organizations, events, products and problem reports.
+The seed writes demo individuals, organizations and events.
 Running it again updates the same records.
 It refuses a database that is not on your computer unless you pass `--allow-remote`.
 

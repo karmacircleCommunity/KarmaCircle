@@ -80,11 +80,6 @@ export const STATUSMESSAGE = {
   EVENT_NOT_FOUND: "Event not found !",
   EVENT_UID_ALREADY_EXISTS: "Please choose another unique event uid !",
   CREATE_EVENT_FAILED: "Failed to create event",
-  PRODUCT_SLUG_ALREADY_EXISTS: "productSlug already exists",
-  PRODUCT_ADD_FAILED: "Failed to add product",
-  PRODUCT_FETCH_FAILED: "Failed to fetch products",
-  PRODUCT_NOT_FOUND: "Product not found",
   PASSWORD_UPDATE_SUCCESS: "Password Updated Successfully",
   PROFILE_UPDATE_SUCCESS: "Profile Updated Successfully",
-  TOO_MANY_REQUESTS: "You have already reported a problem in the last 2 hours.",
 };

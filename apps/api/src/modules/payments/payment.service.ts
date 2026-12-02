@@ -73,7 +73,7 @@ export async function createOrder(amountInRupees: number) {
 export async function createSponsorshipOrder(
   handle: string,
   amountInRupees: number,
-  supporter?: { name?: string; email?: string },
+  supporterName?: string,
 ) {
   const organization = await findLiveByHandle(handle);
 
@@ -111,8 +111,7 @@ export async function createSponsorshipOrder(
     amountPaise,
     currency: CURRENCY,
     razorpayOrderId: razorpayOrder.id,
-    supporterName: supporter?.name,
-    supporterEmail: supporter?.email,
+    supporterName,
   });
 
   return {

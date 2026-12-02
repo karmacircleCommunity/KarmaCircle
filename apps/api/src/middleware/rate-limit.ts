@@ -72,7 +72,6 @@ const DAY_MS = 24 * HOUR_MS;
 
 export const signupLimiter = routeLimiter("signup", 10, HOUR_MS);
 export const passwordResetLimiter = routeLimiter("password-reset", 5, HOUR_MS);
-export const reportLimiter = routeLimiter("report", 5, HOUR_MS);
 export const orderLimiter = routeLimiter("order", 10, HOUR_MS / 4);
 export const profileViewLimiter = routeLimiter("profile-view", 60, HOUR_MS / 4);
 export const eventCreateLimiter = routeLimiter(

@@ -239,6 +239,7 @@ Status: done (already fixed, found stale on 2026-11-19). Priority: P1.
 This entry was out of date: `POST /product/cart/add` is behind `requireAuth` and only ever changes the signed-in user's own cart (see `apps/api/docs/specs/known-issues.md`).
 Still open elsewhere in the products module and not events code: `POST /product/addproduct` has no sign-in check, and the cart accepts product ids that do not exist.
 Update (2026-11-29): `POST /product/addproduct` answers `404` in production; outside production it still has no sign-in check.
+Superseded (2026-12-02): the products module and the cart were removed, so nothing here is open any more.
 
 ## 5. Backend scalability and operations
 

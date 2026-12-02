@@ -8,6 +8,4 @@ export * from "../modules/events/event.model";
 export * from "../modules/jobs/job.model";
 export * from "../modules/organizations/organization.model";
 export * from "../modules/payments/order.model";
-export * from "../modules/products/product.model";
-export * from "../modules/reports/report.model";
 export * from "../modules/users/user.model";

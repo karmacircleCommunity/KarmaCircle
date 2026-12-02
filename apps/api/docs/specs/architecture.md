@@ -53,7 +53,6 @@ Route limits (`src/middleware/rate-limit.ts`), on top of the general and sign-in
 |---|---|---|
 | `POST /auth/signup` | 10 an hour | address |
 | `POST /auth/forgot-password` | 5 an hour | address |
-| `POST /user/report` | 5 an hour | address |
 | `POST /payment/razorpay`, `POST /payment/organizations/:handle/order` | 10 in 15 minutes | address |
 | `POST /organizations/:handle/analytics/profile-view` | 60 in 15 minutes | address |
 | `POST /events/create` | 20 a day | account |
@@ -69,8 +68,6 @@ Daily budgets (`DAILY_LIMITS` in `src/middleware/budget.ts`):
 | New organization reminders | 20 | not sent |
 | Password reset emails (also one per account in 10 minutes) | 20 | same answer as success, nothing sent |
 | Stored profile views | 5000 | not counted |
-
-`POST /product/addproduct` answers `404` in production, because it needs no sign-in.
 
 ## Config (`src/config/`)
 
@@ -116,7 +113,7 @@ Numbers must be finite, so `Infinity` is rejected.
 
 ## Pagination
 
-[src/utils/pagination.ts](../../src/utils/pagination.ts) is the one shared mechanism every paginated endpoint uses - `GET /organizations`, `GET /events` (no `uid`/`slug`), `GET /events/mine`, `GET /events/invitations`, `GET /events/{uid}/attendees`, `GET /product/allproducts`. Single-item lookups (`?uid=`, `/:productSlug`, etc.) don't paginate.
+[src/utils/pagination.ts](../../src/utils/pagination.ts) is the one shared mechanism every paginated endpoint uses - `GET /organizations`, `GET /events` (no `uid`/`slug`), `GET /events/mine`, `GET /events/invitations`, `GET /events/{uid}/attendees`. Single-item lookups (`?uid=`, etc.) don't paginate.
 
 - `paginationQuerySchema` (`{ page: number (default 1), limit: number (default 20, max 100) }`, both `z.coerce.number()`) is merged into (or extended by) each of those routes' query-validation schema, so an invalid value (`page=abc`, `limit=500`) fails through the normal `validate()` → `ZodError` → `400` path with no extra error-handling code.
 - `toSkipLimit({ page, limit })` converts to an offset and limit pair.
@@ -129,11 +126,10 @@ Numbers must be finite, so `Infinity` is rejected.
 
 | Base path | Router | Notes |
 |---|---|---|
-| `/user` | `users` routes, **then** `reports` routes (both mounted at `/user`) | `GET /user/profile`, `PATCH /user/update`, `PATCH /user/complete` (users) + `POST /user/report` (reports) — two different modules sharing one path prefix |
+| `/user` | `users` routes | `GET /user/profile`, `PATCH /user/update`, `PATCH /user/complete` |
 | `/auth` | `auth` routes | signup/signin/update-password/Google OAuth/logout |
 | `/organizations` | `organizations` routes | directory, `/taxonomy`, `/me`, `/dashboard`, `/{handle}`, follow and profile-view routes ([organizations.md](./organizations.md#routes)) |
 | `/payment` | `payments` routes | `POST /payment/razorpay`, `POST /payment/organizations/{handle}/order` and `/verify` |
-| `/product` | `products` routes | `POST /product/addproduct`, `GET /product/allproducts`, `POST /product/cart/add`, `GET /product/:productSlug` |
 | `/events` | `events` routes | `GET /events`, `POST /events/create`, `PATCH /events/:uid`, `POST /events/:uid/cancel` (plus join, leave, registration, `/events/:uid/attendees`, check-in, CSV export, approve, decline, invites, publish, unpublish, delete a draft, `/events/mine` and `/events/invitations`) |
 | `/uploads` | `uploads` routes | `POST /uploads/event-covers`, `PUT /uploads/local/{token}` |
 
@@ -156,8 +152,6 @@ Everything the API stores lives in PostgreSQL, through [Drizzle ORM](https://orm
 | `events`, `event_registrations`, `event_invites` | [events.md](./events.md) |
 | `jobs` | [jobs.md](./jobs.md) |
 | `payment_orders` | [payments.md](./payments.md) |
-| `products` | [products.md](./products.md) |
-| `problem_reports` | [reports.md](./reports.md) |
 | `rate_limits` | `src/middleware/rate-limit.model.ts` |
 
 - A module's tables are defined in its `<name>.model.ts`, and `src/db/schema.ts` gathers them for drizzle-kit.

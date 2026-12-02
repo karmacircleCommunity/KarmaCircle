@@ -53,7 +53,7 @@ const STATEMENTS: [string, string][] = [
   ["random seed", "select setseed(0.42)"],
   [
     "empty",
-    "truncate users, organizations, events, event_registrations, event_invites, organization_follows, organization_analytics_events, organization_view_daily, payment_orders, products, problem_reports, rate_limits, jobs restart identity cascade",
+    "truncate users, organizations, events, event_registrations, event_invites, organization_follows, organization_analytics_events, organization_view_daily, payment_orders, rate_limits, jobs restart identity cascade",
   ],
   [
     "accounts",

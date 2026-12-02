@@ -96,7 +96,7 @@ export async function signup(
   // The signup schema is `.passthrough()` (the forms send a varying set of
   // profile fields), so `rest` is client-controlled. Only these fields may
   // reach the database: spreading it wholesale let a caller set tokenVersion,
-  // resetPasswordToken/Expires, cart, and config.hasCompletedProfile.
+  // resetPasswordToken/Expires, and config.hasCompletedProfile.
   const profile: SignupProfile = Object.fromEntries(
     SIGNUP_PROFILE_FIELDS.flatMap((key) =>
       rest[key] === undefined ? [] : [[key, rest[key]]],
