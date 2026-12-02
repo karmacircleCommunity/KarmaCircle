@@ -151,6 +151,7 @@ func (r *runner) process(ctx context.Context, j *job) {
 		saveErr = r.queue.postpone(ctx, j, deferred.until)
 	case errors.As(err, &permanent) || j.Attempts >= j.MaxAttempts:
 		log.Error("job dead", "error", err)
+		reportDeadJob(j, err)
 		saveErr = r.queue.kill(ctx, j, err)
 	default:
 		delay := backoff(j.Attempts)
