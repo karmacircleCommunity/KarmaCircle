@@ -76,7 +76,7 @@ Still open against abuse:
 - Sign-up does not verify the email address.
 - A flood of requests can still use up request, compute and bandwidth allowances. The general limiter counts per server in memory; a Vercel firewall rate limit rule would count at the edge.
 - The daily budgets are shared, so one abuser can use up a day's invitations, reminders or password resets for everyone.
-- Problem reports, accounts and unused cover images are never deleted.
+- Accounts and unused cover images are never deleted.
 
 ## Alert triage (2026-11-29)
 

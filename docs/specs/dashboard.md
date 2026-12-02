@@ -48,7 +48,7 @@ For this header, prioritize organization context, one obvious edit action, a cle
 
 `GET /organizations/dashboard` requires authentication and rejects individual accounts.
 It returns the owner's private organization record, sanitized account profile, aggregate metrics, 90 days of daily profile-view counts (including the sample-view portion), recent hosted events, recent supporter names/amounts with demo markers, and recent follower names with demo markers.
-Supporter email addresses are never returned.
+No supporter email is stored, so none can be returned (the column was removed on 2026-12-02).
 
 The `organization_follows` table stores authenticated follows by organization handle and follower email.
 The public profile's follow button now persists through `POST` and `DELETE /organizations/{handle}/follow` and loads its state from `GET` on the same path.

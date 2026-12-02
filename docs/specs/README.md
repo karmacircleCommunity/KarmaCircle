@@ -4,6 +4,8 @@ This directory is a map of the codebase for AI coding agents and new contributor
 Each file documents one feature area: what it does, which files implement it, how data flows through it, and any known gaps or inconsistencies.
 These specs describe the code as it exists today, including its rough edges — they are not aspirational.
 When you change a feature, update its spec file in the same change so this map stays trustworthy.
+The plain-language companion for users and new readers is the [knowledge base](https://knowledgebase.karmacircle.org).
+When a change alters something a knowledge base page describes, update that page too.
 
 ## Review cadence
 
