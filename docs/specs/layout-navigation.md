@@ -96,7 +96,7 @@ Not currently used anywhere — modal surfaces such as `ProfileCompletion`, `Pro
 ## `AppLoading`
 
 [apps/web/src/components/AppLoading.tsx](../../apps/web/src/components/AppLoading.tsx) is the shared full-viewport startup screen.
-`PersistGate` and `SessionBootstrap` render it while restoring saved state and validating remembered login.
+`PersistGate` renders it while restoring saved state, and the route guards render it while a remembered login is being checked (superseded 2026-12-02: `SessionBootstrap` used to render it for the whole app).
 It uses the existing dot wordmark, warm surface and brand tokens, plus a small spinner that respects reduced motion.
 Loading status remains available to screen readers without displaying session internals.
 

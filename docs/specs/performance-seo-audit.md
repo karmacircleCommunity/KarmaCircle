@@ -111,6 +111,9 @@ Do not preload every weight.
 
 ### PERF-04 - Public rendering can wait on a returning user's session check (P1)
 
+Fixed 2026-12-02: public pages now render at once from the remembered login, and only `RequireSignIn` and `DonotRenderWhenLoggedIn` show `AppLoading` until the check ends (`utils/sessionStatus.ts`).
+The evidence below describes the code before that fix.
+
 **Evidence:** current `index.tsx` wraps the entire app with `SessionBootstrap` inside `PersistGate`.
 `SessionBootstrap.tsx` renders `AppLoading` while a persisted logged-in session is being checked.
 `restoreSession.ts` awaits the profile request; `Fetcher.ts` sets no per-request timeout.

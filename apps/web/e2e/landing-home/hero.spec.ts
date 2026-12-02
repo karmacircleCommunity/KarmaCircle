@@ -10,19 +10,23 @@ import { expect, test } from "@playwright/test";
 test("a logged-out visitor sees the sign-up CTA", async ({ page }) => {
   await page.goto("/");
 
-  await expect(page.getByRole("heading", { name: /we connect ngos/i })).toBeVisible();
-  const cta = page.getByRole("link", { name: "Sign up Today !" });
+  await expect(
+    page.getByRole("heading", { name: /we connect ngos/i }),
+  ).toBeVisible();
+  const cta = page.getByRole("link", { name: "Sign up today" });
   await expect(cta).toBeVisible();
   await expect(cta).toHaveAttribute("href", "/auth/signup");
 });
 
 test("the sign-up CTA actually leads to the signup flow", async ({ page }) => {
   await page.goto("/");
-  await page.getByRole("link", { name: "Sign up Today !" }).click();
+  await page.getByRole("link", { name: "Sign up today" }).click();
   await expect(page).toHaveURL(/\/auth\/signup/);
 });
 
-test("a signed-in visitor sees the organizations CTA instead", async ({ page }) => {
+test("a signed-in visitor sees the organizations CTA instead", async ({
+  page,
+}) => {
   // Redux's isLoggedIn (and the redux-persist copy in localStorage) only
   // get set by the app's own login action — seeding an account directly
   // against the API (as signin.spec.ts/signup.spec.ts do for their own
@@ -32,7 +36,9 @@ test("a signed-in visitor sees the organizations CTA instead", async ({ page }) 
   await page.goto("/auth/signup");
   await page.locator('input[name="email"]').fill(email);
   await page.getByRole("button", { name: "Continue", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "What's your name?" })).toBeVisible({
+  await expect(
+    page.getByRole("heading", { name: "What's your name?" }),
+  ).toBeVisible({
     timeout: 10_000,
   });
   await page.locator('input[name="name"]').fill("Landing Hero");
@@ -43,5 +49,7 @@ test("a signed-in visitor sees the organizations CTA instead", async ({ page }) 
   const cta = page.getByRole("link", { name: "Explore our organizations" });
   await expect(cta).toBeVisible();
   await expect(cta).toHaveAttribute("href", "/organizations");
-  await expect(page.getByRole("link", { name: "Sign up Today !" })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Sign up today" })).toHaveCount(
+    0,
+  );
 });

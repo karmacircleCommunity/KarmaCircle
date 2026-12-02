@@ -11,10 +11,6 @@ import { useSelector } from "react-redux";
 import { useGSAP } from "@gsap/react";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
-import avatar56752104 from "@assets/avatars/gh-56752104.jpg";
-import avatar71691473 from "@assets/avatars/gh-71691473.jpg";
-import avatar94097778 from "@assets/avatars/gh-94097778.jpg";
-import avatar72697074 from "@assets/avatars/gh-72697074.jpg";
 import { Button, Navbar } from "@components";
 
 // Still lazy, though it no longer has to be: HeroScene used to be a
@@ -255,39 +251,9 @@ const Landing = () => {
                 to="/auth/signup"
                 className="z-3 mx-auto flex w-auto items-center justify-around gap-2.5 rounded-lg border-none px-6 py-3 font-poppins text-body-lg font-medium shadow-[0_8px_24px_-10px_var(--color-brand)] transition-all duration-300 ease-out hover:-translate-y-0.5 hover:shadow-[0_12px_28px_-8px_var(--color-brand)] max-500px:mx-0 max-500px:w-auto"
               >
-                <span className="text-lg">Sign up Today !</span>
+                <span className="text-lg">Sign up today</span>
               </Button>
             )}
-
-            <div className="h-11.5 border-l-[3px] border-border-muted max-500px:hidden"></div>
-
-            <div className="flex flex-col">
-              <div className="z-3 flex items-center gap-0">
-                <img
-                  src={avatar56752104}
-                  alt=""
-                  className="z-4 aspect-square w-7.5 rounded-full object-cover"
-                />
-                <img
-                  src={avatar71691473}
-                  alt=""
-                  className="z-3 -ml-2.5 aspect-square w-7.5 rounded-full object-cover"
-                />
-                <img
-                  src={avatar94097778}
-                  alt=""
-                  className="z-2 -ml-2.5 aspect-square w-7.5 rounded-full object-cover"
-                />
-                <img
-                  src={avatar72697074}
-                  alt=""
-                  className="z-1 -ml-2.5 aspect-square w-7.5 rounded-full object-cover"
-                />
-              </div>
-              <span className="z-3 font-poppins text-body font-medium text-ink/70">
-                Trusted by 300+ users.
-              </span>
-            </div>
           </div>
         </div>
       </div>
