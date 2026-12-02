@@ -305,8 +305,9 @@ Each editable field has the shared `RequiredMark` component (`components/AuthFie
 
 ## Session bootstrap and private profile editing
 
-`SessionBootstrap.tsx` wraps the app inside `PersistGate`, withholding navbar and route guards until remembered login has been checked through `utils/restoreSession.ts`.
-Startup uses shared `AppLoading` during both persisted-state hydration and session restoration.
+`SessionBootstrap.tsx` wraps the app inside `PersistGate` and checks a remembered login through `utils/restoreSession.ts` in the background.
+Public pages and the navbar render at once; only `RequireSignIn` and `DonotRenderWhenLoggedIn` show the shared `AppLoading` until the check ends, through `useSessionChecking()` in `utils/sessionStatus.ts`.
+Superseded 2026-12-02: the check used to withhold the whole app.
 It fills the viewport with the existing warm surface, dot wordmark, and a small brand spinner, with screen-reader loading status and reduced-motion support.
 It adds no artificial delay and exposes no session-checking jargon.
 `GET /user/profile` refreshes Redux on success; a 401 clears it through the shared fetcher.

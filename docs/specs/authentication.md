@@ -129,8 +129,10 @@ This entire folder is TypeScript. See [authentication/SPEC.md](../../apps/web/sr
 
 ## Persisted session validation
 
-`SessionBootstrap` runs after `PersistGate`, before navbar or auth-route guards mount.
-Startup uses shared `AppLoading` during both persisted-state hydration and session restoration.
+`SessionBootstrap` runs after `PersistGate` and checks a remembered login in the background.
+Public pages and the navbar render at once from the remembered state.
+Only the route guards (`RequireSignIn`, `DonotRenderWhenLoggedIn`) show the shared `AppLoading` until the check ends, read through `useSessionChecking()` in `utils/sessionStatus.ts`.
+Superseded 2026-12-02: the whole app used to wait on this check, which showed a spinner for several seconds when the database was waking up.
 It fills the viewport with the existing warm surface, dot wordmark, and a small brand spinner, with screen-reader loading status and reduced-motion support.
 It adds no artificial delay and exposes no session-checking jargon.
 `restoreSession()` verifies remembered login through `GET /user/profile`, refreshing Redux on success.

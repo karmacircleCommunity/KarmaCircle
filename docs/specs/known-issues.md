@@ -81,7 +81,7 @@ The landing page's `DrivesRail.tsx` has the same shape of problem (its drive car
 
 The organization dashboard now reads live profile, event-registration, payment, follow, and profile-view data from `GET /organizations/dashboard`.
 `OrganizationCard` now renders entirely from its `organization` prop (this used to be the entry: one shared banner image and hardcoded follower/event counts on every card).
-`Landing.tsx`'s "Trusted by 300+ users" avatars are static.
+Superseded 2026-12-02: `Landing.tsx`'s static "Trusted by 300+ users" avatars were removed.
 Dashboard analytics currently count raw public profile loads; event impressions, unique reach, and click-through attribution remain untracked.
 See the relevant feature specs ([organizations.md](./organizations.md), [events.md](./events.md), [dashboard.md](./dashboard.md), [landing-home.md](./landing-home.md)) for current behavior and gaps.
 

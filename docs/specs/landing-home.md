@@ -14,7 +14,7 @@ Renders only the sections above — there used to be a fourth marketing section 
 
 [apps/web/src/features/landing-home/components/Landing.tsx](../../apps/web/src/features/landing-home/components/Landing.tsx).
 The hero section: `<Navbar />`, a headline that changes copy/wrapping at the `430px` breakpoint (tracked via a `window.resize` listener and local `windowWidth` state, not CSS media queries), and a CTA button that reads `isLoggedIn` from Redux (`selectIsLoggedIn`) to decide between "Sign up Today!" (`/auth/signup`) and "Explore our organizations" (`/organizations`).
-Below the CTA, a static "Trusted by 300+ users" block with four hardcoded GitHub-avatar images (now bundled local assets under `apps/web/src/assets/avatars/`, not hotlinked to `avatars.githubusercontent.com`) — not derived from any real user/follower data.
+The CTA stands alone. The static "Trusted by 300+ users" avatar block that sat beside it was removed on 2026-12-02 because the number was not real.
 
 Redesigned August 2026 (lighter typography, the site's new muted-clay brand color — see [ui-kit.md](./ui-kit.md) — and the app's new Lenis/GSAP animation infra, also documented there): the old static `Vector.png` background is gone, replaced by `HeroScene.tsx`, a lazy-loaded static line grid (a same-day iteration replaced an initial random-particle-field version — see the feature's own `SPEC.md`).
 That grid was a three.js/`@react-three/fiber` canvas until late August 2026, when it was rewritten as two `linear-gradient` background images on a plain `<div>`.
