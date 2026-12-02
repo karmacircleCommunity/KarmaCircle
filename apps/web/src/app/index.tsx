@@ -9,6 +9,9 @@ import AppLoading from "@components/AppLoading";
 import { persistor, store } from "@app/store/store";
 import "@styles/index.css";
 import SessionBootstrap from "@features/authentication/components/SessionBootstrap";
+import { startErrorReporting } from "@utils/ErrorReporting";
+
+startErrorReporting();
 
 const vh = window.innerHeight * 0.01;
 document.documentElement.style.setProperty("--vh", `${vh}px`);

@@ -65,6 +65,7 @@ PWA support is not wanted for now (2026-11-29).
 
 - Environment variables are read via `import.meta.env.*` and must be prefixed `VITE_`.
   The frontend reads `VITE_API_URL`, optional `VITE_GEOAPIFY_API_KEY`, and `VITE_RAZORPAY_KEY_ID`.
+  Optional `VITE_SENTRY_DSN` and `VITE_SENTRY_ENVIRONMENT` turn on browser error reporting, loaded after the page loads (`src/utils/ErrorReporting.ts`).
   See [LocalDevSetup.md](../LocalDevSetup.md#web-app-appswebenv) for which ones are required or optional.
 - `eslint.config.js` and the root `.prettierrc` define lint/format rules. The root `.husky/pre-commit` hook runs `lint-staged`, which applies the `lint-staged` block of `apps/web/package.json` to staged files (restored 2026-11-30).
 - The root `commitlint.config.js` sets Conventional Commits, used by the `.husky/commit-msg` hook. The root `prepare` script installs the hooks on `pnpm install`.
