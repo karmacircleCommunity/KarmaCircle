@@ -122,6 +122,7 @@ Set these on each API deployment (Vercel project settings, marked sensitive).
 | `WORKER_URL`, `WORKER_WAKE_SECRET` | with the worker | Where the worker listens, and the shared secret |
 | `BLOB_READ_WRITE_TOKEN` | production | Image uploads |
 | `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET` | for payments | Razorpay |
+| `SENTRY_DSN`, `SENTRY_ENVIRONMENT` | optional | Error reporting for unexpected 500s; `SENTRY_ENVIRONMENT` tells dev from prod |
 | `NODE_ENV` | `production` on the production deployment | Turns real email on |
 
 The worker has its own list in [its README](../apps/worker/README.md).

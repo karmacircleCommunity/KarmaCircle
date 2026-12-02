@@ -19,8 +19,6 @@ export async function resetDatabase(): Promise<void> {
     schema.organizationViewDaily,
     schema.jobs,
     schema.paymentOrders,
-    schema.products,
-    schema.problemReports,
     schema.rateLimits,
   ].map((table) => sql.identifier(getTableName(table)));
 

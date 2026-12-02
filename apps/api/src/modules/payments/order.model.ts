@@ -45,7 +45,6 @@ export const paymentOrders = pgTable(
       .notNull()
       .default(ORDER_STATUS.Created),
     supporterName: text("supporter_name"),
-    supporterEmail: text("supporter_email"),
     isDemo: boolean("is_demo").notNull().default(false),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()

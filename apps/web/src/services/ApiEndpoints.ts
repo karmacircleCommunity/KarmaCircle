@@ -4,7 +4,6 @@ const userEndpoints = {
   details: (userName?: string) => `${API}/user?userName=${userName}`,
   profile: `${API}/user/profile`,
   update: `${API}/user/update/profile`,
-  report: `${API}/user/report`,
   completeProfile: `${API}/user/complete`,
   updateProfile: `${API}/user/update`,
 };

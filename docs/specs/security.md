@@ -256,7 +256,7 @@ The credential value is deliberately not copied into this document or terminal o
 
 ### Medium: signup mass assignment (`auth.service.ts`)
 The signup schema is `.passthrough()` and the service spread the rest of the body into the model.
-A caller could set `tokenVersion`, `resetPasswordToken`/`resetPasswordExpires`, `cart`, and `config.hasCompletedProfile` on their own account.
+A caller could set `tokenVersion`, `resetPasswordToken`/`resetPasswordExpires`, `cart` (a column removed on 2026-12-02), and `config.hasCompletedProfile` on their own account.
 Now an allowlist (`SIGNUP_PROFILE_FIELDS`).
 Regression test in `tests/auth.test.ts`.
 
@@ -355,6 +355,7 @@ Items 17 and 18 were added on 2026-11-30 and are not ranked yet.
     The JSON body limit that was also noted here is now 1 MB.
 14. **`POST /user/report` is unauthenticated.**
     Since 2026-11-29 it is limited to 5 an hour per address and its fields have maximum lengths; reports are never deleted.
+    Superseded 2026-12-02: the route and the `problem_reports` table were removed, because no screen sent a report.
 15. **GitHub-side controls are enabled**: secret scanning and push protection are on for public organization repositories; private vulnerability reporting is on for `KarmaCircle`; default workflow token permissions are read-only; all external contributors require workflow approval.
    GitHub API confirmed the scanning settings after the update on 2026-11-02.
    The active `main` ruleset requires pull requests, one approval, resolved review threads, and the `validate` check for everyone except Tamal, who can push directly.

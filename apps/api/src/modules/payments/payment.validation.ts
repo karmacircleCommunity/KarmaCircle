@@ -18,7 +18,6 @@ export const createSponsorshipOrderSchema = z.object({
     .trim()
     .refine(...atMost(120))
     .optional(),
-  supporterEmail: z.string().trim().email().optional(),
 });
 
 /**

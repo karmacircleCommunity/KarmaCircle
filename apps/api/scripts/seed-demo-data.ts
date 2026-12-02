@@ -1,11 +1,11 @@
 /**
  * One-off demo data seeder.
  *
- * Populates the local database with demo records: individuals, organizations,
- * events, products and reports.
+ * Populates the local database with demo records: individuals, organizations
+ * and events.
  *
- * Idempotent: every write below is keyed on a stable field (email, handle, uid
- * or slug), so re-running this updates the existing demo records instead of
+ * Idempotent: every write below is keyed on a stable field (email, handle or
+ * uid), so re-running this updates the existing demo records instead of
  * failing on a duplicate.
  *
  * Organizations go into **two** tables, matching exactly what a real signup
@@ -14,8 +14,7 @@
  * carry filled in, rather than a draft that would 404 on `/organizations`.
  *
  * Placeholder images are generated, not hand-picked, from stable public
- * placeholder services already used elsewhere in this codebase
- * (`https://placehold.co/...` for products, below) rather than pointing at
+ * placeholder services rather than pointing at
  * any real organization's actual branding:
  *   - logos: DiceBear's `initials` set (a deterministic lettermark)
  *   - covers: Picsum Photos, seeded so the same organization always gets
@@ -30,7 +29,6 @@
  */
 import "dotenv/config";
 import bcrypt from "bcryptjs";
-import { eq } from "drizzle-orm";
 import { closeDatabase, db } from "../src/config/database";
 import { env } from "../src/config/env";
 import { organizations } from "../src/modules/organizations/organization.model";
@@ -41,8 +39,6 @@ import type {
 import { users } from "../src/modules/users/user.model";
 import { events } from "../src/modules/events/event.model";
 import type { EventType } from "../src/modules/events/event.constants";
-import { products as productsTable } from "../src/modules/products/product.model";
-import { problemReports } from "../src/modules/reports/report.model";
 import { assertLocalDatabase } from "./local-database-guard";
 
 const SALT_ROUNDS = 10;
@@ -268,7 +264,6 @@ async function seedAccounts() {
   const demoLogin = {
     hasCompletedProfile: true,
     password: demoPassword,
-    cart: [],
     tokenVersion: 0,
   };
 
@@ -1233,85 +1228,6 @@ async function seed() {
   }
 
   console.log(`Upserted ${demoEvents.length} events`);
-
-  if (eventsOnly) return;
-
-  if (!eventsOnly) {
-    // --- Products ---
-    const products = [
-      {
-        productType: "Apparel",
-        productName: "Green Earth NGO T-Shirt",
-        productPrice: 499,
-        productDescription:
-          "100% organic cotton tee, proceeds fund tree-planting drives.",
-        productImage: "https://placehold.co/400x400?text=NGO+T-Shirt",
-        productQty: 120,
-        productSlug: "green-earth-ngo-tshirt",
-      },
-      {
-        productType: "Accessories",
-        productName: "Reusable Cloth Tote Bag",
-        productPrice: 249,
-        productDescription:
-          "Handwoven jute tote bag supporting local artisans.",
-        productImage: "https://placehold.co/400x400?text=Tote+Bag",
-        productQty: 80,
-        productSlug: "reusable-cloth-tote-bag",
-      },
-      {
-        productType: "Stationery",
-        productName: "Shiksha Seva Notebook Set",
-        productPrice: 149,
-        productDescription:
-          "Pack of 3 recycled-paper notebooks; every sale funds a student's supplies.",
-        productImage: "https://placehold.co/400x400?text=Notebook+Set",
-        productQty: 200,
-        productSlug: "shiksha-seva-notebook-set",
-      },
-    ];
-
-    for (const product of products) {
-      await db
-        .insert(productsTable)
-        .values(product)
-        .onConflictDoUpdate({
-          target: productsTable.productSlug,
-          set: product,
-        });
-    }
-
-    console.log(`Upserted ${products.length} products`);
-
-    // --- Reports ---
-    const reports = [
-      {
-        firstName: "Neha",
-        lastName: "Sharma",
-        email: "neha.sharma@example.com",
-        reportmessage:
-          "The event RSVP button doesn't respond on mobile Safari.",
-      },
-      {
-        firstName: "Vikram",
-        lastName: "Iyer",
-        email: "vikram.iyer@example.com",
-        reportmessage:
-          "Profile picture upload fails for files over 2MB with no error shown.",
-      },
-    ];
-
-    for (const report of reports) {
-      const [existing] = await db
-        .select({ id: problemReports.id })
-        .from(problemReports)
-        .where(eq(problemReports.email, report.email))
-        .limit(1);
-      if (!existing) await db.insert(problemReports).values(report);
-    }
-
-    console.log(`Upserted ${reports.length} reports`);
-  }
 }
 
 seed()

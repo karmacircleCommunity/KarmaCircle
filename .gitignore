@@ -169,3 +169,6 @@ dist
 
 # graphify local interpreter pointer (machine-specific path, regenerated on any graphify run)
 graphify-out/.graphify_python
+
+# impeccable per-session hook cache (machine-specific paths)
+apps/web/.impeccable/hook.cache.json

@@ -125,7 +125,7 @@ The payload's nested shape (`{ User: { id: <email> }, tokenVersion }`) is decode
 
 **This is now the one DB read on every authenticated request** - a deliberate architecture trade-off (a few ms of latency per protected call) chosen specifically to get real, on-demand revocation instead of only a time-boxed token; see [known-issues.md](./known-issues.md#auth) for the reasoning. The query selects only `token_version`.
 
-Protected routes using it include the `/user` profile routes ([users.md](./users.md)), the organization `/me`, dashboard and follow routes ([organizations.md](./organizations.md)), every event route except `GET /events` ([events.md](./events.md)), `POST /uploads/event-covers`, `POST /product/cart/add` and `GET /auth/login/success`. `GET /events` uses `optionalAuth`, which reads the same cookie but never rejects. In `auth`, only `GET /auth/login/success` requires it (you can't require a token to sign in).
+Protected routes using it include the `/user` profile routes ([users.md](./users.md)), the organization `/me`, dashboard and follow routes ([organizations.md](./organizations.md)), every event route except `GET /events` ([events.md](./events.md)), `POST /uploads/event-covers` and `GET /auth/login/success`. `GET /events` uses `optionalAuth`, which reads the same cookie but never rejects. In `auth`, only `GET /auth/login/success` requires it (you can't require a token to sign in).
 
 ## `GET /auth/logout`
 

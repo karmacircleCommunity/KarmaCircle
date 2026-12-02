@@ -1,6 +1,6 @@
 # Users Module
 
-[src/modules/users/](../../src/modules/users/) - let the authenticated user read and update their own profile. Owns the `users` table, which is also the backing store for `organizations`, `auth`, `events` (host lookup), and `products` (cart writes).
+[src/modules/users/](../../src/modules/users/) - let the authenticated user read and update their own profile. Owns the `users` table, which is also the backing store for `organizations`, `auth`, and `events` (host lookup).
 
 ## The `users` table is shared across modules
 
@@ -20,12 +20,11 @@ Services pass a user around as `IUser`, in which an unfilled field is absent rat
 | `password` | text | bcrypt hash; **never** in a response |
 | `address` | `address` jsonb | `{ line1?, line2?, city?, state?, country?, pincode? }`, replaced as a whole by an update |
 | `config.hasCompletedProfile` | `has_completed_profile` | Set `true` only by `PATCH /user/complete` |
-| `cart` | `cart` jsonb | `{ _id, id }[]`; `id` names the product. Appended to by [products.md](./products.md), never removed from |
 | `tokenVersion` | `token_version` | Session revocation counter, see [auth.md](./auth.md#signtoken-and-session-revocation). Never in a response |
 | `resetPasswordToken` / `resetPasswordExpires` | text, indexed / timestamptz | SHA-256 of the emailed single-use token and its 1 hour expiry; cleared by any password change. Never in a response |
 | (none) | `created_at` | Gives the list routes a stable, oldest first order. Never in a response |
 
-Modules reading or writing accounts do it through `user.service.ts`: `users` (this file), `auth`, `organizations`, `events`, `uploads` and `products`.
+Modules reading or writing accounts do it through `user.service.ts`: `users` (this file), `auth`, `organizations`, `events` and `uploads`.
 The one exception is the owner dashboard's follower list and the seed scripts, which join or write the table directly.
 
 ## `user.service.ts`
@@ -36,7 +35,6 @@ The one exception is the owner dashboard's follower list and the seed scripts, w
   It is what signup, signin, the profile and the dashboard return, so those responses carry no id at all.
 - **`updateProfile` / `completeProfile`** write only the fields sent; an empty body writes nothing. Both return `false` when there is no such account.
 - **`findTokenVersion`, `bumpTokenVersion`, `setPassword`, `setResetToken`, `findByResetToken`, `consumeResetToken`** serve `auth` and `requireAuth`.
-- **`addCartItem`** appends one cart entry.
 
 ## No public account routes
 

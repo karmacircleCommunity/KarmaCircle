@@ -76,6 +76,12 @@ const envSchema = z.object({
   // `Domain=localhost` is rejected by Chrome, and a host-only cookie is
   // what local dev actually wants. See auth.cookies.ts.
   ORIGIN_DOMAIN: z.string().optional(),
+
+  // Error reporting (config/sentry.ts). Unset means no reporting. The
+  // environment label tells dev and prod reports apart, because both deploys
+  // run with NODE_ENV=production.
+  SENTRY_DSN: z.string().optional(),
+  SENTRY_ENVIRONMENT: z.string().optional(),
 });
 
 function loadEnv() {

@@ -85,8 +85,9 @@ Update the organizations specs on both sides in the same change.
 ### OG-6 No way to report a profile
 Status: open. Priority: P2.
 A visitor cannot flag a suspicious or wrong organization page.
-The report form (`POST /user/report`) is a general "report a problem" form, not tied to a profile.
+There is no report form at all: the unused general `POST /user/report` route was removed on 2026-12-02 because no screen sent to it.
 Fix: add a "Report this organization" action that records the organization handle, and a way for an admin to act on it.
+State what each stored field is for and when reports are deleted before building it.
 
 ## 2. Profile content
 

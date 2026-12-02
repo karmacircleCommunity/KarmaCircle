@@ -31,7 +31,7 @@ See [../../../../CLAUDE.md](../../../../CLAUDE.md) for how the two apps relate a
 
 ## Folder structure
 
-The codebase is organized **module-first** under `src/modules/<name>/`, one folder per domain concept: `auth`, `users`, `organizations`, `events`, `payments`, `products`, `reports`, `uploads` (event cover images, November 2026), `jobs` (the worker queue; a model and a service, no routes).
+The codebase is organized **module-first** under `src/modules/<name>/`, one folder per domain concept: `auth`, `users`, `organizations`, `events`, `payments`, `uploads` (event cover images, November 2026), `jobs` (the worker queue; a model and a service, no routes).
 Every module folder follows the same file-per-concern pattern (not every module needs every file):
 
 | File | Role |
@@ -52,13 +52,13 @@ Every module folder follows the same file-per-concern pattern (not every module 
 | [architecture.md](./architecture.md) | App shell, middleware stack, config, two entry points, build/deploy | — | — |
 | [testing.md](./testing.md) | Jest+Supertest (per-module coverage), and the standalone e2e server `apps/web`'s Playwright suite drives | — | — |
 | [auth.md](./auth.md) | Email/password signup+signin, password update, Google OAuth (Passport), JWT issuance, cookie shapes, `requireAuth` middleware | reuses the `users` table | mixed (see file) |
-| [users.md](./users.md) | Fetch/update/complete the authenticated user's own profile, the shared `users` table (used by `auth`/`organizations`/`events`/`products` too) | ✅ `users` (PostgreSQL) | `GET /user/profile`, `PATCH /user/update`, `PATCH /user/complete` |
+| [users.md](./users.md) | Fetch/update/complete the authenticated user's own profile, the shared `users` table (used by `auth`/`organizations`/`events` too) | ✅ `users` (PostgreSQL) | `GET /user/profile`, `PATCH /user/update`, `PATCH /user/complete` |
 | [organizations.md](./organizations.md) | The organization's own record: public directory + profile, owner-only setup/edit, follows, profile views, the owner dashboard, the draft→live gate, the tag/domain taxonomy | ✅ `organizations`, `organization_follows`, `organization_analytics_events`, `organization_view_daily` (PostgreSQL), owned by a `users` login | `/organizations/me`, `/organizations/dashboard`, the follow routes |
 | [directory.md](./directory.md) | Removed 2026-11-30: the public account list routes and why they went | none | none |
 | [events.md](./events.md) | List all events / one event by `uid`, create, edit and cancel an event as the authenticated host, join and leave with an optional capacity, host attendee list, check-in and CSV | ✅ `events`, `event_registrations`, `event_invites` (PostgreSQL) | every route except `GET /events`, which reads the cookie when one is sent |
 | [payments.md](./payments.md) | Create a Razorpay order (amount → order id); an organization's real "Support" flow with signature-verified persistence | ✅ `payment_orders` (the sponsorship flow only) | no |
-| [products.md](./products.md) | Add a product, list/get products, add a product to a user's cart (writes into `users.cart`) | ✅ `products` | `POST /product/cart/add` only |
-| [reports.md](./reports.md) | "Report a problem" form submission, rate-limited per email | ✅ `problem_reports` | no |
+| [products.md](./products.md) | Removed 2026-12-02: the product catalogue and cart, and why they went | none | none |
+| [reports.md](./reports.md) | Removed 2026-12-02: the "report a problem" route, and why it went | none | none |
 | [jobs.md](./jobs.md) | The queue the API writes for the Go worker, and the daily view totals it reads back | ✅ `jobs` | no |
 | `uploads` module ([events.md](./events.md#cover-images-november-2026-db-1), [api-contract.md](./api-contract.md)) | Upload tickets for event cover images, and the local disk driver for development and test | no | `POST /uploads/event-covers`; the local `PUT` takes a signed token |
 | [api-contract.md](./api-contract.md) | Every route this API exposes, cross-referenced against exactly what the frontend calls (`src/services/ApiEndpoints.ts` / `KarmaCircleApi.ts` in the KarmaCircle repo) — **read this before changing any route path, method, or response shape** | — | — |

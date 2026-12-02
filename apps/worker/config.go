@@ -23,6 +23,11 @@ type config struct {
 	from       string
 	// dailyCap is the most emails sent in one UTC day.
 	dailyCap int
+	// sentryDSN turns on error reporting: every dead job is sent to Sentry,
+	// which emails an alert. Empty means no reporting, as in development.
+	sentryDSN string
+	// environment labels Sentry reports, such as "production" or "development".
+	environment string
 }
 
 func loadConfig() (config, error) {
@@ -32,6 +37,11 @@ func loadConfig() (config, error) {
 		production:  os.Getenv("APP_ENV") == "production",
 		resendKey:   os.Getenv("RESEND_API_KEY"),
 		from:        os.Getenv("RESEND_FROM_EMAIL"),
+		sentryDSN:   os.Getenv("SENTRY_DSN"),
+		environment: os.Getenv("APP_ENV"),
+	}
+	if cfg.environment == "" {
+		cfg.environment = "development"
 	}
 	if cfg.from == "" {
 		cfg.from = defaultFrom
