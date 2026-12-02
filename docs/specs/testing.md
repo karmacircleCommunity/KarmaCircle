@@ -37,7 +37,7 @@ This suite is deliberately **full-stack**: a real browser (via Playwright) drive
 
 `e2e/smoke.spec.ts` stays at the top level — it's cross-cutting infrastructure (backend reachability, basic nav) rather than any one feature's own behavior. `e2e/env.ts` and `e2e/global-setup.ts` are shared plumbing, not tests.
 
-**Before adding coverage for a feature, check whether it already has a folder here** and read that folder's `README.md` first — it documents what's already covered, what's deliberately skipped and why (often because the underlying app code is unreachable/dead, not because testing it was skipped), and any test-data gotchas specific to that feature. A feature with no folder yet (dashboard, donations/payments, products) has no E2E coverage at all — see "What this doesn't cover".
+**Before adding coverage for a feature, check whether it already has a folder here** and read that folder's `README.md` first — it documents what's already covered, what's deliberately skipped and why (often because the underlying app code is unreachable/dead, not because testing it was skipped), and any test-data gotchas specific to that feature. A feature with no folder yet (dashboard, donations/payments) has no E2E coverage at all — see "What this doesn't cover".
 
 ## Why Playwright, not Cypress
 
@@ -118,7 +118,7 @@ Real, current app behavior the suite had to be written against — not aspiratio
 ## What this doesn't cover
 
 - No component or hook-level tests exist for `apps/web`. Vitest covers pure helpers only (see "Unit tests (Vitest)"); components and hooks have no existing pattern to follow, and would need a DOM environment (jsdom or happy-dom) first.
-- **Feature folders with no E2E coverage at all yet:** `dashboard`, `donate-shop-trending` (payments), `products`. The Events feature has directory, publishing, attendee-journey, edit and cancel coverage (see the Events README). See each feature's own summary spec (`docs/specs/<feature>.md`) before writing tests for one of these - several have the same "less is actually reachable than the docs used to claim" texture the `authentication`/`onboarding-profile` work above surfaced.
+- **Feature folders with no E2E coverage at all yet:** `dashboard`, `donate-shop-trending` (payments). The products module was removed on 2026-12-02. The Events feature has directory, publishing, attendee-journey, edit and cancel coverage (see the Events README). See each feature's own summary spec (`docs/specs/<feature>.md`) before writing tests for one of these - several have the same "less is actually reachable than the docs used to claim" texture the `authentication`/`onboarding-profile` work above surfaced.
 - **Google OAuth sign-in** isn't covered anywhere — it needs a real (or mocked) Google consent screen, which this suite doesn't attempt.
 - **Animation/motion** is not asserted on anywhere in this suite (see `landing-home/README.md`).
   Responsive layout is checked in places, by specs that set their own viewport size (for example `events-responsive.spec.ts`, `organizations-responsive.spec.ts` and `navbar-menus.spec.ts`); the three configured projects are desktop browsers, and this repo has no visual-snapshot tooling.

@@ -133,7 +133,7 @@ These are raw page views, not unique visitors or event impressions, and no IP/us
 
 Hosted event totals and registrations come from the events tables (`findHostedSummary`).
 Profile view totals for 7 and 30 days are counted from the raw views; `viewsByDay` mixes the worker's daily totals with a live count, as described in [jobs.md](./jobs.md#organization_view_daily).
-Support totals read paid `payment_orders` rows; verified counts and raised amounts exclude `isDemo: true` rows, while sample amounts are returned separately. Supporter email addresses are not returned.
+Support totals read paid `payment_orders` rows; verified counts and raised amounts exclude `isDemo: true` rows, while sample amounts are returned separately. No supporter email is stored (the column was removed on 2026-12-02).
 
 Dashboard sample records can be loaded locally with `scripts/seed-organization-dashboard-demo.ts --confirm-demo-data`. The seed also fills reserved sample contact email/phone values, enables community support, and ensures the organization remains public; the email uses the reserved `.example` domain.
 Reseeding empties `organization_view_daily`, because the seeded views reach further back than the worker recounts.
