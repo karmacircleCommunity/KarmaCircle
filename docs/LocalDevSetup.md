@@ -243,6 +243,12 @@ go vet ./...
 go build ./...
 ```
 
+```bash
+WORKER_TEST_DATABASE_URL="postgresql://localhost:5432/postgres" go test -race ./...
+```
+
+The worker's database tests create and drop their own databases ([worker tests](../apps/worker/README.md#tests)).
+
 To change the database schema, follow [Changing the schema](./DatabaseHosting.md#changing-the-schema).
 
 ## Running tests

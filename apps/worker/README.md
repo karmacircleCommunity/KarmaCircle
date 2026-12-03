@@ -45,7 +45,22 @@ go vet ./...
 go build ./...
 ```
 
-There are no automated tests for the worker yet, and CI does not build it.
+## Tests
+
+From `apps/worker`, with a local PostgreSQL running:
+
+```bash
+WORKER_TEST_DATABASE_URL="postgresql://localhost:5432/postgres" go test -race ./...
+```
+
+The address names any database on the local server, and its user must be able to create databases.
+Each database test creates its own from the [API's migrations](../api/migrations) and drops it afterwards.
+The tests refuse any server that is not on this computer.
+Without the variable the database tests are skipped, and in CI that is a failure.
+No test calls Resend: a stand-in answers through the mailer's HTTP client.
+
+CI checks formatting, vets, builds and tests the worker in the `validate` job.
+Superseded: this section said that the worker had no automated tests and that CI did not build it.
 
 ## Settings
 

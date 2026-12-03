@@ -158,9 +158,10 @@ DATABASE_URL="postgresql://localhost:5432/karmacircle_dev" go run .
 
 - The API has Jest and Supertest suites that run against a real PostgreSQL database.
 - The web app has Vitest unit tests and Playwright browser tests for Chromium, Firefox and WebKit.
+- The Go worker has tests for its queue, retries, email handling and view totals, most of them against a real PostgreSQL database.
 - CI lints, type-checks and builds the web app and the API, then runs the API tests and the web unit tests.
+- CI also vets, builds and tests the worker.
 - Browser tests are currently skipped in CI, including on pull requests, because of a condition bug in the workflow.
-- The Go worker has no automated tests yet, and CI does not build it.
 - API deploys apply database migrations before releasing the new code.
 
 How to run them is in the [local development guide](./docs/LocalDevSetup.md#running-tests).
