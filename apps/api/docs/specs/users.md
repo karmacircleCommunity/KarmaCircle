@@ -15,7 +15,7 @@ Services pass a user around as `IUser`, in which an unfilled field is absent rat
 | `userType` | `user_type`, indexed with `created_at` | Defaults to `individual` |
 | `userName` | `user_name`, **unique** | A lost signup race is a `409` |
 | `name`, `phone`, `description` | text | Optional |
-| `email` | `email`, **unique** | The identity field the JWT carries, see [auth.md](./auth.md); compared exactly, case included |
+| `email` | `email`, **unique** | The identity field the JWT carries, see [auth.md](./auth.md); one account per address whatever the capitals (see below). The stored spelling is kept |
 | `profilePicture` / `bannerPicture` | text | URLs |
 | `password` | text | bcrypt hash; **never** in a response |
 | `address` | `address` jsonb | `{ line1?, line2?, city?, state?, country?, pincode? }`, replaced as a whole by an update |
@@ -23,6 +23,13 @@ Services pass a user around as `IUser`, in which an unfilled field is absent rat
 | `tokenVersion` | `token_version` | Session revocation counter, see [auth.md](./auth.md#signtoken-and-session-revocation). Never in a response |
 | `resetPasswordToken` / `resetPasswordExpires` | text, indexed / timestamptz | SHA-256 of the emailed single-use token and its 1 hour expiry; cleared by any password change. Never in a response |
 | (none) | `created_at` | Gives the list routes a stable, oldest first order. Never in a response |
+
+**Capitals in an email do not make a different address.**
+`findByEmail` compares `lower(email)`, and the unique index `users_email_lower_unique` on `lower(email)` holds that for signups that race.
+Invitations already matched addresses this way, so before this a second spelling of an invited address could be registered and used to join.
+Use the `email` that `findByEmail` returns for anything that follows: every other lookup and foreign key compares the stored spelling exactly.
+Migration `0007_email_case_unique` fails if two stored accounts already differ only in capitals; one of them has to be removed or renamed first.
+Superseded: the table above said that emails were compared exactly, case included.
 
 Modules reading or writing accounts do it through `user.service.ts`: `users` (this file), `auth`, `organizations`, `events` and `uploads`.
 The one exception is the owner dashboard's follower list and the seed scripts, which join or write the table directly.
