@@ -61,6 +61,24 @@ jobs:
           node-version: 22
           cache: pnpm
 
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: apps/worker/go.mod
+          cache-dependency-path: apps/worker/go.sum
+
+      # The worker is not part of the pnpm workspace. Its database tests make
+      # their own throwaway databases from the API's migrations.
+      - name: Check and test the worker
+        working-directory: apps/worker
+        env:
+          WORKER_TEST_DATABASE_URL: postgresql://karmacircle:karmacircle@localhost:5432/karmacircle
+        run: |
+          test -z "$(gofmt -l .)"
+          go vet ./...
+          go build ./...
+          go test -race -count=1 ./...
+
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 

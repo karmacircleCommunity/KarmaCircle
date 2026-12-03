@@ -43,9 +43,13 @@ async function findOne(where: SQL | undefined): Promise<IUser | null> {
   return row ? toUser(row) : null;
 }
 
-/** Includes the password hash: for the API's own use, never a response. */
+/**
+ * Includes the password hash: for the API's own use, never a response.
+ * Capitals do not matter; use the returned `email`, the stored spelling, for
+ * anything that follows.
+ */
 export async function findByEmail(email: string) {
-  return findOne(eq(users.email, email));
+  return findOne(eq(sql`lower(${users.email})`, sql`lower(${email})`));
 }
 
 async function isUsernameTaken(userName: string) {

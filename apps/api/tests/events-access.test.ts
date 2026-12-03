@@ -1,6 +1,16 @@
 import request from "supertest";
 import { buildTestApp } from "./helpers/test-app";
-import { MISSING_ID, addressesOf, changeEvent, countInvites, countRegistrations, emailsOf, findInvite, insertInvite, storedEvent } from "./helpers/records";
+import {
+  MISSING_ID,
+  addressesOf,
+  changeEvent,
+  countInvites,
+  countRegistrations,
+  emailsOf,
+  findInvite,
+  insertInvite,
+  storedEvent,
+} from "./helpers/records";
 
 const app = buildTestApp();
 
@@ -180,7 +190,10 @@ describe("Approval events (PG-4, PG-14)", () => {
 
     const again = await join(asker, "approval-pending");
     expect(again.status).toBe(200);
-    expect(again.body).toMatchObject({ status: "pending", alreadyJoined: true });
+    expect(again.body).toMatchObject({
+      status: "pending",
+      alreadyJoined: true,
+    });
 
     expect((await standing(asker, "approval-pending")).body).toEqual({
       joined: false,
@@ -229,9 +242,9 @@ describe("Approval events (PG-4, PG-14)", () => {
     expect((await join(blank, "note-edges", { note: "   " })).status).toBe(201);
 
     const res = await attendees(host, "note-edges", "pending");
-    expect(res.body.data.map((row: { note: string | null }) => row.note)).toEqual(
-      ["n".repeat(300), null],
-    );
+    expect(
+      res.body.data.map((row: { note: string | null }) => row.note),
+    ).toEqual(["n".repeat(300), null]);
   });
 
   it("rejects a note over 300 characters", async () => {
@@ -311,13 +324,17 @@ describe("Approval events (PG-4, PG-14)", () => {
     await join(asker, "approval-owner");
     const id = await registrationId(host, "approval-owner", "pending");
 
-    expect((await decide(other, "approval-owner", id, "approve")).status).toBe(403);
-    expect((await decide(stranger, "approval-owner", id, "decline")).status).toBe(
+    expect((await decide(other, "approval-owner", id, "approve")).status).toBe(
       403,
     );
     expect(
+      (await decide(stranger, "approval-owner", id, "decline")).status,
+    ).toBe(403);
+    expect(
       (
-        await request(app).post(`/events/approval-owner/attendees/${id}/approve`)
+        await request(app).post(
+          `/events/approval-owner/attendees/${id}/approve`,
+        )
       ).status,
     ).toBe(401);
     expect(
@@ -384,12 +401,17 @@ describe("Waitlist (PG-14)", () => {
       message: "This event is full, so you are on the waitlist.",
     });
     expect((await stored("wait-full")).registrationCount).toBe(1);
-    expect((await standing(second, "wait-full")).body.status).toBe("waitlisted");
+    expect((await standing(second, "wait-full")).body.status).toBe(
+      "waitlisted",
+    );
   });
 
   it("answers 409 for a full event when the waitlist is off", async () => {
     const host = await signupHost();
-    await createEvent(host, "wait-off", { capacity: 1, waitlistEnabled: false });
+    await createEvent(host, "wait-off", {
+      capacity: 1,
+      waitlistEnabled: false,
+    });
     const first = await signupPerson(1);
     const second = await signupPerson(2);
     await join(first, "wait-off").expect(201);
@@ -474,6 +496,20 @@ describe("Invitations (PG-4)", () => {
     expect(await countRegistrations()).toBe(0);
   });
 
+  it("gives nobody a second account to use someone's invitation", async () => {
+    const host = await signupHost();
+    await createEvent(host, "invite-capitals", { access: "invite" });
+    await signupPerson(1);
+    await invite(host, "invite-capitals", [person(1)]).expect(201);
+
+    const res = await request(app)
+      .post("/auth/signup")
+      .send({ email: person(1).toUpperCase(), password: "hunter2" });
+
+    expect(res.status).toBe(409);
+    expect(res.headers["set-cookie"]).toBeUndefined();
+  });
+
   it("lets an invited email join, and emails the invitation", async () => {
     const host = await signupHost();
     await createEvent(host, "invite-open-door", { access: "invite" });
@@ -510,7 +546,11 @@ describe("Invitations (PG-4)", () => {
     await join(member, "invite-skip");
     await invite(host, "invite-skip", [person(2)]).expect(201);
 
-    const res = await invite(host, "invite-skip", [person(1), person(2), person(3)]);
+    const res = await invite(host, "invite-skip", [
+      person(1),
+      person(2),
+      person(3),
+    ]);
     expect(res.status).toBe(201);
     expect(res.body.invited).toEqual([person(3)]);
     expect(res.body.skipped).toEqual([
@@ -524,9 +564,9 @@ describe("Invitations (PG-4)", () => {
     await createEvent(host, "invite-validate", { access: "invite" });
 
     expect((await invite(host, "invite-validate", [])).status).toBe(400);
-    expect((await invite(host, "invite-validate", ["not-an-email"])).status).toBe(
-      400,
-    );
+    expect(
+      (await invite(host, "invite-validate", ["not-an-email"])).status,
+    ).toBe(400);
     const many = Array.from({ length: 51 }, (_, i) => person(i + 100));
     expect((await invite(host, "invite-validate", many)).status).toBe(400);
   });
@@ -540,7 +580,11 @@ describe("Invitations (PG-4)", () => {
     const first = await signupPerson(1);
     const guest = await signupPerson(2);
     await join(first, "invite-skip-approval");
-    const firstId = await registrationId(host, "invite-skip-approval", "pending");
+    const firstId = await registrationId(
+      host,
+      "invite-skip-approval",
+      "pending",
+    );
     await decide(host, "invite-skip-approval", firstId, "approve").expect(200);
     await invite(host, "invite-skip-approval", [person(2)]).expect(201);
 
@@ -585,15 +629,15 @@ describe("Invitations (PG-4)", () => {
     await invite(host, "invite-tab-used", [person(1)]).expect(201);
     await join(guest, "invite-tab-used").expect(201);
 
-    const res = await request(app).get("/events/invitations").set("Cookie", guest);
+    const res = await request(app)
+      .get("/events/invitations")
+      .set("Cookie", guest);
     expect(res.status).toBe(200);
     expect(res.body.data.map((e: { uid: string }) => e.uid)).toEqual([
       "invite-tab",
     ]);
     expect(res.body.pagination.total).toBe(1);
-    expect(
-      (await request(app).get("/events/invitations")).status,
-    ).toBe(401);
+    expect((await request(app).get("/events/invitations")).status).toBe(401);
   });
 
   it("lists and removes invitations, host only", async () => {
@@ -607,7 +651,10 @@ describe("Invitations (PG-4)", () => {
       .set("Cookie", host);
     expect(listed.status).toBe(200);
     expect(listed.body.total).toBe(1);
-    expect(listed.body.data[0]).toMatchObject({ email: person(1), joined: false });
+    expect(listed.body.data[0]).toMatchObject({
+      email: person(1),
+      joined: false,
+    });
     const id = listed.body.data[0].id as string;
 
     expect(
@@ -660,9 +707,9 @@ describe("Invitations (PG-4)", () => {
       const host = await signupHost();
       await createEvent(host, "invite-late", { access: "invite" });
       await changeEvent("invite-late", {
-          startTime: new Date(Date.now() + startsInMs),
-          endTime: new Date(Date.now() + endsInMs),
-        });
+        startTime: new Date(Date.now() + startsInMs),
+        endTime: new Date(Date.now() + endsInMs),
+      });
 
       const res = await invite(host, "invite-late", [person(1)]);
 
@@ -677,7 +724,10 @@ describe("Invitations (PG-4)", () => {
 
   it("will not invite for a draft or a cancelled event", async () => {
     const host = await signupHost();
-    await createEvent(host, "invite-draft", { access: "invite", status: "draft" });
+    await createEvent(host, "invite-draft", {
+      access: "invite",
+      status: "draft",
+    });
     expect((await invite(host, "invite-draft", [person(1)])).status).toBe(409);
 
     await createEvent(host, "invite-cancel", { access: "invite" });

@@ -255,6 +255,11 @@ export function useOrganizationSetup() {
     const nextStep = SETUP_STEPS[stepIndex + 1];
     if (!nextStep) return { kind: "finished", organization: updated };
 
+    // A save that publishes hands the page to the live editor at once, so no
+    // question is left to move to. A move made after the exit animation would
+    // override wherever the viewer had gone in the meantime.
+    if (updated.isLive) return { kind: "moved" };
+
     await transition("forward", () => goToStep(nextStep.id));
     return { kind: "moved" };
   };

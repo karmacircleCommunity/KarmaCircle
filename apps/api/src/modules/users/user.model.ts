@@ -7,6 +7,7 @@ import {
   pgTable,
   text,
   timestamp,
+  uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
@@ -72,6 +73,10 @@ export const users = pgTable(
       .defaultNow(),
   },
   (table) => [
+    // An address is one account however it is capitalised: invitations match
+    // addresses that way, so a second spelling could use someone else's. The
+    // exact unique constraint stays, because foreign keys point at it.
+    uniqueIndex("users_email_lower_unique").on(sql`lower(${table.email})`),
     check(
       "users_user_type_check",
       sql`${table.userType} in ('individual', 'organization')`,

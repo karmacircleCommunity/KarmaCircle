@@ -14,7 +14,7 @@ The backend keeps organizations in their own PostgreSQL table with a draft/live 
 Signup pre-fills the name, so setup starts at question 2 and asks only six more answers.
 Each step saves on its own, so stopping halfway keeps whatever was answered.
 5. Until the required fields are filled, the organization is absent from `/organizations` and its own public profile 404s.
-6. The save that completes the required list publishes it. The directory and the profile light up in the same moment, and `/organization/setup` switches to the live-profile editor, which links to the public profile.
+6. The save that completes the required list publishes it. The directory and the profile light up in the same moment, and `/organization/setup` switches to the live-profile editor, which links to the public profile. That save also ends the question flow: no step move follows it, because a move delayed by the exit animation used to pull an owner who had already opened their public profile back to `?step=presence` (fixed 2026-12-04).
    Superseded: this step said the owner was handed straight to the public profile.
 
 **The direct-support question is not reached in the normal flow (found 2026-11-30, from the code).**

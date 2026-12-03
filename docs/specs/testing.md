@@ -8,7 +8,8 @@ It installs the pinned pnpm workspace, runs lint and type checks, builds both ap
 The workflow is meant to install the Playwright browsers and run `pnpm test` on pull requests, but its condition `inputs.browser-tests != false` is false when there is no input, as on a pull request, so those two steps are skipped.
 The same happens on a manual run of the workflow.
 This is a known bug that has not been fixed (noted 2026-11-30).
-CI does not build or check `apps/worker`.
+CI checks formatting, vets, builds and tests `apps/worker` in the same job, in every run, the deploy workflows included ([worker tests](../../apps/worker/README.md#tests)).
+Superseded: this said that CI did not build or check the worker.
 CI restores the local Turborepo cache (`.turbo/cache`), so lint, type-check and build results of an unchanged app are replayed.
 The `test` task is never cached: the suites depend on a database, and the web browser tests also run the API's code (2026-11-30).
 The four deploy workflows (`api-production`, `api-production-dev`, `web-prodtest`, `web-production-dev`) call the same workflow with `browser-tests: false` (since 2026-11-19).

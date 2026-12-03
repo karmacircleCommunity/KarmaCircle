@@ -104,6 +104,7 @@ This repo is worked on by multiple AI agents (and humans), often in separate ses
 **What exists, in one sentence each:**
 - `apps/api`: Jest + Supertest, per-module suites plus short smoke flows, against a local PostgreSQL test database - `pnpm --filter karmacircle-api test`.
 - `apps/web`: Vitest unit tests for pure helpers (`src/**/*.test.ts`, `pnpm test:unit`), plus Playwright E2E, organized feature-first under `apps/web/e2e/<feature>/` (mirroring `apps/web/src/features/<feature>/`), each folder with its own `README.md` - `pnpm test` (from `apps/web`, runs the unit tests first, then Playwright) or `npx playwright test e2e/<folder>/` for one feature.
+- `apps/worker`: Go tests, most against a local PostgreSQL server, run from `apps/worker` ([how](./apps/worker/README.md#tests)); root `pnpm test` does not include them.
 - Root `pnpm test` runs **both**, concurrently, via Turborepo - the API and the UI, at the same time, no app server needs to be running beforehand, only a local PostgreSQL server. This is the one command to reach for by default.
 
 **The full picture — read before writing or changing a test, not just before running one:**
@@ -117,7 +118,7 @@ This repo is worked on by multiple AI agents (and humans), often in separate ses
 
 **Never point a test - new or existing - at real local dev.** Both suites are isolated by design specifically so an agent can run them without touching a developer's actual running `pnpm dev` session or its data: dedicated ports (3001/5051 vs. local dev's 3000/5050), separate `karmacircle_test` and `karmacircle_e2e` databases, and a test-only mail outbox instead of real email. If you're ever tempted to hardcode `localhost:3000`/`:5050` into a test, that's a sign something's wired wrong - see `docs/specs/testing.md`'s isolation table.
 
-The `CI` workflow runs workspace lint, API and frontend type checks, builds, the API tests and the web unit tests for pull requests.
+The `CI` workflow runs workspace lint, API and frontend type checks, builds, the API tests and the web unit tests for pull requests, and vets, builds and tests the worker.
 A condition bug in `.github/workflows/ci.yml` currently skips the browser tests there (noted 2026-11-30).
 Superseded, 2026-11-30: this said that pull requests run both test suites.
 The active GitHub ruleset for `main` requires the `validate` check for pull requests; a workflow file alone does not block merges.
