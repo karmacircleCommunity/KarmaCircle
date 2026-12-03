@@ -1,6 +1,7 @@
 import { eq } from "drizzle-orm";
 import request from "supertest";
 import { db } from "../src/config/database";
+import { findOrCreateGoogleUser } from "../src/modules/auth/auth.service";
 import * as jobService from "../src/modules/jobs/job.service";
 import { users } from "../src/modules/users/user.model";
 import { findByEmail } from "../src/modules/users/user.service";
@@ -57,6 +58,64 @@ describe("Auth", () => {
     expect(saved?.tokenVersion).toBe(0);
     expect(saved?.resetPasswordToken).toBeUndefined();
     expect(saved?.config?.hasCompletedProfile).toBe(false);
+  });
+
+  describe("one account per address, whatever the capitals", () => {
+    const capitals = "Jane@Example.COM";
+
+    beforeEach(async () => {
+      await request(app).post("/auth/signup").send(credentials).expect(201);
+    });
+
+    it("refuses a second signup that differs only in capitals", async () => {
+      await request(app)
+        .post("/auth/signup")
+        .send({ ...credentials, email: capitals })
+        .expect(409);
+    });
+
+    it("finds the account for check-email and signin", async () => {
+      const check = await request(app)
+        .get("/auth/check-email")
+        .query({ email: capitals })
+        .expect(200);
+      expect(check.body.exists).toBe(true);
+
+      const res = await request(app)
+        .post("/auth/signin")
+        .send({ ...credentials, email: capitals })
+        .expect(200);
+      // The session names the address as it is stored.
+      expect(res.body.user.email).toBe(credentials.email);
+      await request(app)
+        .get("/auth/login/success")
+        .set("Cookie", res.headers["set-cookie"][0])
+        .expect(200);
+    });
+
+    it("sends a reset link to the stored address", async () => {
+      await request(app)
+        .post("/auth/forgot-password")
+        .send({ email: capitals })
+        .expect(200);
+      expect(sendPasswordResetEmail.mock.calls.at(-1)?.[0]).toBe(
+        credentials.email,
+      );
+    });
+
+    it("signs a Google user in to the same account", async () => {
+      const user = await findOrCreateGoogleUser({ email: capitals });
+      expect(user.email).toBe(credentials.email);
+      expect(await db.$count(users)).toBe(1);
+    });
+
+    it("is enforced by the database, for signups that race", async () => {
+      await expect(
+        db
+          .insert(users)
+          .values({ email: capitals, userName: "other", password: "x" }),
+      ).rejects.toMatchObject({ cause: { code: "23505" } });
+    });
   });
 
   describe("setup reminder email", () => {
