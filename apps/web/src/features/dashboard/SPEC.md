@@ -45,5 +45,5 @@ Profile views are raw page loads, not unique reach or impressions.
 The current view metric does not include event detail views, event list impressions, website/contact clicks, export, or attribution.
 Support count means paid contributions, which can include multiple contributions from one supporter.
 The hosted event list shows eight recent events, drafts excluded; `Manage events` links to `/events/mine?tab=hosting`.
-Registration totals count every registration row, whatever its status.
+The Going totals count only registrations with the `going` status. Pending, waitlisted and declined registrations are excluded.
 `components/ProfileSection.tsx` is not imported anywhere.
