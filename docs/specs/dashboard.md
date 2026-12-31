@@ -63,7 +63,7 @@ The public organization profile posts one view when its record loads; this is a 
 No IP address or browser identifier is stored.
 
 Drafts are not counted or listed as hosted events.
-Registration totals count rows in the `event_registrations` table whatever their status, so pending, waitlisted and declined people are included.
+The Going totals count only `going` registrations. Pending, waitlisted and declined registrations are excluded.
 Support counts include payment orders with status `paid`; verified counts and raised amounts exclude records marked as demo.
 Payment support is a count of verified contributions, not necessarily unique people.
 Existing typed organization follower numbers may predate follow records, so the owner's dashboard uses relationship records as its count.
