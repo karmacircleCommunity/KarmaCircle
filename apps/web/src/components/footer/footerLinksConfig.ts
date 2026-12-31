@@ -30,11 +30,8 @@ export const footerLinks: {
       path: "https://github.com/karmacircleCommunity/KarmaCircle/blob/main/docs/DockerSetup.md",
     },
   ],
-  policies: [
-    { name: "Terms of Use", path: "/terms" },
-    { name: "Privacy Policy", path: "/privacy" },
-    { name: "Cookies Policy", path: "/cookies" },
-  ],
+  // Add links once the corresponding policy pages are available.
+  policies: [],
   social: [
     {
       name: "LinkedIn",
