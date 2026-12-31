@@ -92,10 +92,9 @@ The only control for `sponsorship.enabled` is the setup wizard's last question (
 Saving the step before it completes the required fields, so the organization goes live and `OrganizationSetup.tsx` renders `OrganizationProfileEditor` instead, and that editor has no support control.
 In the normal flow an organization therefore cannot turn on its "Support" button from the web app, although the API accepts the field on `PATCH /organizations/me`.
 
-## Dashboard registration totals include every status
+## Dashboard registration totals included every status
 
-Found 2026-11-30 by reading the code.
-`findHostedSummary` (API) counts every `event_registrations` row, so the dashboard's "Registrations" figure and per-event counts include pending, waitlisted and declined people.
+Fixed by counting only `going` registrations in `findHostedSummary` and labeling the dashboard figures accordingly.
 
 ## Personal contact details in unused donation code
 
