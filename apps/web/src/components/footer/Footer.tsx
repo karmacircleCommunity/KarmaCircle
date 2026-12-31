@@ -239,21 +239,23 @@ const Footer = () => {
             })}
           </div>
 
-          <div className="flex flex-col gap-3.5">
-            <h3 className="font-outfit text-caption font-medium tracking-[0.12em] text-white/50 uppercase">
-              Policies
-            </h3>
-            {footerLinks?.policies?.map((item, index) => (
-              <Link
-                key={index}
-                to={item?.path}
-                target="_blank"
-                className="font-poppins text-xs text-white/55 no-underline transition-colors hover:text-white sm:text-body"
-              >
-                {item?.name}
-              </Link>
-            ))}
-          </div>
+          {footerLinks.policies.length > 0 && (
+            <div className="flex flex-col gap-3.5">
+              <h3 className="font-outfit text-caption font-medium tracking-[0.12em] text-white/50 uppercase">
+                Policies
+              </h3>
+              {footerLinks?.policies?.map((item, index) => (
+                <Link
+                  key={index}
+                  to={item?.path}
+                  target="_blank"
+                  className="font-poppins text-xs text-white/55 no-underline transition-colors hover:text-white sm:text-body"
+                >
+                  {item?.name}
+                </Link>
+              ))}
+            </div>
+          )}
         </div>
       </div>
 

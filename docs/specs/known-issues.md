@@ -57,7 +57,7 @@ as a real follow-up, not quietly dropped.
 
 - **`/donate` has no route**, even though `apps/web/src/features/donate-shop-trending/pages/Donate.tsx` exists (and that file is separately broken — see below).
 - **`apps/web/src/features/onboarding-profile/pages/UserProfile.tsx` has no route** despite being a fairly complete page — see [onboarding-profile.md](./onboarding-profile.md).
-- **Footer links to `/terms`, `/privacy`, `/cookies`** — none of these routes exist; clicking them hits the 404 page (which, since the August 2026 rebuild, at least looks like the rest of the app - see [error-handling.md](./error-handling.md)).
+- **Policy pages are still missing.** The footer no longer shows links to `/terms`, `/privacy` and `/cookies` while those routes are unavailable. Add the links back when approved pages are published.
 - **`Button` renders with no padding or radius if a call site forgets `className`.** The shared component carries only colour; shape lives at every call site, and the `btn` class it emits matches no CSS rule anywhere. This silently produced two broken-looking buttons (the old `Error404.tsx`, and the deleted `ComingSoon.tsx`) before it was noticed. Not fixed centrally - moving a default shape into the component would change every existing call site - so treat it as a trap to check for, per [ui-kit.md](./ui-kit.md#button).
 
 ## Broken imports / files that would fail to build if touched

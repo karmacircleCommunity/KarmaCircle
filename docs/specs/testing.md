@@ -31,6 +31,7 @@ This suite is deliberately **full-stack**: a real browser (via Playwright) drive
 | Folder | Feature | Coverage doc |
 |---|---|---|
 | [`e2e/authentication/`](../../apps/web/e2e/authentication/) | Sign up, sign in, forgot/reset password, the route guard | [README](../../apps/web/e2e/authentication/README.md) |
+| [`e2e/footer/`](../../apps/web/e2e/footer/) | Footer policy links and empty policy group | [README](../../apps/web/e2e/footer/README.md) |
 | [`e2e/landing-home/`](../../apps/web/e2e/landing-home/) | The marketing home page, hero CTA, footer newsletter | [README](../../apps/web/e2e/landing-home/README.md) |
 | [`e2e/onboarding-profile/`](../../apps/web/e2e/onboarding-profile/) | Individual editor navigation/save/exit and retired profile URLs; browser specs updated but not rerun for removal | [README](../../apps/web/e2e/onboarding-profile/README.md) |
 | [`e2e/organizations/`](../../apps/web/e2e/organizations/) | The organization signup→draft→live setup wizard, responsive layout of the directory and public profile, and the directory's endless scroll | [README](../../apps/web/e2e/organizations/README.md) |
