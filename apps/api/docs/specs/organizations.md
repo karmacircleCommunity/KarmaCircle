@@ -131,7 +131,7 @@ The dashboard returns follower display names only; it does not expose follower e
 The public profile records a view after loading a live organization.
 These are raw page views, not unique visitors or event impressions, and no IP/user-agent is stored.
 
-Hosted event totals and registrations come from the events tables (`findHostedSummary`).
+Hosted event totals and registrations come from the events tables (`findHostedSummary`). Registration counts include only the `going` status.
 Profile view totals for 7 and 30 days are counted from the raw views; `viewsByDay` mixes the worker's daily totals with a live count, as described in [jobs.md](./jobs.md#organization_view_daily).
 Support totals read paid `payment_orders` rows; verified counts and raised amounts exclude `isDemo: true` rows, while sample amounts are returned separately. No supporter email is stored (the column was removed on 2026-12-02).
 
