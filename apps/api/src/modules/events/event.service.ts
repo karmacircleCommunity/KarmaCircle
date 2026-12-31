@@ -387,7 +387,7 @@ export async function findHostedSummary(handle: string, listSize: number) {
       .select({ uid: eventRegistrations.eventUid, total: count() })
       .from(eventRegistrations)
       .innerJoin(events, eq(eventRegistrations.eventUid, events.uid))
-      .where(hosted)
+      .where(and(hosted, eq(eventRegistrations.status, "going")))
       .groupBy(eventRegistrations.eventUid),
   ]);
   const byUid = new Map(registrations.map((row) => [row.uid, row.total]));
